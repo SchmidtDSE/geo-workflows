@@ -1,0 +1,32 @@
+# HAND-ROLLED: removes the staged raw once the build is verified (AGENTS.md Step 1b); the
+# generator emits no cleanup step (#1131). Provenance (URL, size, SHA-256, access date) is on
+# the collection.
+#
+#   kubectl apply -n geo-workflows -f catalog/naturalearth/k8s/admin-0-countries/admin-0-countries-cleanup.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: admin-0-countries-cleanup
+  namespace: geo-workflows
+  labels: {k8s-app: admin-0-countries-cleanup}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: admin-0-countries-cleanup}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 600
+      priorityClassName: opportunistic
+      containers:
+      - name: cleanup
+        image: ghcr.io/boettiger-lab/datasets:latest
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command: [bash, -c, "set -e; rclone delete nrp:public-naturalearth/raw/ne_10m_admin_0_countries.zip -v; rclone lsf nrp:public-naturalearth/raw/ || true; echo DONE"]
+        resources:
+          requests: {cpu: '1', memory: 512Mi}
+          limits: {cpu: '1', memory: 512Mi}
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}
