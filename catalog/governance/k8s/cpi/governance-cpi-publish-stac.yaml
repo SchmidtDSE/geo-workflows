@@ -1,0 +1,96 @@
+# HAND-ROLLED: the generator does not write STAC (#931, #932, #933).
+#
+# Publishes the governance/cpi collection, the new public-governance bucket catalog, their
+# READMEs and AGENTS.md, and registers the bucket as a child of the root catalog (#1124).
+# STAC and README files are not kept in this repo (Hard Boundary 1); they come in through a
+# ConfigMap built from the drafts:
+#
+#   kubectl create configmap governance-cpi-stac -n geo-workflows \
+#     --from-file=collection.json=<drafts>/collection.json \
+#     --from-file=README.md=<drafts>/README.md \
+#     --from-file=catalog.json=<drafts>/catalog.json \
+#     --from-file=catalog-README.md=<drafts>/catalog-README.md \
+#     --from-file=AGENTS.md=catalog/portolan/k8s/agents-md-1057/catalog-agents.md \
+#     --dry-run=client -o yaml | kubectl apply -n geo-workflows -f -
+#   kubectl apply -n geo-workflows -f catalog/governance/k8s/cpi/governance-cpi-publish-stac.yaml
+#
+# Both STAC files go through the publish guard. The root catalog is read and written here,
+# beside each other, and only gains the one child link; the job refuses to write it if any
+# other link or field would change. Idempotent.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: governance-cpi-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: governance-cpi-publish-stac}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: governance-cpi-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 900
+      priorityClassName: opportunistic
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        - {name: stac, mountPath: /stac, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=nrp:public-governance
+          curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/main/scripts/stac-publish-guard.py -o /tmp/guard.py
+          mkdir -p /tmp/w && cd /tmp/w
+          cp -L /stac/* .
+          for f in collection.json catalog.json; do python3 -m json.tool $f >/dev/null; done
+
+          rclone cat $B/cpi/collection.json > live-col.json 2>/dev/null || : > live-col.json
+          python3 /tmp/guard.py collection.json live-col.json
+          rclone cat $B/catalog.json > live-cat.json 2>/dev/null || : > live-cat.json
+          python3 /tmp/guard.py catalog.json live-cat.json
+
+          rclone copyto collection.json $B/cpi/collection.json $R
+          rclone copyto README.md $B/cpi/README.md $R
+          rclone copyto AGENTS.md $B/cpi/AGENTS.md $R
+          rclone copyto catalog.json $B/catalog.json $R
+          rclone copyto catalog-README.md $B/README.md $R
+          rclone copyto AGENTS.md $B/AGENTS.md $R
+          echo "published collection and bucket catalog"
+
+          rclone copyto nrp:public-data/stac/catalog.json root.json $R
+          python3 - <<'PY'
+          import json
+          HREF = "https://s3-west.nrp-nautilus.io/public-governance/catalog.json"
+          root = json.load(open("root.json"))
+          if any(l.get("href") == HREF for l in root["links"]):
+              print("root: already registered")
+          else:
+              n = len(root["links"])
+              new = dict(root, links=root["links"] + [{"rel": "child", "id": "governance", "href": HREF,
+                  "type": "application/json", "title": "Governance indicators"}])
+              assert new["links"][:n] == root["links"] and len(new["links"]) == n + 1
+              assert {k: v for k, v in new.items() if k != "links"} == {k: v for k, v in root.items() if k != "links"}
+              json.dump(new, open("root.new.json", "w"), indent=2, ensure_ascii=False)
+              print("root: child link prepared,", n, "->", n + 1, "links")
+          PY
+          if [ -f root.new.json ]; then
+            rclone copyto root.new.json nrp:public-data/stac/catalog.json $R
+            rclone cat nrp:public-data/stac/catalog.json | grep -q public-governance/catalog.json
+            echo "root: registered"
+          fi
+          echo "DONE"
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+          limits: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}
+      - name: stac
+        configMap: {name: governance-cpi-stac}
