@@ -1,0 +1,121 @@
+# HAND-ROLLED: cng-datasets converts geospatial sources only; the CPI is two country tables in
+# an Excel workbook, with no geometry, so there is no generator for it (#1124).
+#
+# Creates the public-governance bucket, fetches Transparency International's CPI 2024 workbook,
+# checks it against the SHA-256 recorded on #1124, writes two of its sheets as Parquet and
+# publishes the workbook itself beside them. The workbook is 270 KB and is published as an
+# asset, so there is no raw/ staging step to clean up.
+#
+#   kubectl apply -n geo-workflows -f catalog/governance/k8s/cpi/governance-cpi-build.yaml
+#
+# Sheets kept (scope on #1124): "CPI Historical" (one row per country and year, 2012-2024) and
+# "CPI 2024" (one row per country, with each source's score). Values are copied as published;
+# only the column headers are renamed to snake_case (the collection maps each to its header).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: governance-cpi-build
+  namespace: geo-workflows
+  labels: {k8s-app: governance-cpi-build}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: governance-cpi-build}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      containers:
+      - name: build
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_HTTPS, value: 'false'}
+        - {name: AWS_VIRTUAL_HOSTING, value: 'FALSE'}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          cng-datasets storage setup-bucket --bucket public-governance --remote nrp --verify
+
+          mkdir -p /tmp/w/out && cd /tmp/w
+          URL=https://images.transparencycdn.org/images/CPI2024-Results-and-trends.xlsx
+          SHA=34d1c16eb3c5b04cad2cf116c852dfc4ab8144b1c66cb37c74011848639f5736
+          curl -fsSL --retry 5 -A "Mozilla/5.0" -o out/CPI2024-Results-and-trends.xlsx "$URL"
+          echo "$SHA  out/CPI2024-Results-and-trends.xlsx" | sha256sum -c -
+
+          pip install --quiet --target /tmp/py python-calamine==0.5.4
+          PYTHONPATH=/tmp/py python3 - <<'PY'
+          import pyarrow as pa, pyarrow.parquet as pq
+          from python_calamine import CalamineWorkbook
+
+          wb = CalamineWorkbook.from_path("out/CPI2024-Results-and-trends.xlsx")
+
+          def sheet(name, cols, nrows):
+              d = wb.get_sheet_by_name(name).to_python()
+              header, rows = d[2], [r for r in d[3:] if any(c != "" for c in r)]
+              assert [h for h, _, _ in cols] == list(header[:len(cols)]), (name, header)
+              assert len(rows) == nrows, (name, len(rows))
+              arrays, fields = [], []
+              for i, (h, out, t) in enumerate(cols):
+                  v = [None if r[i] == "" else r[i] for r in rows]
+                  if t == pa.int32():
+                      assert all(x is None or float(x).is_integer() for x in v), out
+                      v = [None if x is None else int(x) for x in v]
+                  arrays.append(pa.array(v, type=t)); fields.append(out)
+              return pa.table(arrays, names=fields)
+
+          S, I, F = pa.string(), pa.int32(), pa.float64()
+          common = [("Country / Territory", "country", S), ("ISO3", "iso3", S)]
+          hist = sheet("CPI Historical", common + [
+              ("Year", "year", I), ("Region", "region", S), ("CPI score", "cpi_score", I),
+              ("Rank", "rank", I), ("Standard error", "standard_error", F),
+              ("Number of sources", "sources", I), ("Lower CI", "lower_ci", F),
+              ("Upper CI", "upper_ci", F)], 2312)
+          y24 = sheet("CPI 2024", common + [
+              ("Region", "region", S), ("CPI 2024 score", "cpi_score", I), ("Rank", "rank", I),
+              ("standard error 2024", "standard_error", F), ("Number of sources", "sources", I),
+              ("Lower CI", "lower_ci", F), ("Upper CI", "upper_ci", F),
+              ("African Development Bank CPIA", "afdb_cpia", F),
+              ("Bertelsmann Foundation Sustainable Governance Index", "bf_sgi", F),
+              ("Bertelsmann Foundation Transformation Index", "bf_bti", F),
+              ("Economist Intelligence Unit Country Ratings", "eiu_country_ratings", F),
+              ("Freedom House Nations In Transit", "fh_nations_in_transit", F),
+              ("S&P / Global Insights Country Risk Ratings", "sp_global_insight", F),
+              ("IMD World Competitiveness Yearbook", "imd_world_competitiveness", F),
+              ("PERC Asia Risk Guide", "perc_asia_risk_guide", F),
+              ("PRS International Country Risk Guide", "prs_icrg", F),
+              ("Varieties of Democracy Project", "v_dem", F),
+              ("World Bank CPIA", "world_bank_cpia", F),
+              ("World Economic Forum EOS", "wef_eos", F),
+              ("World Justice Project Rule of Law Index", "wjp_rule_of_law", F)], 180)
+
+          # The 2024 rows of the history must agree with the 2024 sheet.
+          h24 = {r["iso3"]: (r["cpi_score"], r["rank"]) for r in hist.to_pylist() if r["year"] == 2024}
+          assert h24 == {r["iso3"]: (r["cpi_score"], r["rank"]) for r in y24.to_pylist()}
+          pq.write_table(hist.sort_by([("iso3", "ascending"), ("year", "ascending")]),
+                         "out/cpi-historical.parquet", compression="zstd")
+          pq.write_table(y24, "out/cpi-2024.parquet", compression="zstd")
+          print("historical", hist.num_rows, "rows;", "2024", y24.num_rows, "rows")
+          PY
+
+          cd out && sha256sum * | tee SHA256SUMS && ls -l
+          rclone copy . nrp:public-governance/cpi/ $R --exclude SHA256SUMS -v
+          rclone copyto SHA256SUMS nrp:public-governance/cpi/source-SHA256SUMS.txt $R
+          echo "DONE"
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+          limits: {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}
