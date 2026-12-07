@@ -1,0 +1,68 @@
+# HAND-ROLLED: the generator writes one hex dataset per source with all its
+# attribute columns; it has no step that stacks several sources into one table
+# with a level column. This job reads the six generated level_0N/hex outputs,
+# keeps (level, HYBAS_ID, h6, h0), checks the partition, writes
+# levels-h6/hex/h0=*/data_0.parquet and deletes the intermediates (#1130).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hydrobasins-levels-h6-stack
+  namespace: geo-workflows
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      containers:
+      - name: stack
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, duckdb
+          con = duckdb.connect()
+          con.execute("SET memory_limit='5GB'; INSTALL httpfs; LOAD httpfs;")
+          con.execute(f"""CREATE SECRET (TYPE S3, KEY_ID '{os.environ["AWS_ACCESS_KEY_ID"]}',
+              SECRET '{os.environ["AWS_SECRET_ACCESS_KEY"]}', ENDPOINT 'rook-ceph-rgw-nautiluss3.rook',
+              URL_STYLE 'path', USE_SSL false)""")
+          B = "s3://public-hydrobasins"
+          con.execute("CREATE TABLE t AS " + " UNION ALL ".join(
+              f"SELECT {n}::TINYINT AS level, HYBAS_ID::BIGINT AS HYBAS_ID, h6::UBIGINT AS h6, h0::BIGINT AS h0 "
+              f"FROM read_parquet('{B}/level_0{n}/hex/h0=*/*.parquet', hive_partitioning=true)"
+              for n in range(1, 7)))
+          for n in range(1, 7):
+              feats = con.execute(f"SELECT count(*) FROM read_parquet('{B}/level_0{n}.parquet')").fetchone()[0]
+              rows, basins = con.execute(
+                  f"SELECT count(*), count(DISTINCT HYBAS_ID) FROM t WHERE level={n}").fetchone()
+              print(f"level {n}: {rows} cells, {basins}/{feats} basins with cells")
+              assert basins > 0.9 * feats, f"level {n}: too few basins"
+          dups = con.execute("SELECT count(*) FROM (SELECT level, h6 FROM t GROUP BY 1, 2 HAVING count(*) > 1)").fetchone()[0]
+          print(f"(level, h6) pairs on more than one basin: {dups}")
+          assert dups == 0, "not a partition"
+          con.execute("""COPY (SELECT * FROM t ORDER BY h0, level, HYBAS_ID, h6) TO '/tmp/out'
+              (FORMAT parquet, PARTITION_BY (h0), FILENAME_PATTERN 'data_{i}',
+               ROW_GROUP_SIZE 100000, COMPRESSION zstd)""")
+          PY
+          rclone copy /tmp/out nrp:public-hydrobasins/levels-h6/hex/ --s3-no-check-bucket
+          rclone size nrp:public-hydrobasins/levels-h6/hex/
+          for n in 1 2 3 4 5 6; do rclone purge nrp:public-hydrobasins/level_0$n/hex; done
+          echo done
+        resources:
+          requests: {cpu: '2', memory: 6Gi, ephemeral-storage: 10Gi}
+          limits: {cpu: '2', memory: 6Gi, ephemeral-storage: 10Gi}
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}
