@@ -269,9 +269,29 @@ DICT["wdpa"][4]["description"] = ("Number of resolution 9 cells inside the rollu
                                   "group touches. A resolution 8 cell holds about 7 and a "
                                   "resolution 6 cell about 343 resolution 9 cells.")
 
+# Dictionary names that only the rollup assets carry. A parquet asset with no table:columns
+# of its own is read as declaring the whole dictionary, so such an asset is first pinned to
+# the dictionary as it stood before these names were added.
+ROLLUP_ONLY = {
+    "flood": {"zone_group", "n_h10", "covered_km2", "covered_share"},
+    "nwi": {"wetland_group", "n_h10", "covered_km2", "covered_share"},
+    "nlcd": {"n_h10", "covered_km2", "covered_share"},
+    "wdpa": {"h6", "protection", "realm_group", "n_h9", "covered_km2", "covered_share"},
+    "landmark": {"n_h10", "covered_km2", "covered_share"},
+    "ebsa": {"n_h8", "covered_km2", "covered_share"},
+    "carbon": {"pool", "year", "n_h9"},
+    "population": {"n_h9"},
+    "ship-density": {"vessel_type", "n_h8"},
+}
+
 if __name__ == "__main__":
     key, path = sys.argv[1], sys.argv[2]
     c = json.load(open(path))
+    for k, a in c["assets"].items():
+        if k not in SPECS[key] and "parquet" in a.get("type", "") and not a.get("table:columns"):
+            a["table:columns"] = [{"name": col["name"], "type": col["type"]}
+                                  for col in c.get("table:columns", [])
+                                  if col["name"] not in ROLLUP_ONLY[key]]
     c["assets"].update(SPECS[key])
     dcols = c.setdefault("table:columns", [])
     names = {col["name"] for col in dcols}
