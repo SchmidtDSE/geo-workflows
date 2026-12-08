@@ -7,7 +7,7 @@ Coverage rollups: one row per (parent cell, group) with
   n_<native>   distinct native cells touched (n/49 for h10 to h8 is the presence share),
   covered_km2  area of the union of matching records: per native cell the combined
                cover fraction (NWI LEAST(SUM), WDPA MAX, else the whole cell) x cell area,
-  cover_frac   covered_km2 / parent cell area.
+  covered_share  covered_km2 / the summed area of the parent cell's native children.
 A union does not add across groups, so combined groups are precomputed as their own rows.
 
 Sum rollups: one row per parent cell (and pool/year or vessel type) with the sum over
@@ -49,7 +49,7 @@ def write(sql, out):
 
 
 def with_share(table, par, nat):
-    """Add cover_frac = covered_km2 / the summed area of the parent's native children.
+    """Add covered_share = covered_km2 / the summed area of the parent's native children.
     The children's areas add to the parent's only to a few parts per million at high
     latitude, so dividing by the parent's own area lets a fully covered cell exceed 1."""
     res = int(nat[1:])
@@ -58,7 +58,7 @@ def with_share(table, par, nat):
         FROM (SELECT p, unnest(h3_cell_to_children(p, {res})) AS k FROM (SELECT DISTINCT {par} AS p FROM {table}))
         GROUP BY p""")
     cols = [r[0] for r in con.execute(f"DESCRIBE {table}").fetchall()]
-    sel = ", ".join(f"t.{c}" if c != "h0" else f"t.covered_km2 / ca.ca AS cover_frac, t.h0" for c in cols)
+    sel = ", ".join(f"t.{c}" if c != "h0" else f"t.covered_km2 / ca.ca AS covered_share, t.h0" for c in cols)
     con.execute(f"CREATE TEMP TABLE {table}_s AS SELECT {sel} FROM {table} t JOIN ca ON ca.p = t.{par}")
     con.execute(f"DROP TABLE ca")
     return f"{table}_s"
@@ -73,7 +73,7 @@ def empty(src):
 
 VEGETATED = "('Freshwater Emergent Wetland', 'Freshwater Forested/Shrub Wetland', 'Estuarine and Marine Wetland')"
 WDPA_GROUPS = [
-    ({"protection": p, "realm": r}, f"({pw}) AND ({rw})")
+    ({"protection": p, "realm_group": r}, f"({pw}) AND ({rw})")
     for p, pw in [("any", "TRUE"),
                   ("strong", "IUCN_CAT IN ('Ia', 'Ib', 'II', 'III', 'IV') OR trim(NO_TAKE) = 'All'"),
                   ("no-take", "trim(NO_TAKE) = 'All'")]
@@ -85,14 +85,14 @@ COVER = {
     "flood": dict(src="s3://public-hazard/flood-hazard/hex", out="s3://public-hazard/flood-hazard/rollup-h8",
                   native="h10", parent="h8", pexpr="h8", frac=None, combine=None,
                   cols=["FLD_ZONE", "SFHA_TF"], where="TRUE",
-                  each=("zone", "FLD_ZONE"),
-                  groups=[({"zone": "SFHA"}, "SFHA_TF = 'T'"), ({"zone": "All"}, "TRUE")]),
+                  each=("zone_group", "FLD_ZONE"),
+                  groups=[({"zone_group": "SFHA"}, "SFHA_TF = 'T'"), ({"zone_group": "All"}, "TRUE")]),
     "nwi": dict(src="s3://public-wetlands/nwi-v2/hex", out="s3://public-wetlands/nwi-v2/rollup-h8",
                 native="h10", parent="h8", pexpr="h8", frac="cover_frac", combine="LEAST(SUM(f), 1)",
                 cols=["WETLAND_TYPE"], where="TRUE",
-                each=("wetland_type", "WETLAND_TYPE"),
-                groups=[({"wetland_type": "Vegetated"}, f"WETLAND_TYPE IN {VEGETATED}"),
-                        ({"wetland_type": "All"}, "TRUE")]),
+                each=("wetland_group", "WETLAND_TYPE"),
+                groups=[({"wetland_group": "Vegetated"}, f"WETLAND_TYPE IN {VEGETATED}"),
+                        ({"wetland_group": "All"}, "TRUE")]),
     "landmark": dict(src="s3://public-indigenous/landmark/iplc-poly/hex",
                      out="s3://public-indigenous/landmark/iplc-poly/rollup-h8",
                      native="h10", parent="h8", pexpr="h8", frac=None, combine=None,
@@ -147,8 +147,8 @@ def coverage(s):
     order = ", ".join([f'"{k}"' for k in label_cols] + [par])
     con.execute("CREATE TEMP TABLE r0 AS " + " UNION ALL ".join(parts))
     con.execute(f"CREATE TEMP VIEW r AS SELECT * FROM {with_share('r0', par, nat)}")
-    bad = con.execute("SELECT count(*) FROM r WHERE NOT (cover_frac > 0 AND cover_frac <= 1 + 1e-9)").fetchone()[0]
-    assert bad == 0, f"{bad} rows with cover_frac outside (0, 1]"
+    bad = con.execute("SELECT count(*) FROM r WHERE NOT (covered_share > 0 AND covered_share <= 1 + 1e-9)").fetchone()[0]
+    assert bad == 0, f"{bad} rows with covered_share outside (0, 1]"
     whole = [lab for lab, w in s["groups"] if w in ("TRUE", "(TRUE) AND (TRUE)")]
     if whole:  # the group covering the whole layer must hold every native cell
         labels = whole[0]
@@ -170,7 +170,7 @@ def nlcd():
         SELECT h8, nlcd, COUNT(*)::INTEGER AS n_h10, SUM(frac * {area('h10')}) AS covered_km2, {h0}::BIGINT AS h0
         FROM read_parquet('{src}') GROUP BY h8, nlcd""")
     con.execute(f"CREATE TEMP VIEW r AS SELECT * FROM {with_share('r0', 'h8', 'h10')}")
-    over = con.execute("SELECT count(*) FROM (SELECT h8 FROM r GROUP BY h8 HAVING SUM(cover_frac) > 1 + 1e-6)").fetchone()[0]
+    over = con.execute("SELECT count(*) FROM (SELECT h8 FROM r GROUP BY h8 HAVING SUM(covered_share) > 1 + 1e-6)").fetchone()[0]
     assert over == 0, f"{over} h8 cells with class shares above 1"
     a = con.execute("SELECT SUM(covered_km2) FROM r").fetchone()[0]
     b = con.execute(f"SELECT SUM(frac * {area('h10')}) FROM read_parquet('{src}')").fetchone()[0]
