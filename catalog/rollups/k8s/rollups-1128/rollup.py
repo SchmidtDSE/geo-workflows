@@ -206,14 +206,14 @@ SUM = {
 
 def sums(s):
     sources = s["sources"]()
-    h0s = sorted({h0_of(f) for _, p in sources for f in files(f"{p}/h0=*/data_0.parquet")})
-    h0 = h0s[I]
+    have = {p: {h0_of(f) for f in files(f"{p}/h0=*/data_0.parquet")} for _, p in sources}
+    h0 = sorted(set().union(*have.values()))[I]
     v, nat, par = s["value"], s["native"], s["parent"]
     parts, checks = [], []
     for labels, prefix in sources:
-        src = f"{prefix}/h0={h0}/data_0.parquet"
-        if not files(src):
+        if h0 not in have[prefix]:  # glob() of a literal path returns it even when absent
             continue
+        src = f"{prefix}/h0={h0}/data_0.parquet"
         lab = "".join(f", {val!r} AS {k}" if isinstance(val, str) else f", {val} AS {k}" for k, val in labels.items())
         parts.append(f"""SELECT {par}::UBIGINT AS {par}{lab}, SUM({v}) AS {v}, COUNT(*)::INTEGER AS n_{nat}
             FROM read_parquet('{src}') WHERE NOT isnan({v}) GROUP BY {par}""")
