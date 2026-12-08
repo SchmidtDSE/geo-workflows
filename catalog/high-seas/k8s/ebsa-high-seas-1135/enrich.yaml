@@ -1,0 +1,55 @@
+# HAND-ROLLED: cng-datasets cannot add a derived column to a published dataset (#1135).
+# Copies the EBSA GeoParquet and hex and the IHO high-seas hex to local disk, runs
+# add_high_seas.py, and copies the two EBSA outputs back. Then rerun the generated
+# catalog/high-seas/k8s/ebsa-2023/ebsa-2023-pmtiles.yaml so the tiles carry the columns.
+#   kubectl create configmap ebsa-high-seas-1135-script -n geo-workflows \
+#     --from-file=add_high_seas.py=catalog/high-seas/k8s/ebsa-high-seas-1135/add_high_seas.py \
+#     --from-file=add_stac.py=catalog/high-seas/k8s/ebsa-high-seas-1135/add_stac.py \
+#     --dry-run=client -o yaml | kubectl apply -f -
+#   kubectl apply -n geo-workflows -f catalog/high-seas/k8s/ebsa-high-seas-1135/enrich.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ebsa-high-seas-1135-enrich
+  namespace: geo-workflows
+  labels: {k8s-app: ebsa-high-seas-1135-enrich}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata: {labels: {k8s-app: ebsa-high-seas-1135-enrich}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: enrich
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        - {name: script, mountPath: /script, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          rclone copyto nrp:public-high-seas/ebsa-2023.parquet /tmp/ebsa-2023.parquet $R
+          rclone copy nrp:public-high-seas/ebsa-2023/hex /tmp/hex $R
+          rclone copy nrp:public-high-seas/iho/high-seas/hex /tmp/hs $R
+          python3 /script/add_high_seas.py /tmp/ebsa-2023.parquet /tmp/hex
+          rclone copy /tmp/hex nrp:public-high-seas/ebsa-2023/hex $R
+          rclone copyto /tmp/ebsa-2023.parquet nrp:public-high-seas/ebsa-2023.parquet $R
+          echo OK
+        resources:
+          requests: {cpu: '2', memory: 8Gi, ephemeral-storage: 20Gi}
+          limits:   {cpu: '2', memory: 8Gi, ephemeral-storage: 20Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
+      - {name: script, configMap: {name: ebsa-high-seas-1135-script}}
