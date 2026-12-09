@@ -1,0 +1,52 @@
+# HAND-ROLLED: cng-datasets has no clip-to-mask step (#1135). clip.py intersects each EBSA
+# that reaches the high seas with the IHO high-seas polygon and stages the result as the
+# source of the generated ebsa-2023-high-seas workflow (build cache under raw/, removed
+# after the build).
+#   kubectl apply -n geo-workflows -f catalog/high-seas/k8s/ebsa-high-seas-1135/clip.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ebsa-high-seas-1135-clip
+  namespace: geo-workflows
+  labels: {k8s-app: ebsa-high-seas-1135-clip}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata: {labels: {k8s-app: ebsa-high-seas-1135-clip}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: enrich
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        - {name: script, mountPath: /script, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          python3 /script/clip.py
+          rclone copyto /tmp/out.parquet nrp:public-high-seas/raw/ebsa-2023-high-seas.parquet $R
+          echo OK
+        resources:
+          requests: {cpu: '2', memory: 8Gi, ephemeral-storage: 5Gi}
+          limits:   {cpu: '2', memory: 8Gi, ephemeral-storage: 5Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
+      - {name: script, configMap: {name: ebsa-high-seas-1135-script}}

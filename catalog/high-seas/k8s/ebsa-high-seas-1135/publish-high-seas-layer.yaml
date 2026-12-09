@@ -1,0 +1,86 @@
+# HAND-ROLLED: the generator does not write STAC. Publishes the ebsa-2023-high-seas collection
+# (built by the generated workflow in ../ebsa-2023-high-seas/) from files in the ConfigMap
+# ebsa-2023-high-seas-stac: collection.json, README.md, the default style, and thumbnail.png
+# when present. Adds the collection as a child of public-high-seas/catalog.json if absent. With
+# a `delete-raw` file in the ConfigMap it also removes the staged clipped source (#1135).
+#   kubectl -n geo-workflows create configmap ebsa-2023-high-seas-stac --from-file=<dir> \
+#     --dry-run=client -o yaml | kubectl apply -f -
+#   kubectl apply -n geo-workflows -f catalog/high-seas/k8s/ebsa-high-seas-1135/publish-high-seas-layer.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ebsa-2023-high-seas-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: ebsa-2023-high-seas-publish-stac}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: ebsa-2023-high-seas-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        - {name: stac, mountPath: /stac, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          G=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/main
+          curl -fsSL $G/scripts/stac-publish-guard.py -o /tmp/stac-guard/guard.py --create-dirs || exit 1
+          curl -fsSL $G/catalog/portolan/k8s/agents-md-1057/catalog-agents.md -o /tmp/AGENTS.md || exit 1
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            case "$2" in *.json) ;; *) return 0 ;; esac
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+          D=nrp:public-high-seas/ebsa-2023-high-seas
+          cp -L /stac/* /tmp/ 2>/dev/null || true  # ConfigMap files are symlinks, which rclone will not read
+          for s in /tmp/style-*.json; do
+            rclone copyto "$s" "$D/styles/${s#/tmp/style-}" $R
+          done
+          if [ -f /tmp/thumbnail.png ]; then rclone copyto /tmp/thumbnail.png $D/thumbnail.png $R; fi
+          rclone copyto /tmp/README.md $D/README.md $R
+          rclone copyto /tmp/AGENTS.md $D/AGENTS.md $R
+          guard_stac /tmp/collection.json $D/collection.json
+          rclone copyto /tmp/collection.json $D/collection.json $R
+          K=nrp:public-high-seas/catalog.json
+          rclone cat $K > /tmp/catalog.json
+          python3 - <<'EOF'
+          import json
+          p = "/tmp/catalog.json"
+          c = json.load(open(p))
+          href = "./ebsa-2023-high-seas/collection.json"
+          if not any(l.get("href") == href for l in c["links"]):
+              i = max(n for n, l in enumerate(c["links"]) if l.get("href") == "./ebsa-2023/collection.json")
+              c["links"].insert(i + 1, {"rel": "child", "href": href, "type": "application/json",
+                  "title": "Ecologically or Biologically Significant Marine Areas (EBSAs) in the high seas, 2023"})
+              json.dump(c, open(p, "w"), indent=2, ensure_ascii=False)
+              print("child link added")
+          EOF
+          guard_stac /tmp/catalog.json $K
+          rclone copyto /tmp/catalog.json $K $R
+          if [ -f /tmp/delete-raw ]; then
+            rclone deletefile nrp:public-high-seas/raw/ebsa-2023-high-seas.parquet $R
+            echo "deleted staged raw"
+          fi
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
+      - {name: stac, configMap: {name: ebsa-2023-high-seas-stac}}
