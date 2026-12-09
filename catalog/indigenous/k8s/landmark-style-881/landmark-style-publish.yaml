@@ -1,0 +1,61 @@
+# HAND-ROLLED: the generator does not publish styles or edit an existing collection (#881).
+# The LandMark IPLC polygons drew every feature in one colour by default (verify-stac
+# style-single-colour-default). Publishes a default coloured by `identity` (Indigenous or
+# community land; built with scripts/default-style.py) and patches the live collection.
+# With thumbnail.png added to the ConfigMap it also replaces the thumbnail.
+#   kubectl -n geo-workflows create configmap landmark-style-881 \
+#     --from-file=catalog/indigenous/k8s/landmark-style-881/files/ --dry-run=client -o yaml | kubectl apply -f -
+#   kubectl apply -f catalog/indigenous/k8s/landmark-style-881/landmark-style-publish.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: landmark-style-881
+  namespace: geo-workflows
+  labels: {k8s-app: landmark-style-881}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata: {labels: {k8s-app: landmark-style-881}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 900
+      priorityClassName: opportunistic
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          L=nrp:public-indigenous/landmark
+          C=$L/iplc-poly/collection.json
+          curl -fsSL https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/main/scripts/stac-publish-guard.py -o /tmp/stac-guard/guard.py --create-dirs || exit 1
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            case "$2" in *.json) ;; *) return 0 ;; esac
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+          rclone copyto --copy-links /opt/style/iplc-poly-identity.json $L/iplc-poly/styles/iplc-poly-identity.json $R
+          rclone copyto $C /tmp/c.json $R
+          T=""
+          if [ -f /opt/style/thumbnail.png ]; then
+            rclone copyto --copy-links /opt/style/thumbnail.png $L/iplc-poly-thumbnail.png $R
+            T=--thumbnail
+          fi
+          python3 /opt/style/set_default.py /tmp/c.json $T
+          guard_stac /tmp/c.json $C
+          rclone copyto /tmp/c.json $C $R
+          echo PUBLISHED
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        - {name: style, mountPath: /opt/style, readOnly: true}
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
+      - {name: style, configMap: {name: landmark-style-881}}

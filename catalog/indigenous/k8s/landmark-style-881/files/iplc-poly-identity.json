@@ -1,0 +1,83 @@
+{
+  "version": 8,
+  "name": "IPLC Polygon PMTiles (vector tiles) by Identity",
+  "sources": {
+    "data": {
+      "type": "vector",
+      "url": "pmtiles://../../iplc-poly.pmtiles"
+    }
+  },
+  "layers": [
+    {
+      "id": "iplc-poly-fill",
+      "type": "fill",
+      "source": "data",
+      "source-layer": "iplc-poly",
+      "paint": {
+        "fill-color": [
+          "case",
+          [
+            "!",
+            [
+              "has",
+              "identity"
+            ]
+          ],
+          "#cccccc",
+          [
+            "match",
+            [
+              "to-string",
+              [
+                "get",
+                "identity"
+              ]
+            ],
+            "Indigenous",
+            "#B5651D",
+            "Community",
+            "#2E7D6B",
+            "#cccccc"
+          ]
+        ],
+        "fill-opacity": 0.7
+      }
+    },
+    {
+      "id": "iplc-poly-outline",
+      "type": "line",
+      "source": "data",
+      "source-layer": "iplc-poly",
+      "paint": {
+        "line-color": "#4d4d4d",
+        "line-width": 0.4,
+        "line-opacity": 0.6
+      }
+    }
+  ],
+  "metadata": {
+    "description": "Features coloured by Identity, 2 values. The layer maps two kinds of land, Indigenous Peoples' and local communities', in near-equal numbers, so the map shows which is which.",
+    "glen:legend": {
+      "type": "categorical",
+      "label": "Identity",
+      "classes": [
+        {
+          "label": "Indigenous",
+          "color": "#B5651D"
+        },
+        {
+          "label": "Community",
+          "color": "#2E7D6B"
+        }
+      ]
+    },
+    "glen:tooltip_fields": [
+      "name",
+      "identity",
+      "category",
+      "form_rec",
+      "doc_status",
+      "country"
+    ]
+  }
+}
