@@ -1,0 +1,82 @@
+# HAND-ROLLED: replaces an already-published file with its re-serialised copy, which
+# cng-datasets has no command for (#1138).
+#
+# PHASE 2 SWAP: apply only after wdpa-rowgroups-1138-build.yaml has logged BUILD OK and
+# the staged file has been checked. Apply wdpa-rowgroups-1138-publish-stac.yaml straight
+# after, so the STAC describes the file that is live.
+#
+# 1. Copies the live wdpa.parquet to wdpa/staging-1138/old-wdpa.parquet (server side), as
+#    a rollback copy.
+# 2. Copies the staged file over wdpa.parquet. An S3 object is replaced atomically, so a
+#    reader sees the old file or the new one, never a mix.
+# 3. Checks the live file now has 2000-row groups, the bbox column and the same row count.
+# 4. Deletes the staged copy. The rollback copy stays until the swap has been checked on
+#    geo-query; remove it then with `rclone delete nrp:public-wdpa/wdpa/staging-1138`.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-rowgroups-1138-swap
+  namespace: geo-workflows
+  labels:
+    k8s-app: wdpa-rowgroups-1138-swap
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        k8s-app: wdpa-rowgroups-1138-swap
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: swap
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
+        - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_PUBLIC_ENDPOINT, value: s3-west.nrp-nautilus.io}
+        - {name: AWS_HTTPS, value: 'false'}
+        - {name: AWS_VIRTUAL_HOSTING, value: 'FALSE'}
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          LIVE=nrp:public-wdpa/wdpa.parquet
+          NEW=nrp:public-wdpa/wdpa/staging-1138/wdpa.parquet
+          OLD=nrp:public-wdpa/wdpa/staging-1138/old-wdpa.parquet
+          check() { python3 - "$1" <<'PY'
+          import sys, duckdb
+          from cng_datasets.storage.s3 import configure_s3_credentials
+          c = duckdb.connect(); configure_s3_credentials(c)
+          p = sys.argv[1]
+          n = c.execute(f"SELECT count(*) FROM read_parquet('{p}')").fetchone()[0]
+          rg = c.execute(f"SELECT max(row_group_num_rows), count(DISTINCT row_group_id) FROM parquet_metadata('{p}')").fetchone()
+          cols = [r[0] for r in c.execute(f"DESCRIBE SELECT * FROM read_parquet('{p}')").fetchall()]
+          print(n, rg[0], rg[1], 'bbox' in cols)
+          PY
+          }
+          staged=$(check s3://public-wdpa/wdpa/staging-1138/wdpa.parquet); echo "staged: $staged"
+          read n maxrg ngroups hasbbox <<< "$staged"
+          [ "$maxrg" -le 2000 ] && [ "$hasbbox" = True ] || { echo "staged file is not the rewrite"; exit 1; }
+          rclone copyto "$LIVE" "$OLD" $R
+          echo "rollback copy: $(rclone size --json "$OLD")"
+          rclone copyto "$NEW" "$LIVE" $R
+          live=$(check s3://public-wdpa/wdpa.parquet); echo "live: $live"
+          [ "$live" = "$staged" ] || { echo "live file does not match staged"; exit 1; }
+          rclone deletefile "$NEW" $R
+          echo SWAPPED
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        resources:
+          requests: {cpu: '2', memory: 4Gi, ephemeral-storage: 2Gi}
+          limits: {cpu: '2', memory: 4Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}
