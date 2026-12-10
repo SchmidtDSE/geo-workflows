@@ -200,7 +200,9 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
   - `sci:citation` (add the scientific extension) carrying the **access date** — machine-readable,
     so a downstream consumer cites the STAC rather than a bucket listing;
   - `version` (version extension) **only if upstream publishes an edition label** — `fveg22_1` yes,
-    a guessed "October 2025" no;
+    a guessed "October 2025" no. Declare
+    `https://stac-extensions.github.io/version/v1.2.0/schema.json` with it, as a `rel: pmtiles`
+    link needs `.../web-map-links/v1.3.0/schema.json`: `verify-stac.py` fails either one undeclared;
   - `created` / `updated` on the collection, and **`created` per asset**, each measured from the
     object itself — this is what keeps "which asset came from which conversion" answerable (#549,
     where a flat and hex built 33 days apart carried different `_cng_fid` numbering);
