@@ -111,7 +111,7 @@ done
 
 kubectl apply -f catalog/pad-us/k8s/fee/workflow-rbac.yaml   # once
 for layer in fee easement proclamation marine combined; do
-  kubectl apply -f catalog/pad-us/k8s/$layer/configmap.yaml -f catalog/pad-us/k8s/$layer/workflow.yaml
+  scripts/job-configmap.py catalog/pad-us/k8s/$layer/workflow.yaml --configmap catalog/pad-us/k8s/$layer/configmap.yaml
 done
 ```
 Non-spatial lookup tables: see `catalog/pad-us/k8s/extract-lookup-tables.yaml` and `catalog/pad-us/lookup-tables.md`.
@@ -146,7 +146,7 @@ cng-datasets raster-workflow --dataset irrecoverable-carbon-2022 \
   --output-dir catalog/carbon/k8s/v2/irrecoverable-carbon-2022
 
 kubectl apply -f catalog/carbon/k8s/v2/irrecoverable-carbon-2022/workflow-rbac.yaml
-kubectl apply -f catalog/carbon/k8s/v2/irrecoverable-carbon-2022/configmap.yaml \
-              -f catalog/carbon/k8s/v2/irrecoverable-carbon-2022/workflow.yaml
+scripts/job-configmap.py catalog/carbon/k8s/v2/irrecoverable-carbon-2022/workflow.yaml \
+    --configmap catalog/carbon/k8s/v2/irrecoverable-carbon-2022/configmap.yaml
 ```
 Hex job runs `cng-datasets raster` once per h0 cell (122 indexed pods, or one per `--h0-cells`/`--h0-subset` entry), writing `hex/h0={cell}/data_0.parquet`. Empty cells skipped silently. No repartition step — output goes directly to its final partition.

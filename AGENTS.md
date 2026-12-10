@@ -80,7 +80,7 @@ Canonical STAC/data live on NRP S3 (`s3://public-<bucket>/`, public URL `https:/
 
 - Read: `curl https://s3-west.nrp-nautilus.io/<bucket>/<dataset>/collection.json`; list with
   `curl "https://s3-west.nrp-nautilus.io/<bucket>/?list-type=2&prefix=<path>/"`. No key needed.
-- Write: only from a publish job in `geo-workflows`, whose `rclone-config` secret is the only write key. Patterns: `catalog/bio-oracle/k8s/licence-886/` (edit the live file in place) and `catalog/ncp/k8s/invest-peru-2019/invest-peru-2019-publish-stac.yaml` (generate it). Files built locally go in through a ConfigMap (up to 1 MiB, binary included).
+- Write: only from a publish job in `geo-workflows`, whose `rclone-config` secret is the only write key. Patterns: `catalog/bio-oracle/k8s/licence-886/` (edit the live file in place) and `catalog/ncp/k8s/invest-peru-2019/invest-peru-2019-publish-stac.yaml` (generate it). Get files into the job as *Getting files into a job* below says, never as a ConfigMap of data.
   **Your machine holds no S3 write key and never should**: keys are kept in as few places
   as possible, so do not ask for one to be restored.
 
@@ -178,7 +178,7 @@ It stamps the namespace on every generated manifest (and, for armada, the queue)
 Apply and monitor with `-n geo-workflows`:
 ```bash
 kubectl apply -n geo-workflows -f catalog/<dataset>/k8s/<name>/workflow-rbac.yaml   # once
-kubectl apply -n geo-workflows -f .../configmap.yaml -f .../workflow.yaml
+scripts/job-configmap.py .../workflow.yaml --configmap .../configmap.yaml   # the Job owns its ConfigMap
 kubectl -n geo-workflows get jobs | grep <name>
 ```
 
@@ -214,6 +214,24 @@ kubectl -n geo-workflows get jobs | grep <name>
   reads it from `s3.carlboettiger.info` with its own read-only key, as wyoming does. glen-ops
   records tpl-internal reading `private-tpl` from NRP RustFS; that is a pending move, not a
   precedent (#1104).
+
+### ⛔ Getting files into a job: Kubernetes objects are not storage
+
+NRP policy (https://nrp.ai/llms.txt, "Kubernetes objects are not storage"): a ConfigMap holds
+configuration only — Job manifests and short scripts, kilobytes — never data, inputs, results or
+STAC files, and no ConfigMap per Job, run or version unless that Job owns it. etcd is shared by
+every namespace. Unowned ConfigMaps never expire: 389 had piled up here by 2026-12-10.
+
+- **Scripts:** commit them, and have the job fetch them from GitHub at a pinned commit
+  (`curl -fsSL https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/<sha>/catalog/.../x.py`),
+  as jobs already fetch `stac-publish-guard.py`. The repo is public.
+- **STAC, styles, READMEs:** generate them inside the job from a committed script (the
+  `gen_stac.py` pattern) or edit the live file there. **Data:** upstream or S3, never a ConfigMap.
+- **A ConfigMap a Job genuinely mounts** (a generated recipe's `<name>-yamls`, a short script):
+  apply it with `scripts/job-configmap.py`, which applies the Job and then the ConfigMap with an
+  ownerReference to it, so the Job's TTL deletes both. It refuses anything over 256 KiB. CI
+  (`scripts/check-configmap-storage.py`) rejects `kubectl create configmap` and
+  `kubectl apply -f configmap.yaml` in recipes a PR touches. The generator gap is datasets#390.
 
 ⛔ **Never add any other remote or secret to a workflow namespace.** If a job appears to need
 one, it is out of scope — stop and ask.
@@ -438,8 +456,8 @@ One-time RBAC (likely already done): `kubectl apply -f catalog/<dataset>/k8s/<na
 
 Per workflow:
 ```bash
-kubectl apply -f catalog/<dataset>/k8s/<name>/configmap.yaml \
-              -f catalog/<dataset>/k8s/<name>/workflow.yaml
+scripts/job-configmap.py catalog/<dataset>/k8s/<name>/workflow.yaml \
+    --configmap catalog/<dataset>/k8s/<name>/configmap.yaml
 ```
 
 Orchestrator DAG:
@@ -549,7 +567,7 @@ tripped its quota (`exceeded quota: reached-quota, used: pods=200`); `geo-workfl
 pods past 300, and self-limiting well below that keeps the namespace usable for others. Run sequentially:
 ```bash
 for d in dataset-a dataset-b dataset-c; do
-  kubectl apply -n geo-workflows -f catalog/.../k8s/$d/configmap.yaml -f catalog/.../k8s/$d/workflow.yaml
+  scripts/job-configmap.py catalog/.../k8s/$d/workflow.yaml --configmap catalog/.../k8s/$d/configmap.yaml
   kubectl wait -n geo-workflows job/$d-workflow --for=condition=complete --timeout=7200s
 done
 ```
@@ -632,6 +650,7 @@ open gaps that legitimately force a hand edit today:
 | Armada converter keeps k8s pod shape, drops retry | datasets#183 |
 | profiles cannot set https, mark a bucket private (drop setup-bucket), add a nodeSelector, or redirect the `s3://` → `s3-west.nrp-nautilus.io` rewrites; convert has no ephemeral-storage flag; Armada keeps the k8s `--max-completions 200` default and emits one full pod spec per index; the banner drops most flags | datasets#373 |
 | PMTiles `TIPPECANOE_MAX_THREADS` aborts on ≥256-CPU nodes | datasets#273 |
+| the generated `<name>-yamls` ConfigMap has no ownerReference, so it outlives its Job (apply it with `scripts/job-configmap.py`) | datasets#390 |
 
 No longer gaps — use the flag, not a hand edit: `--convert-memory` (#275), `--namespace` (#190), `--h0-cells`/`--h0-subset`
 (#191, #213), `--hex-retries`/`--max-failed-indexes` and default priority (#201). cng-datasets emits no

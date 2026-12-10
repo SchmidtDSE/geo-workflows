@@ -539,9 +539,9 @@ scripts/app-styles.py --fetch --out /tmp/styles --only public-padus   # then rev
 scripts/verify-stac.py --no-data /tmp/styles/public-padus/padus-4-1/fee/collection.json
 ```
 
-Then upload `/tmp/styles/public-padus/` (only styles/ files and the patched collection JSON are
-in it) from a publish job, through a ConfigMap; nothing uploads from your machine (AGENTS.md,
-Hard Boundary 1).
+Then run the same command inside a publish job, which fetches the script from GitHub at a
+pinned commit and uploads what it writes; nothing uploads from your machine (AGENTS.md, Hard
+Boundary 1), and style files never ride in a ConfigMap (AGENTS.md, *Getting files into a job*).
 
 **For a new dataset no app shows yet, the default is a considered style on its primary
 variable, built from the data the way you write its STAC.** Part of every ingest, before any app

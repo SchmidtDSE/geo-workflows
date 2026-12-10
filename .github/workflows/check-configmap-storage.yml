@@ -1,0 +1,32 @@
+name: ConfigMap storage
+
+# A catalog recipe must not create a ConfigMap no Job owns (NRP policy: Kubernetes objects are
+# not storage). Ratchets: only the catalog files this PR touches are checked.
+on:
+  pull_request:
+    paths:
+      - 'catalog/**'
+      - 'scripts/check-configmap-storage.py'
+      - '.github/workflows/check-configmap-storage.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # need the merge base to diff against
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check changed recipes create no unowned ConfigMap
+        run: |
+          # checkout above already ran with fetch-depth: 0, so the base branch ref is
+          # present; `--depth=0` here was rejected outright ("depth 0 is not a positive
+          # number") and failed the job before the check ever ran.
+          git fetch origin "${{ github.base_ref }}"
+          python3 scripts/check-configmap-storage.py --base "origin/${{ github.base_ref }}"
