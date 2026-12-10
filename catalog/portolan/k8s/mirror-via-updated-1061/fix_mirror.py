@@ -97,7 +97,7 @@ def newest(doc: dict, coll_key: str) -> str | None:
             base = p[:glob.start()].rsplit("/", 1)[0]
             cmd = ["rclone", "lsjson", "-R", "--files-only", "--no-mimetype", f"nrp:{base}"]
         else:
-            cmd = ["rclone", "lsjson", "--no-mimetype", f"nrp:{p}"]
+            cmd = ["rclone", "lsjson", "--files-only", "--no-mimetype", f"nrp:{p}"]  # a folder lists with the time of listing
         try:
             out = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
         except subprocess.TimeoutExpired:
