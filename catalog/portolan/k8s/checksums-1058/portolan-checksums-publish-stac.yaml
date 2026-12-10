@@ -1,0 +1,89 @@
+# HAND-ROLLED: the generator does not write STAC. Backfill of file:size and file:checksum on every
+# single-file asset of 445 collections (#1058, decided 2026-11-29): 2,512 files, 0.97 TB, each read
+# once over the internal endpoint by cng-datasets' compute_checksums (fix_checksums.py). 24 indexes,
+# balanced by bytes (shards.txt: "<index> <bucket/collection.json>"); each edits only its own
+# collections, so no two pods write the same file. Left out: coral-reef-watch and FracTracker,
+# whose CronJobs rewrite their files in place and would leave a stale checksum (a conformance
+# failure) until those jobs write checksums themselves. The script and list are fetched at a
+# pinned commit; no ConfigMap. DRY=1 writes nothing; ONLY="<bucket/collection.json> ..." limits
+# the run to those collections (index 0 runs them). Re-running is safe: an asset that already
+# has a checksum is kept.
+#   kubectl apply -n geo-workflows -f catalog/portolan/k8s/checksums-1058/portolan-checksums-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: portolan-checksums-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: portolan-checksums-publish-stac}
+spec:
+  completionMode: Indexed
+  completions: 24
+  parallelism: 24
+  backoffLimitPerIndex: 2
+  maxFailedIndexes: 24
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: portolan-checksums-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3000
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/1c2d448fd2b63b0e1f5401975f3e0fe587a84d14"}
+        - {name: DRY, value: "0"}
+        - {name: ONLY, value: ""}
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_HTTPS, value: "false"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          get() { curl -fsSL --retry 5 --retry-all-errors "$1" -o "$2"; }
+          get https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/main/scripts/stac-publish-guard.py /tmp/guard.py
+          get "$SRC/catalog/portolan/k8s/checksums-1058/fix_checksums.py" /tmp/fix.py
+          get "$SRC/catalog/portolan/k8s/checksums-1058/shards.txt" /tmp/shards.txt
+          if [ -n "$ONLY" ]; then
+            [ "$JOB_COMPLETION_INDEX" = 0 ] && printf '%s\n' $ONLY > /tmp/mine.txt || : > /tmp/mine.txt
+          else
+            awk -v i="$JOB_COMPLETION_INDEX" '$1 == i {print $2}' /tmp/shards.txt > /tmp/mine.txt
+          fi
+          echo "index $JOB_COMPLETION_INDEX: $(wc -l < /tmp/mine.txt) collections"
+          one() {  # one <bucket/key>: checksum the live file's assets, guard it, upload it
+            set -euo pipefail
+            p="$1"; t=$(mktemp -d)
+            rclone cat "nrp:$p" > "$t/live.json"
+            rc=0; python3 /tmp/fix.py "$t/live.json" "$t/new.json" "$p" > "$t/tags" || rc=$?
+            sed "s|^|  |" "$t/tags"
+            if [ "$rc" = 3 ]; then echo "SAME $p"; rm -rf "$t"; return 0; fi
+            [ "$rc" = 0 ] || { echo "FAIL fix $p"; return 1; }
+            python3 /tmp/guard.py "$t/new.json" "$t/live.json" || { echo "FAIL guard $p"; return 1; }
+            # re-read: upload only if nobody replaced the collection while we were hashing
+            rclone cat "nrp:$p" | cmp -s - "$t/live.json" || { echo "FAIL moved $p"; return 1; }
+            if [ "$DRY" = 1 ]; then echo "WOULD $p"; else
+              rclone copyto "$t/new.json" "nrp:$p" --retries 10 --low-level-retries 20 --retries-sleep 20s
+              echo "DONE $p"
+            fi
+            rm -rf "$t"
+          }
+          export -f one
+          xargs -P 2 -I{} bash -c 'one "$1" || echo "FAIL $1"' _ {} < /tmp/mine.txt > /tmp/log 2>&1 || true
+          cat /tmp/log
+          echo "DONE $(grep -c '^DONE' /tmp/log)  WOULD $(grep -c '^WOULD' /tmp/log)  SAME $(grep -c '^SAME' /tmp/log)  FAIL $(grep -c '^FAIL' /tmp/log)  SUM $(grep -c '^  SUM' /tmp/log)  CHANGED $(grep -c '^  CHANGED' /tmp/log)  MISSING $(grep -c '^  MISSING' /tmp/log)"
+          ! grep -q '^FAIL' /tmp/log
+        resources:
+          requests: {cpu: '2', memory: 2Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: '2', memory: 2Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
