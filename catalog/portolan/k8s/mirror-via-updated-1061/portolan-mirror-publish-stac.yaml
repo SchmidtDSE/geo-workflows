@@ -1,0 +1,68 @@
+# HAND-ROLLED: the generator does not write STAC. Gives the 444 collections rashid reads as
+# mirrors (producer upstream, host us) a `rel: via` link to the upstream landing page they
+# already record, and an `updated` from their data objects' newest LastModified when absent
+# (#1061, PTL-PRO-001/003). fix_mirror.py's docstring has the rules; a collection with no
+# dataset-specific landing page gets no via (NOVIA in the log). The script and list are fetched
+# at a pinned commit; no ConfigMap. DRY=1 writes nothing and prints each change. Re-running is
+# safe: a collection already carrying both is reported SAME.
+#   kubectl apply -n geo-workflows -f catalog/portolan/k8s/mirror-via-updated-1061/portolan-mirror-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: portolan-mirror-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: portolan-mirror-publish-stac}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: portolan-mirror-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/2972f7bf3a811e3b28a73508f85e004c6e7f9611"}
+        - {name: DRY, value: "0"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          get() { curl -fsSL --retry 5 --retry-all-errors "$1" -o "$2"; }
+          get https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/main/scripts/stac-publish-guard.py /tmp/guard.py
+          get "$SRC/catalog/portolan/k8s/mirror-via-updated-1061/fix_mirror.py" /tmp/fix.py
+          get "$SRC/catalog/portolan/k8s/mirror-via-updated-1061/stac-files.txt" /tmp/stac-files.txt
+          one() {  # one <bucket/key>: add via/updated to the live file, guard it, upload it
+            set -euo pipefail
+            p="$1"; t=$(mktemp -d)
+            rclone cat "nrp:$p" > "$t/live.json"
+            rc=0; tags=$(python3 /tmp/fix.py "$t/live.json" "$t/new.json" "$p") || rc=$?
+            if [ "$rc" = 3 ]; then echo "SAME $p ($tags)"; rm -rf "$t"; return 0; fi
+            [ "$rc" = 0 ] || { echo "FAIL fix $p"; return 1; }
+            python3 /tmp/guard.py "$t/new.json" "$t/live.json" || { echo "FAIL guard $p"; return 1; }
+            if [ "$DRY" = 1 ]; then
+              echo "WOULD $p ($tags) updated=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("updated"))' "$t/new.json")"
+            else
+              rclone copyto "$t/new.json" "nrp:$p" --retries 10 --low-level-retries 20 --retries-sleep 20s
+              echo "DONE $p ($tags)"
+            fi
+            rm -rf "$t"
+          }
+          export -f one
+          grep -v '^$' /tmp/stac-files.txt | xargs -P 8 -I{} bash -c 'one "$1" || echo "FAIL $1"' _ {} > /tmp/log 2>&1 || true
+          cat /tmp/log
+          echo "DONE $(grep -c '^DONE' /tmp/log)  WOULD $(grep -c '^WOULD' /tmp/log)  SAME $(grep -c '^SAME' /tmp/log)  FAIL $(grep -c '^FAIL' /tmp/log)  NOVIA $(grep -c NOVIA /tmp/log)  NOUPDATED $(grep -c NOUPDATED /tmp/log)"
+          ! grep -q '^FAIL' /tmp/log
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

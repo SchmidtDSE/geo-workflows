@@ -1687,8 +1687,9 @@ def check_sibling_docs(doc: dict, exists=_url_exists) -> list[Finding]:
 def check_portolan_metadata(doc: dict) -> list[Finding]:
     """Portolan metadata that is additive and cheap to carry (#761 dry run, rashid 0.4.0).
     Every finding is ADVISORY until the catalog is backfilled, so HARD would not fail every
-    PR; the AGENTS.md link and the web-map-links and version declarations are HARD, as
-    every live node now carries them (#1061). One finding per rule, naming the assets it covers.
+    PR. HARD once backfilled (#1061): the AGENTS.md link, the web-map-links and version
+    declarations, and a mirror's via link and updated (30 mirrors with no recorded landing page
+    still lack a via). One finding per rule, naming the assets it covers.
     The rashid rule each mirrors is in the message."""
     out = []
     collection = doc.get("type") == "Collection"
@@ -1738,15 +1739,17 @@ def check_portolan_metadata(doc: dict) -> list[Finding]:
         out.append(Finding(ADVISORY, "portolan-pmtiles-visual",
                            f"PMTiles asset(s) {no_visual} lack the `visual` role "
                            f"(rashid PTL-AST-009)."))
+    # Backfilled on every mirror that records a landing page (#1061), so both are HARD: a new
+    # mirror must carry the upstream landing page Step 1b already asks for, and its sync time.
     if _is_mirror(doc):
         if not any(l.get("rel") == "via"
                    and (l.get("type") or "").split(";")[0].strip() == "text/html"
                    for l in links):
-            out.append(Finding(ADVISORY, "portolan-via-link",
+            out.append(Finding(HARD, "portolan-via-link",
                                "a mirror (producer is not the host) with no `rel: via` link of "
                                "type text/html to the upstream landing page (rashid PTL-PRO-001)."))
         if not doc.get("updated"):
-            out.append(Finding(ADVISORY, "portolan-updated",
+            out.append(Finding(HARD, "portolan-updated",
                                "a mirror with no top-level `updated` (RFC 3339) recording when "
                                "it was last synced from upstream (rashid PTL-PRO-003)."))
     untexted = sorted(k for k, a in assets.items()

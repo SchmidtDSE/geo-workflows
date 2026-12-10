@@ -1479,7 +1479,7 @@ class TestPortolanMetadata(unittest.TestCase):
         self.assertEqual(self.codes(doc), {
             "portolan-stac-version": vs.ADVISORY, "portolan-schema-uri": vs.ADVISORY,
             "portolan-web-map-links": vs.HARD, "portolan-pmtiles-visual": vs.ADVISORY,
-            "portolan-via-link": vs.ADVISORY, "portolan-updated": vs.ADVISORY,
+            "portolan-via-link": vs.HARD, "portolan-updated": vs.HARD,
             "portolan-asset-text": vs.ADVISORY, "portolan-file-metadata": vs.ADVISORY})
 
     def test_version_field_needs_version_extension(self):
@@ -1504,7 +1504,7 @@ class TestPortolanMetadata(unittest.TestCase):
     def test_via_link_must_be_html(self):
         doc = self.clean()
         doc["links"][0]["type"] = "application/json"
-        self.assertEqual(self.codes(doc), {"portolan-via-link": vs.ADVISORY})
+        self.assertEqual(self.codes(doc), {"portolan-via-link": vs.HARD})
 
     def test_catalog_gets_only_version_and_schema(self):
         self.assertEqual(self.codes({"type": "Catalog", "stac_version": "1.0.0", "links": []}),
