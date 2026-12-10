@@ -56,6 +56,8 @@ auto-refresh from S3, so **after your cluster jobs finish, re-fire the check** (
 AGENTS.md is the catalog's one generic file, `catalog/portolan/k8s/agents-md-1057/catalog-agents.md`,
 uploaded as `AGENTS.md` from the publish job; never write a per-dataset one, because dataset
 specifics belong in the STAC and the README. The publish guard keeps both links.
+`verify-stac.py` fails a node with no `agents` link, and (data mode) a README or AGENTS.md
+link whose file is not published (#1061).
 
 ### ✍️ Descriptions are USER-FACING COPY — agents quote them to end users
 
