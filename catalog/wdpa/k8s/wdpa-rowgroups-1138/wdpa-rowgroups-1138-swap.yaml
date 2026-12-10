@@ -64,7 +64,7 @@ spec:
           }
           staged=$(check s3://public-wdpa/wdpa/staging-1138/wdpa.parquet); echo "staged: $staged"
           read n maxrg ngroups hasbbox <<< "$staged"
-          [ "$maxrg" -le 2048 ]  # DuckDB rounds ROW_GROUP_SIZE 2000 up to 2048 && [ "$hasbbox" = True ] || { echo "staged file is not the rewrite"; exit 1; }
+          [ "$maxrg" -le 2048 ] && [ "$hasbbox" = True ] || { echo "staged file is not the rewrite"; exit 1; }
           rclone copyto "$LIVE" "$OLD" $R
           echo "rollback copy: $(rclone size --json "$OLD")"
           rclone copyto "$NEW" "$LIVE" $R
