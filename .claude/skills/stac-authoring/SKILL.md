@@ -309,6 +309,15 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
   [portolan-spec#278](https://github.com/portolan-sdi/portolan-spec/issues/278); do not drop the
   asset to clear them.
 
+- **Every single-file asset carries `file:size` and `file:checksum`** (#1058; the catalog was
+  backfilled 2026-12-10). Take both from `<dataset>.checksums.json`, which cng-datasets writes
+  beside the data, or run `cng-datasets checksums` in the publish job. Not on an asset whose href
+  is a STAC file. **A job that rewrites a file in place refreshes both in the same publish**,
+  styles and thumbnails included: a stale checksum is a Portolan conformance failure, and
+  `verify-stac.py` (data mode) fails an asset whose `file:size` no longer matches the object
+  (`file-size-stale`). The coral-reef-watch and FracTracker CronJobs do not yet, so their
+  collections carry no checksums.
+
 - **Any vector asset with named layers** (PMTiles, GDB, GPKG, etc.) MUST include `"vector:layers": ["<name>"]`. For PMTiles the layer name = last segment of `--dataset`.
 
 - **`table:columns`: one column dictionary on the collection (Portolan PORTO-FMT-046/048, glen#441).**

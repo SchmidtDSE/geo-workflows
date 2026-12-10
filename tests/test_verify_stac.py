@@ -1640,3 +1640,29 @@ class PortolanLayout(unittest.TestCase):
                          {"rel": "root", "href": f"{self.N}/public-data/stac/catalog.json"},
                          {"rel": "parent", "href": "../catalog.json"}]}
         self.assertEqual([f.code for f in vs.check_nav_links(doc)], [])
+
+
+class TestFileSize(unittest.TestCase):
+    DOC = {"links": [{"rel": "self", "href": vs.NRP + "/public-x/d/collection.json"}],
+           "assets": {"a": {"href": "../d.parquet", "file:size": 10},
+                      "b": {"href": "https://example.org/x.zip", "file:size": 5},
+                      "c": {"href": "../c.pmtiles"}}}
+
+    def codes(self, size):
+        return [f.code for f in vs.check_file_size(self.DOC, size=size)]
+
+    def test_matching_size_is_clean(self):
+        self.assertEqual(self.codes(lambda u: 10), [])
+
+    def test_rewritten_file_is_hard(self):
+        f = vs.check_file_size(self.DOC, size=lambda u: 11)
+        self.assertEqual([(x.code, x.severity) for x in f], [("file-size-stale", vs.HARD)])
+        self.assertIn("public-x/d.parquet", f[0].message)
+
+    def test_unpublished_file_is_left_to_other_checks(self):
+        self.assertEqual(self.codes(lambda u: None), [])
+
+    def test_probe_error_is_advisory(self):
+        def boom(u):
+            raise OSError("timeout")
+        self.assertEqual(self.codes(boom), ["file-size-unchecked"])
