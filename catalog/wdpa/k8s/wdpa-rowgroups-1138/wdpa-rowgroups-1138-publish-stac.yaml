@@ -9,9 +9,8 @@
 #     --dry-run=client -o yaml | kubectl apply -f -
 #   kubectl apply -n geo-workflows -f catalog/wdpa/k8s/wdpa-rowgroups-1138/wdpa-rowgroups-1138-publish-stac.yaml
 #
-# Edits wdpa/collection.json, the collection the bucket catalog links. The older
-# wdpa/stac-collection.json is left as it is: the publish guard refuses that name (#1060),
-# and its text stays accurate apart from not mentioning `bbox`.
+# Edits wdpa/collection.json, the collection the bucket catalog links. The pre-Portolan
+# copy beside it is not edited (#1060); portolan-backport regenerates it.
 apiVersion: batch/v1
 kind: Job
 metadata:
