@@ -1597,6 +1597,7 @@ PORTOLAN_SCHEMA_URI = re.compile(
     r"^https://schemas\.portolan-sdi\.org/portolan/v\d+\.\d+\.\d+/schema\.json$")
 PORTOLAN_SCHEMA_EXAMPLE = "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json"
 WEB_MAP_LINKS_PREFIX = "https://stac-extensions.github.io/web-map-links/"
+VERSION_EXT_PREFIX = "https://stac-extensions.github.io/version/"
 
 
 def _is_mirror(doc: dict) -> bool:
@@ -1686,7 +1687,8 @@ def check_sibling_docs(doc: dict, exists=_url_exists) -> list[Finding]:
 def check_portolan_metadata(doc: dict) -> list[Finding]:
     """Portolan metadata that is additive and cheap to carry (#761 dry run, rashid 0.4.0).
     Every finding is ADVISORY until the catalog is backfilled, so HARD would not fail every
-    PR; the AGENTS.md link is HARD, as every live node now carries it (#1061). One finding per rule, naming the assets it covers.
+    PR; the AGENTS.md link and the web-map-links and version declarations are HARD, as
+    every live node now carries them (#1061). One finding per rule, naming the assets it covers.
     The rashid rule each mirrors is in the message."""
     out = []
     collection = doc.get("type") == "Collection"
@@ -1716,12 +1718,20 @@ def check_portolan_metadata(doc: dict) -> list[Finding]:
     if not collection:
         return out
 
+    # Both declarations were backfilled on every live collection (#1061), so a missing one is
+    # HARD: a new collection would otherwise reintroduce it.
     if (any(l.get("rel") == "pmtiles" for l in links)
             and not any(e.startswith(WEB_MAP_LINKS_PREFIX) for e in exts)):
-        out.append(Finding(ADVISORY, "portolan-web-map-links",
+        out.append(Finding(HARD, "portolan-web-map-links",
                            "a `rel: pmtiles` link without the web-map-links extension in "
                            "stac_extensions; add https://stac-extensions.github.io/web-map-links/"
                            "v1.3.0/schema.json (rashid PTL-VIZ-003)."))
+    version_fields = [f for f in ("version", "deprecated", "experimental") if f in doc]
+    if version_fields and not any(e.startswith(VERSION_EXT_PREFIX) for e in exts):
+        out.append(Finding(HARD, "portolan-version-extension",
+                           f"{version_fields} set without the version extension in "
+                           f"stac_extensions; add {VERSION_EXT_PREFIX}v1.2.0/schema.json "
+                           f"(rashid PTL-CNF-003)."))
     no_visual = sorted(k for k, a in assets.items()
                        if is_pmtiles(a) and "visual" not in (a.get("roles") or []))
     if no_visual:

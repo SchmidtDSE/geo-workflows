@@ -1470,7 +1470,7 @@ class TestPortolanMetadata(unittest.TestCase):
     def test_compliant_collection_is_clean(self):
         self.assertEqual(self.codes(self.clean()), {})
 
-    def test_every_gap_is_advisory(self):
+    def test_gaps_are_advisory_except_backfilled_declarations(self):
         doc = self.clean(stac_version="1.0.0", stac_extensions=[], updated=None)
         doc["links"] = [l for l in doc["links"] if l["rel"] != "via"]
         a = doc["assets"]["d-pmtiles"]
@@ -1478,9 +1478,16 @@ class TestPortolanMetadata(unittest.TestCase):
         del a["description"], a["file:checksum"]
         self.assertEqual(self.codes(doc), {
             "portolan-stac-version": vs.ADVISORY, "portolan-schema-uri": vs.ADVISORY,
-            "portolan-web-map-links": vs.ADVISORY, "portolan-pmtiles-visual": vs.ADVISORY,
+            "portolan-web-map-links": vs.HARD, "portolan-pmtiles-visual": vs.ADVISORY,
             "portolan-via-link": vs.ADVISORY, "portolan-updated": vs.ADVISORY,
             "portolan-asset-text": vs.ADVISORY, "portolan-file-metadata": vs.ADVISORY})
+
+    def test_version_field_needs_version_extension(self):
+        self.assertEqual(self.codes(self.clean(version="2022")),
+                         {"portolan-version-extension": vs.HARD})
+        exts = self.clean()["stac_extensions"] + [
+            "https://stac-extensions.github.io/version/v1.2.0/schema.json"]
+        self.assertEqual(self.codes(self.clean(version="2022", stac_extensions=exts)), {})
 
     def test_glob_asset_needs_no_file_metadata(self):
         # the hex asset in clean() has a glob href and no file:* fields
