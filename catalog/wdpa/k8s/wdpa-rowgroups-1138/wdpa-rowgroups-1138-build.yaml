@@ -1,0 +1,109 @@
+# HAND-ROLLED: re-serialises an already-published file, which cng-datasets has no command
+# for (#1138). The June 2026 build wrote wdpa.parquet with --row-group-size 100000, so each
+# SHAPE column chunk is 1.3-1.85 GB and a geometry read of a few parcels downloads that much
+# and times out on geo-query. This follows the rescue in skill job-troubleshooting:
+# rewrite with ROW_GROUP_SIZE 2000 (the repo's standard for geometry-heavy data).
+#
+# PHASE 1 BUILD: writes to a staging path only; the live file is untouched.
+#   s3://public-wdpa/wdpa/staging-1138/wdpa.parquet
+# - same rows, same columns, same order (_cng_fid ascending, as the live file), so
+#   _cng_fid lookups from the hex prune to one 2000-row group;
+# - adds a `bbox` struct column (xmin, ymin, xmax, ymax) for cheap spatial pre-filters;
+# - keeps the GeoParquet metadata (SHAPE, WKB, EPSG:4326).
+# Then validates the staged file against the live one: row count, a per-column hash of
+# every original column, _cng_fid order, row-group count and the largest SHAPE chunk.
+# Phase 2 (wdpa-rowgroups-1138-swap.yaml) replaces the live file, after review.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-rowgroups-1138-build
+  namespace: geo-workflows
+  labels:
+    k8s-app: wdpa-rowgroups-1138-build
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        k8s-app: wdpa-rowgroups-1138-build
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 10800
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: build
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
+        - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_PUBLIC_ENDPOINT, value: s3-west.nrp-nautilus.io}
+        - {name: AWS_HTTPS, value: 'false'}
+        - {name: AWS_VIRTUAL_HOSTING, value: 'FALSE'}
+        command:
+        - python3
+        - -c
+        - |
+          import json, time, duckdb
+          from cng_datasets.storage.s3 import configure_s3_credentials
+          LIVE = 's3://public-wdpa/wdpa.parquet'
+          NEW = 's3://public-wdpa/wdpa/staging-1138/wdpa.parquet'
+          c = duckdb.connect()
+          configure_s3_credentials(c)
+          c.execute("INSTALL spatial; LOAD spatial;")
+          c.execute("SET memory_limit='12GB'; SET temp_directory='/scratch/duck'; SET preserve_insertion_order=true;")
+          print('duckdb', duckdb.__version__, flush=True)
+          print(c.execute(f"DESCRIBE SELECT SHAPE FROM read_parquet('{LIVE}')").fetchall(), flush=True)
+
+          t = time.time()
+          c.execute(f"""
+            COPY (
+              SELECT *,
+                     struct_pack(xmin := ST_XMin(SHAPE), ymin := ST_YMin(SHAPE),
+                                 xmax := ST_XMax(SHAPE), ymax := ST_YMax(SHAPE)) AS bbox
+              FROM read_parquet('{LIVE}')
+            ) TO '{NEW}' (FORMAT PARQUET, ROW_GROUP_SIZE 2000, COMPRESSION ZSTD)""")
+          print(f'written in {time.time()-t:.0f}s', flush=True)
+
+          # --- validation
+          cols = [r[0] for r in c.execute(f"DESCRIBE SELECT * FROM read_parquet('{LIVE}')").fetchall()]
+          new_cols = [r[0] for r in c.execute(f"DESCRIBE SELECT * FROM read_parquet('{NEW}')").fetchall()]
+          assert new_cols == cols + ['bbox'], new_cols
+          def h(path):
+              exprs = ', '.join(f'bit_xor(hash("{k}"))' for k in cols)
+              return c.execute(f"SELECT count(*), {exprs} FROM read_parquet('{path}')").fetchone()
+          a, b = h(LIVE), h(NEW)
+          bad = [cols[i-1] if i else 'count' for i, (x, y) in enumerate(zip(a, b)) if x != y]
+          assert not bad, f'columns differ: {bad}'
+          print('rows', b[0], '- every original column hashes identically', flush=True)
+          rg = c.execute(f"""
+            SELECT count(DISTINCT row_group_id),
+                   max(CASE WHEN path_in_schema='SHAPE' THEN total_compressed_size END)/1e6,
+                   sum(CASE WHEN path_in_schema='SHAPE' THEN total_compressed_size END)/1e9
+            FROM parquet_metadata('{NEW}')""").fetchone()
+          print(f'row groups {rg[0]}; largest SHAPE chunk {rg[1]:.1f} MB; SHAPE total {rg[2]:.2f} GB', flush=True)
+          assert rg[1] < 1000, 'a SHAPE chunk is over 1 GB'
+          ordered = c.execute(f"""
+            WITH s AS (SELECT row_group_id, min(stats_min::BIGINT) lo, max(stats_max::BIGINT) hi
+                       FROM parquet_metadata('{NEW}') WHERE path_in_schema='_cng_fid' GROUP BY 1)
+            SELECT bool_and(lo > coalesce(prev_hi, 0)) FROM (SELECT lo, lag(hi) OVER (ORDER BY row_group_id) prev_hi FROM s)""").fetchone()[0]
+          assert ordered, '_cng_fid is not ascending across row groups'
+          print('_cng_fid ascending across row groups', flush=True)
+          geo = json.loads(dict((k.decode(), v.decode()) for k, v in c.execute(
+              f"SELECT key, value FROM parquet_kv_metadata('{NEW}')").fetchall())['geo'])
+          col = geo['columns']['SHAPE']
+          print('geo', geo['version'], geo['primary_column'], col['encoding'], col['geometry_types'], col['crs'].get('id'), flush=True)
+          assert col['crs'].get('id') == {'authority': 'EPSG', 'code': 4326}
+          print(c.execute(f"DESCRIBE SELECT SHAPE, bbox FROM read_parquet('{NEW}')").fetchall(), flush=True)
+          print('BUILD OK', flush=True)
+        volumeMounts:
+        - {name: scratch, mountPath: /scratch}
+        resources:
+          requests: {cpu: '4', memory: 16Gi, ephemeral-storage: 30Gi}
+          limits: {cpu: '4', memory: 16Gi, ephemeral-storage: 30Gi}
+      volumes:
+      - name: scratch
+        emptyDir: {}
