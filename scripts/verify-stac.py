@@ -1643,10 +1643,50 @@ def check_portolan_layout(doc: dict) -> list[Finding]:
     return out
 
 
+def _url_exists(url: str) -> bool:
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30)
+        return True
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 404):
+            return False
+        raise
+
+
+def check_sibling_docs(doc: dict, exists=_url_exists) -> list[Finding]:
+    """The README.md and AGENTS.md a node links must be published beside it (#1061): a
+    publish job that adds the link but not the file leaves a dangling link (cacao-ucayali).
+    Only links into the node's own bucket are probed. Data mode only: it reads S3."""
+    out = []
+    base = next((l.get("href") for l in doc.get("links", []) if l.get("rel") == "self"), "")
+    if not base.startswith(NRP + "/"):
+        return out
+    bucket = base[len(NRP) + 1:].split("/", 1)[0]
+    for l in doc.get("links", []):
+        if l.get("rel") not in ("describedby", "agents"):
+            continue
+        url = urllib.parse.urljoin(base, l.get("href", ""))
+        if not url.startswith(f"{NRP}/{bucket}/"):
+            continue
+        try:
+            ok = exists(url)
+        except Exception as e:  # noqa: BLE001
+            out.append(Finding(ADVISORY, "sibling-doc-unchecked",
+                               f"could not check the rel: {l['rel']} target {url} ({e})."))
+            continue
+        if not ok:
+            out.append(Finding(HARD, "sibling-doc-missing",
+                               f"rel: {l['rel']} links {url}, which is not published. Upload "
+                               f"it in the publish job (AGENTS.md: the generic file "
+                               f"catalog/portolan/k8s/agents-md-1057/catalog-agents.md; skill "
+                               f"stac-authoring)."))
+    return out
+
+
 def check_portolan_metadata(doc: dict) -> list[Finding]:
     """Portolan metadata that is additive and cheap to carry (#761 dry run, rashid 0.4.0).
-    Every finding is ADVISORY until the catalog is backfilled: no collection carries these
-    yet, so HARD would fail every PR. One finding per rule, naming the assets it covers.
+    Every finding is ADVISORY until the catalog is backfilled, so HARD would not fail every
+    PR; the AGENTS.md link is HARD, as every live node now carries it (#1061). One finding per rule, naming the assets it covers.
     The rashid rule each mirrors is in the message."""
     out = []
     collection = doc.get("type") == "Collection"
@@ -1662,10 +1702,14 @@ def check_portolan_metadata(doc: dict) -> list[Finding]:
         out.append(Finding(ADVISORY, "portolan-schema-uri",
                            f"stac_extensions declares no Portolan schema URI; add "
                            f"{PORTOLAN_SCHEMA_EXAMPLE} (rashid PTL-CNF-001)."))
-    for rel, name, rule in (("describedby", "README.md", "FIL-003"), ("agents", "AGENTS.md", "FIL-002")):
+    # Every live node links its AGENTS.md (#1065, backfilled #1061), so a missing one is HARD:
+    # a new collection would otherwise ship without it. README stays advisory for the
+    # shared-folder nodes that cannot have a sibling README (#1056).
+    for rel, name, rule, sev in (("describedby", "README.md", "FIL-003", ADVISORY),
+                                 ("agents", "AGENTS.md", "FIL-002", HARD)):
         if not any(l.get("rel") == rel and l.get("type") == "text/markdown"
                    and str(l.get("href", "")).rstrip("/").endswith(name) for l in links):
-            out.append(Finding(ADVISORY, f"portolan-{rel}-link",
+            out.append(Finding(sev, f"portolan-{rel}-link",
                                f'no {{"rel": "{rel}", "href": "./{name}", "type": "text/markdown"}} '
                                f"link to the {name} beside this file (rashid PTL-{rule}; "
                                f"skill stac-authoring)."))
@@ -2821,6 +2865,7 @@ def verify(source: str, do_data: bool = True, do_recall: bool = True,
                 findings.extend(recall_pass(doc, client))
     if do_data:
         findings.extend(check_render_range(doc))  # TiTiler, not the MCP (#881)
+        findings.extend(check_sibling_docs(doc))  # S3, not the MCP (#1061)
 
     return collection_id, findings
 

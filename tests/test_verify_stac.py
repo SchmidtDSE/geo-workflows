@@ -1504,7 +1504,7 @@ class TestPortolanMetadata(unittest.TestCase):
                          {"portolan-stac-version": vs.ADVISORY,
                           "portolan-schema-uri": vs.ADVISORY,
                           "portolan-describedby-link": vs.ADVISORY,
-                          "portolan-agents-link": vs.ADVISORY})
+                          "portolan-agents-link": vs.HARD})
 
     def test_readme_and_agents_links(self):
         doc = self.clean()
@@ -1512,7 +1512,40 @@ class TestPortolanMetadata(unittest.TestCase):
         doc["links"].append({"rel": "describedby", "href": "https://example.org/meta.xml",
                              "type": "text/html"})
         self.assertEqual(self.codes(doc), {"portolan-describedby-link": vs.ADVISORY,
-                                           "portolan-agents-link": vs.ADVISORY})
+                                           "portolan-agents-link": vs.HARD})
+
+
+class TestSiblingDocs(unittest.TestCase):
+    """#1061: a linked README.md / AGENTS.md must be published beside the node."""
+    SELF = "https://s3-west.nrp-nautilus.io/public-x/ds/collection.json"
+
+    def doc(self, *links):
+        return {"type": "Collection", "links": [{"rel": "self", "href": self.SELF}, *links]}
+
+    def codes(self, doc, present):
+        return {(f.code, f.severity) for f in vs.check_sibling_docs(doc, exists=lambda u: u in present)}
+
+    def test_dangling_agents_link_is_hard(self):
+        doc = self.doc({"rel": "describedby", "href": "./README.md"},
+                       {"rel": "agents", "href": "./AGENTS.md"})
+        present = {"https://s3-west.nrp-nautilus.io/public-x/ds/README.md"}
+        self.assertEqual(self.codes(doc, present), {("sibling-doc-missing", vs.HARD)})
+
+    def test_published_files_are_clean(self):
+        doc = self.doc({"rel": "describedby", "href": "./README.md"},
+                       {"rel": "agents", "href": "./AGENTS.md"})
+        present = {"https://s3-west.nrp-nautilus.io/public-x/ds/README.md",
+                   "https://s3-west.nrp-nautilus.io/public-x/ds/AGENTS.md"}
+        self.assertEqual(self.codes(doc, present), set())
+
+    def test_off_bucket_links_are_not_probed(self):
+        doc = self.doc({"rel": "describedby", "href": "https://example.org/meta.xml"})
+        self.assertEqual(self.codes(doc, set()), set())
+
+    def test_probe_error_is_advisory(self):
+        doc = self.doc({"rel": "agents", "href": "./AGENTS.md"})
+        out = vs.check_sibling_docs(doc, exists=lambda u: 1 / 0)
+        self.assertEqual({(f.code, f.severity) for f in out}, {("sibling-doc-unchecked", vs.ADVISORY)})
 
 
 class TestPartitionStorage(unittest.TestCase):
