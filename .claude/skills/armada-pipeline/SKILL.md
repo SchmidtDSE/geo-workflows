@@ -415,7 +415,8 @@ Inline SQL escaping collapses in ways that only appear at runtime — a path can
 `'''/tmp/...` and fail with `No files found that match the pattern`, *after* the expensive step
 has already run.
 
-Put the step in a script in a ConfigMap, mount it, and pass paths as arguments — ideally as
+Put the step in a committed script the job fetches from GitHub at a pinned commit (AGENTS.md,
+*Getting files into a job*), and pass paths as arguments — ideally as
 query parameters so there is nothing to escape at all.
 
 ## Choosing a pathway
