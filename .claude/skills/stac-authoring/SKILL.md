@@ -193,7 +193,9 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
 
 - **Provenance — record the access date and the staged raw's fingerprint (#417).** A provenance
   *chain* (`rel: about` to the landing page, `rel: source` to where you actually read it,
-  `providers` producer → host → processor) is not enough on its own: without a **date** it cannot be
+  `providers` producer → host → processor; the landing page again as `rel: via`, type
+  `text/html`, and a top-level `updated` from the data objects, which Portolan requires of a
+  mirror and `verify-stac.py` fails without) is not enough on its own: without a **date** it cannot be
   resolved to an edition, and the date is unrecoverable later. Publishers overwrite in place and
   links rot, at which point your staged copy plus its checksum *is* the provenance. On the
   collection, record:
