@@ -70,10 +70,15 @@ def stage(url: str, root: Path) -> Path:
         elif r in ("root", "parent"):
             link["href"] = to_root
         else:
-            if r == "describedby" and href.startswith(base):   # stage the README it names
-                body = fetch(href)
+            # Stage the README / AGENTS.md the link names, so FIL-001/002/003 see them.
+            # Since #1063/#1065 these hrefs are relative (./README.md, ./AGENTS.md).
+            if r in ("describedby", "agents"):
+                full = posixpath.normpath(posixpath.join(coll_dir, href)) \
+                    if not href.startswith(("http://", "https://")) else \
+                    (href[len(base):] if href.startswith(base) else None)
+                body = fetch(base + full) if full and not full.startswith("..") else None
                 if body is not None:
-                    p = root / href[len(base):]
+                    p = root / full
                     p.parent.mkdir(parents=True, exist_ok=True)
                     p.write_bytes(body)
             link["href"] = rel(href)
