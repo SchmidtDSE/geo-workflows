@@ -39,7 +39,7 @@ values in any layer.
 
 | layer | min | max | mean (finite pixels) | nonzero share |
 |---|---|---|---|---|
-| deforest | DEFOREST_STATS |
+| deforest | 0 | 1 | 0.00354 | 1.04% |
 | deforest-carbon | 0 | 1081 | 0.387 | 1.16% |
 | natcrop-expansion | 0 | 1 | 0.000517 | 0.121% |
 | natcrop-reduction | 0 | 1 | 0.000299 | 0.083% |
