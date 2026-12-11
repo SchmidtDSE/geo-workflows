@@ -29,7 +29,7 @@ spec:
         imagePullPolicy: Always
         env:
         - {name: DRY, value: "1"}
-        - {name: SRC, value: "PIN"}
+        - {name: SRC, value: "e56b5c22a2099190c1dfc021203f664608a0a6cd"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         command:
