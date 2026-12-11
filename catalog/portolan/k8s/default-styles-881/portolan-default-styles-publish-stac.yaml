@@ -1,0 +1,79 @@
+# HAND-ROLLED: the generator does not write STAC. Replaces the one-colour default style of 52
+# PMTiles files in 51 collections, none of which said why it was one colour (#881, #1061,
+# verify-stac `style-single-colour-default`). spec.json holds each choice: 30 files coloured by
+# a variable, with classes or breaks measured beforehand through the duckdb-geo MCP server, and
+# 22 kept one colour with the reason the data has nothing worth colouring. apply_styles.py builds
+# them with `default-style.py build --offline` (tilestats only), so the job needs no MCP token.
+# Scripts and spec are fetched at a pinned commit; no ConfigMap. DRY=1 writes nothing. The old
+# default stays as a plain `style` asset; a single-colour rebuild replaces its file in place.
+#   kubectl apply -n geo-workflows -f catalog/portolan/k8s/default-styles-881/portolan-default-styles-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: portolan-default-styles-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: portolan-default-styles-publish-stac}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: portolan-default-styles-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/7e8bc019c63e60efb2f16c0abe8e50cc06597820"}
+        - {name: DRY, value: "0"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          get() { curl -fsSL --retry 5 --retry-all-errors "$1" -o "$2"; }
+          get https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/main/scripts/stac-publish-guard.py /tmp/guard.py
+          mkdir -p /tmp/s
+          for f in default-style app-styles fallback-styles portolan-columns render-titles; do
+            get "$SRC/scripts/$f.py" "/tmp/s/$f.py"
+          done
+          D="$SRC/catalog/portolan/k8s/default-styles-881"
+          get "$D/apply_styles.py" /tmp/apply.py
+          get "$D/spec.json" /tmp/spec.json
+          get "$D/stac-files.txt" /tmp/stac-files.txt
+          one() {  # one <bucket/key>: build its styles on the live file, guard it, upload them
+            set -euo pipefail
+            p="$1"; t=$(mktemp -d); dir=$(dirname "$p")
+            rclone cat "nrp:$p" > "$t/live.json"
+            # default-style.py reads the public URL: it must be the live file
+            curl -fsSL "https://s3-west.nrp-nautilus.io/$p" | cmp -s - "$t/live.json" || { echo "FAIL stale $p"; return 1; }
+            python3 /tmp/apply.py /tmp/spec.json /tmp/s "$p" "$t/out" 2> "$t/report" || { cat "$t/report"; echo "FAIL build $p"; return 1; }
+            python3 /tmp/guard.py "$t/out/$p" "$t/live.json" || { echo "FAIL guard $p"; return 1; }
+            rclone cat "nrp:$p" | cmp -s - "$t/live.json" || { echo "FAIL moved $p"; return 1; }
+            styles=$(cd "$t/out/$dir/styles" && ls)
+            if [ "$DRY" = 1 ]; then echo "WOULD $p:" $styles; else
+              for s in $styles; do
+                rclone copyto "$t/out/$dir/styles/$s" "nrp:$dir/styles/$s" --retries 10 --low-level-retries 20 --retries-sleep 20s
+              done
+              rclone copyto "$t/out/$p" "nrp:$p" --retries 10 --low-level-retries 20 --retries-sleep 20s
+              echo "DONE $p:" $styles
+            fi
+            sed 's/^/  /' "$t/report"
+            rm -rf "$t"
+          }
+          export -f one
+          grep -v '^$' /tmp/stac-files.txt | xargs -P 4 -I{} bash -c 'one "$1" || echo "FAIL $1"' _ {} > /tmp/log 2>&1 || true
+          cat /tmp/log
+          echo "DONE $(grep -c '^DONE' /tmp/log)  WOULD $(grep -c '^WOULD' /tmp/log)  FAIL $(grep -c '^FAIL' /tmp/log)"
+          ! grep -q '^FAIL' /tmp/log
+        resources:
+          requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 1Gi}
+          limits:   {cpu: 500m, memory: 512Mi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
