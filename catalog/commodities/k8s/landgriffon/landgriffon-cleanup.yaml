@@ -1,0 +1,56 @@
+# HAND-ROLLED: the generator does not delete staged raw (AGENTS.md Step 1b), #824.
+#
+# Last job of the build, run only after landgriffon-publish-stac has finished and
+# `scripts/verify-stac.py --bucket public-commodities --dataset landgriffon/<layer>` exits 0
+# for all 11 layers. The staged-raw provenance (path, size, MD5, SHA-256, access date) is in
+# each collection's description by then. Deletes:
+#   s3://public-commodities/raw/landgriffon/     the staged upstream files and their manifest
+#   s3://public-commodities/landgriffon-probe/   the one-h0 sizing probe (BUILD.md)
+# and fails unless both prefixes are empty afterwards.
+#   kubectl apply -n geo-workflows -f catalog/commodities/k8s/landgriffon/landgriffon-cleanup.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: landgriffon-cleanup
+  namespace: geo-workflows
+  labels: {k8s-app: landgriffon-cleanup}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata: {labels: {k8s-app: landgriffon-cleanup}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      containers:
+      - name: cleanup
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          # The collections must already carry the raw provenance before raw goes.
+          for L in deforest deforest-carbon natcrop-expansion natcrop-reduction natcrop-bii natcrop-flii \
+                   sluc-deforest sluc-deforest-carbon sluc-natcrop-net-conversion sluc-natcrop-bii-loss \
+                   sluc-natcrop-flii-loss; do
+            rclone cat nrp:public-commodities/landgriffon/$L/collection.json | grep -q "SHA-256" \
+              || { echo "$L: collection lacks the raw provenance; not deleting"; exit 1; }
+          done
+          for P in raw/landgriffon landgriffon-probe; do
+            rclone purge nrp:public-commodities/$P $R || true
+            n=$(rclone lsf -R --files-only nrp:public-commodities/$P 2>/dev/null | wc -l)
+            echo "$P: $n objects left"
+            [ "$n" = 0 ] || exit 1
+          done
+          echo OK
+        resources:
+          requests: {cpu: '500m', memory: 512Mi}
+          limits:   {cpu: '500m', memory: 512Mi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

@@ -42,8 +42,9 @@ CROP_PERIOD = ["2020-01-01T00:00:00Z", "2022-12-31T23:59:59Z"]
 IMPACT_NOTE = (
     "This is one of the six 100 m impact layers of the LandGriffon land, carbon and biodiversity "
     "data (Vizzuality, 2023): where the impact happened, before it is allocated to land use. "
-    "Pixels are about 100 m (0.000898 degrees). The raster has no nodata value: oceans, and land "
-    "where nothing happened, are 0.")
+    "Pixels are about 100 m (0.000898 degrees). The raster declares no nodata value: oceans, and "
+    "land where nothing happened, are 0, and pixels poleward of 85 degrees north and south are "
+    "NaN (not a number), outside the data.")
 SLUC_NOTE = (
     "This is one of the five 1 km land-occupation layers of the LandGriffon land, carbon and "
     "biodiversity data (Vizzuality, 2023). They follow the statistical land-use change (sLUC) "
@@ -51,13 +52,14 @@ SLUC_NOTE = (
     "impact within 50 km is divided by the area of human (non-natural) land use within the same "
     "50 km, so the value is the impact per hectare of land use in the surrounding landscape. "
     "Water and built-up land are left out of the land use. These are landscape-scale values by "
-    "design: a pixel's value describes its 50 km neighbourhood, not the pixel itself, and it is "
+    "design: a pixel's value describes its 50 km neighborhood, not the pixel itself, and it is "
     "meant to be multiplied by the land footprint of production sourced from there (hectares "
     "used to grow a commodity) to give that production's impact. The values are not limited to "
     "places that are farmed today, so a hectare in the middle of remote forest is assigned the "
     "landscape's full ratio, up to the cap. The ratio is capped at 1 hectare of impact per "
-    "hectare of land use before it is annualised. The raster has no nodata value: oceans, and "
-    "places with no impact nearby, are 0.")
+    "hectare of land use before it is annualized. The raster declares no nodata value: oceans, "
+    "and places with no impact nearby, are 0, and pixels poleward of 85 degrees north and south "
+    "are NaN (not a number), outside the data.")
 
 # value column, title, units, what one value means, temporal extent, render
 LAYERS = {
@@ -82,7 +84,7 @@ LAYERS = {
               "carbon (biomass and soil carbon that a land-use change would release) of Noon et "
               "al., gap-filled for forest cleared before 2010. Carbon, not CO2: multiply by 3.66 "
               "for tonnes of CO2. The raster stops at 27.7 degrees south."),
-        period=DEFOREST_PERIOD, rescale=[0, 15], colormap="oranges", keywords=["deforestation", "carbon", "emissions"]),
+        south=-27.7436, period=DEFOREST_PERIOD, rescale=[0, 15], colormap="oranges", keywords=["deforestation", "carbon", "emissions"]),
     "natcrop-expansion": dict(
         kind="impact", file="natcrop_expansion_100m_cog.tif", col="natcrop_expansion_fraction",
         title="Cropland expansion into natural ecosystems 2020-2022 (LandGriffon, 100 m)",
@@ -124,7 +126,7 @@ LAYERS = {
         units="hectares deforested per year per hectare of land use (ha/yr per ha)",
         what=("Hectares deforested per year, 2002-2022, per hectare of human land use within "
               "50 km. The deforested area within 50 km is divided by the land use within 50 km, "
-              "capped at 1, and annualised over 20 years, so the largest possible value is 0.05."),
+              "capped at 1, and annualized over 20 years, so the largest possible value is 0.05."),
         period=DEFOREST_PERIOD, rescale=[0, 0.05], colormap="reds", keywords=["deforestation", "sLUC", "land occupation"]),
     "sluc-deforest-carbon": dict(
         kind="sluc", file="deforest_carbon_by_human_lu_50km_1000m_cog.tif", col="deforest_co2_t_per_ha_lu_yr",
@@ -133,7 +135,7 @@ LAYERS = {
         what=("Tonnes of CO2 emitted per year by deforestation, 2002-2022, per hectare of human "
               "land use within 50 km: the carbon lost to deforestation within 50 km, divided by "
               "the land use within 50 km, scaled down where deforestation exceeds the land use "
-              "(the same cap as the deforestation layer), annualised over 20 years and converted "
+              "(the same cap as the deforestation layer), annualized over 20 years and converted "
               "from carbon to CO2 (times 3.66)."),
         period=DEFOREST_PERIOD, rescale=[0, 30], colormap="oranges", keywords=["deforestation", "emissions", "CO2", "sLUC"]),
     "sluc-natcrop-net-conversion": dict(
@@ -144,7 +146,7 @@ LAYERS = {
         what=("Hectares of natural land converted to cropland per year, 2020-2022, per hectare of "
               "human land use within 50 km. Net conversion is cropland expansion into natural "
               "land minus cropland reduction within 50 km (0 where reduction is larger), divided "
-              "by the land use within 50 km, capped at 1 and annualised over the two years, so "
+              "by the land use within 50 km, capped at 1 and annualized over the two years, so "
               "the largest possible value is 0.5."),
         period=CROP_PERIOD, rescale=[0, 0.5], colormap="purples", keywords=["cropland expansion", "land conversion", "sLUC"]),
     "sluc-natcrop-bii-loss": dict(
@@ -155,7 +157,7 @@ LAYERS = {
         what=("Loss of biodiversity intactness to cropland expansion: the sum, within 50 km, of "
               "the area of natural land converted to cropland between 2020 and 2022 weighted by "
               "its Biodiversity Intactness score, per hectare of human land use within 50 km, "
-              "capped at 1. Unlike the other land-occupation layers this one is not annualised: "
+              "capped at 1. Unlike the other land-occupation layers this one is not annualized: "
               "the processing scripts divide the forest-integrity and net-conversion layers by the "
               "two years 2020-2022 but not this one, so it is the total for the two years. "
               "Divide by 2 for a yearly value comparable to the forest-integrity layer. The "
@@ -171,7 +173,7 @@ LAYERS = {
         what=("Loss of forest landscape integrity to cropland expansion: the sum, within 50 km, of "
               "the area of natural land converted to cropland between 2020 and 2022 weighted by "
               "its Forest Landscape Integrity Index (rescaled to 0-1), per hectare of human land "
-              "use within 50 km, capped at 1 and annualised over the two years, so the largest "
+              "use within 50 km, capped at 1 and annualized over the two years, so the largest "
               "possible value is 0.5. The upstream README swaps the labels of this file and the "
               "biodiversity-intactness file; this file holds forest landscape integrity, as its "
               "name, the paper and the processing scripts say. The scores are unitless and best "
@@ -196,8 +198,8 @@ def iso(t):
 
 
 H_DESC = {
-    "h9": "H3 cell id at resolution 9 (about 0.1 square kilometres).",
-    "h8": "H3 cell id at resolution 8 (about 0.74 square kilometres), the catalog's common join resolution.",
+    "h9": "H3 cell id at resolution 9 (about 0.1 square kilometers).",
+    "h8": "H3 cell id at resolution 8 (about 0.74 square kilometers), the catalog's common join resolution.",
     "h0": "H3 cell id at resolution 0, used as the partition key for hive-partitioned reads.",
 }
 
@@ -216,15 +218,15 @@ for layer, L in LAYERS.items():
     hex_created = max(iso(o["ModTime"]) for o in hex_objs)
     updated = max(created, hex_created)
     note = IMPACT_NOTE if L["kind"] == "impact" else SLUC_NOTE
-    reso = ("resolution 9 (about 0.1 square kilometres, close to the 100 m pixel), with h8 and h0 "
+    reso = ("resolution 9 (about 0.1 square kilometers, close to the 100 m pixel), with h8 and h0 "
             "parent columns" if native == 9 else
-            "resolution 8 (about 0.74 square kilometres, close to the 1 km pixel), with an h0 parent column")
+            "resolution 8 (about 0.74 square kilometers, close to the 1 km pixel), with an h0 parent column")
     col_desc = f"{L['what']} Units: {L['units']}."
     desc = f"""{L['what']}
 
 {note}
 
-Units: {L['units']}. The H3 hex is the area-weighted mean of the pixels in each cell at {reso}. Every cell of the globe is present, including oceans and land with no impact, where the value is 0. The values are rates or shares, so a sum over cells is not a total: average them over an area, weighting each cell by its area, since H3 cells are not all the same size.
+Units: {L['units']}. The H3 hex is the area-weighted mean of the pixels in each cell at {reso}. Every cell the data cover is present, including oceans and land with no impact, where the value is 0; cells poleward of 85 degrees, where the source is NaN, are absent. The values are per-area quantities (a share of the cell, a density or a rate), so a sum over cells is not a total: average them over an area, weighting each cell by its area since H3 cells are not all the same size, and multiply that average by the area for a total.
 
 Source: LandGriffon land, carbon and biodiversity data, Vizzuality 2023, CC BY 4.0 ({LANDING}; Zenodo {ZENODO}), method in Gassert et al. 2023 ({PAPER}), processing code {CODE}. Upstream file {L['file']}, published here unchanged as a Cloud-Optimized GeoTIFF. Upstream publishes no edition label: Zenodo record 10048050 (published 2023-10-27) carries no version, and the Source Cooperative files are dated 2023-10-31. Staged {raw['accessed']} from {raw['url']}: {raw['size']} bytes, MD5 {raw['md5']} (matches the MD5 Zenodo publishes), SHA-256 {raw['sha256']}."""
     col = {
@@ -252,7 +254,7 @@ Source: LandGriffon land, carbon and biodiversity data, Vizzuality 2023, CC BY 4
             {"name": "Source Cooperative", "roles": ["host"], "url": LANDING},
             {"name": "Boettiger Lab", "roles": ["processor", "host"], "url": "https://github.com/boettiger-lab"},
         ],
-        "extent": {"spatial": {"bbox": [[-180.0, -90.0, 180.0, 90.0]]},
+        "extent": {"spatial": {"bbox": [[-180.0, L.get("south", -85.0), 180.0, 85.0]]},
                    "temporal": {"interval": [L["period"]]}},
         "created": created,
         "updated": updated,
@@ -286,10 +288,11 @@ Source: LandGriffon land, carbon and biodiversity data, Vizzuality 2023, CC BY 4
                 "type": "image/tiff; application=geotiff; profile=cloud-optimized",
                 "title": f"{L['title']}: Cloud-Optimized GeoTIFF",
                 "description": (f"Single-band Float32 COG in EPSG:4326, the upstream file {L['file']} "
-                                f"unchanged. Units: {L['units']}. No nodata value; 0 means no impact."),
+                                f"unchanged. Units: {L['units']}. 0 means no impact; pixels outside the data "
+                                f"(poleward of 85 degrees) are NaN, and the header declares no nodata value."),
                 "roles": ["data"],
                 "created": created,
-                "raster:bands": [{"name": L["col"], "data_type": "float32",
+                "raster:bands": [{"name": L["col"], "data_type": "float32", "nodata": "nan",
                                   "spatial_resolution": 100 if native == 9 else 1000,
                                   "unit": L["units"]}],
                 **checksums[cog_key],
@@ -298,10 +301,10 @@ Source: LandGriffon land, carbon and biodiversity data, Vizzuality 2023, CC BY 4
                 "href": f"{HTTP}/{hex_glob}",
                 "type": "application/x-parquet",
                 "title": f"{L['title']}: H3 resolution {native}",
-                "description": (f"One row per H3 resolution {native} cell, covering the globe: "
+                "description": (f"One row per H3 resolution {native} cell the data cover: "
                                 f"{L['col']} is the area-weighted mean of the source pixels in the "
                                 f"cell (mean reducer). Average it over cells weighted by cell area; "
-                                f"it is a rate or share, so a sum over cells is not a total."
+                                f"it is a per-area quantity, so a sum over cells is not a total."
                                 + ("" if native == 9 else
                                    " The source is 1 km, so the native resolution is 8 and the "
                                    "table has no finer column.")),
@@ -365,7 +368,7 @@ CAT_DESC = f"""Global gridded data for estimating the land-use change impacts of
 
 Two kinds of layer. Six impact layers at 100 m show where the impact happened (deforestation 2002-2022, deforestation carbon, cropland expansion into and reduction in natural ecosystems 2020-2022, and the intactness and integrity of converted land), hexed to H3 resolution 9. Five land-occupation layers at 1 km follow the statistical land-use change (sLUC) accounting method adapted to a 50 km radius: each pixel holds the impact within 50 km per hectare of human land use within 50 km, to be multiplied by the land footprint of production sourced from there. These are landscape-scale values, hexed to H3 resolution 8, and they are not limited to places that are farmed today.
 
-The upstream README swaps the labels of the two 1 km biodiversity files; the file names, the paper and the processing code agree that natural_crop_bii_loss is biodiversity intactness and natural_crop_flii_loss is forest landscape integrity, and the collections here are labelled that way. The biodiversity-intactness 1 km layer is a two-year total, while the other four 1 km layers are yearly rates.
+The upstream README swaps the labels of the two 1 km biodiversity files; the file names, the paper and the processing code agree that natural_crop_bii_loss is biodiversity intactness and natural_crop_flii_loss is forest landscape integrity, and the collections here are labeled that way. The biodiversity-intactness 1 km layer is a two-year total, while the other four 1 km layers are yearly rates.
 
 Source: {LANDING} (Zenodo {ZENODO}), CC BY 4.0, (c) Vizzuality 2023. Method: {PAPER}. Code: {CODE}."""
 catalog = {

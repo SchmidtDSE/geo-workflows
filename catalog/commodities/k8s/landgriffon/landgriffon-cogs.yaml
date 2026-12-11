@@ -8,6 +8,11 @@
 # Each index then localizes its COG and logs exact (not overview) statistics, the reference
 # range for the hex value check; they are recorded in BUILD.md beside this file.
 #   kubectl apply -n geo-workflows -f catalog/commodities/k8s/landgriffon/landgriffon-cogs.yaml
+# The first run (2026-12-11) used a server-side copy, which hung on index 0 (deforest, 5.7 GB);
+# indexes 1-10 had finished, so index 0 alone was re-run with this version as a one-index job:
+#   sed 's/name: landgriffon-cogs$/name: landgriffon-cogs-deforest/; s/completions: 11/completions: 1/;
+#        s/parallelism: 11/parallelism: 1/' catalog/commodities/k8s/landgriffon/landgriffon-cogs.yaml \
+#     | kubectl apply -n geo-workflows -f -
 # Short pods: opportunistic priority.
 apiVersion: batch/v1
 kind: Job
@@ -62,12 +67,14 @@ spec:
           R="--retries 10 --low-level-retries 20 --retries-sleep 20s --s3-no-check-bucket"
           SRC=nrp:public-commodities/raw/landgriffon/$F
           DST=nrp:public-commodities/landgriffon/$L-cog.tif
-          rclone copyto "$SRC" "$DST" $R
-          rclone copyto "$DST" /tmp/c.tif $R
+          # Download and upload rather than a server-side copy: the multipart server-side copy of
+          # the 5.7 GB deforest file (over the 5 GiB single-copy limit) hung for 25 minutes.
+          rclone copyto "$SRC" /tmp/c.tif $R
           EXPECT=$(rclone cat nrp:public-commodities/raw/landgriffon/manifest/$F.tsv | cut -f3)
           GOT=$(md5sum /tmp/c.tif | cut -d' ' -f1)
           echo "$L md5=$GOT expected=$EXPECT"
           [ "$GOT" = "$EXPECT" ] || { echo "MD5 MISMATCH"; exit 1; }
+          rclone copyto /tmp/c.tif "$DST" $R
           python3 - "$L" <<'PY'
           import json, sys
           import numpy as np
