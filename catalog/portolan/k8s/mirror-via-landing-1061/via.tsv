@@ -1,0 +1,28 @@
+public-hydrobasins/collection.json	https://www.hydrosheds.org/products/hydrobasins	HydroBASINS (HydroSHEDS)
+public-iucn/collection.json	https://www.iucnredlist.org/resources/spatial-data-download	IUCN Red List spatial data download
+public-iucn/iucn-ranges-2025/collection.json	https://www.iucnredlist.org/resources/spatial-data-download	IUCN Red List spatial data download
+public-tpl/usaspending-conservation-awards/collection.json	https://www.usaspending.gov/search	USAspending.gov award search
+public-population/ghs-pop-2020/collection.json	https://human-settlement.emergency.copernicus.eu/ghs_pop2023.php	GHS-POP R2023A (JRC)
+public-utah/udogm/collection.json	https://gis.utah.gov/products/sgid/energy/	Utah SGID energy layers (UDOGM)
+public-blm/special-tar-sand-areas/collection.json	https://web.archive.org/web/20150927231124/http://ostseis.anl.gov/guide/maps/	Oil Shale and Tar Sands PEIS maps (archived)
+public-swap/nevada/swap-2022/key-habitats/collection.json	https://services.arcgis.com/RyxlXSfFi87rAosq/arcgis/rest/services/keyhab_merge/FeatureServer/0	NDOW key habitats feature service
+public-swap/nevada/swap-2022/species-distributions/collection.json	https://services.arcgis.com/RyxlXSfFi87rAosq/arcgis/rest/services/Nevada_State_Wildlife_Action_Plan_Species_Distributions_Layer/FeatureServer/0	NDOW SWAP species distributions feature service
+public-globio/globio-msa-2015-plants/collection.json	https://www.globio.info/globio-data-downloads	GLOBIO4 data downloads
+public-globio/globio-msa-2015-wbvert/collection.json	https://www.globio.info/globio-data-downloads	GLOBIO4 data downloads
+public-globio/globio-msa-2015-overall/collection.json	https://www.globio.info/globio-data-downloads	GLOBIO4 data downloads
+public-globio/globio-msa-ssp1rcp26-2050-overall/collection.json	https://www.globio.info/globio-data-downloads	GLOBIO4 data downloads
+public-globio/globio-msa-ssp1rcp26-2050-wbvert/collection.json	https://www.globio.info/globio-data-downloads	GLOBIO4 data downloads
+public-globio/globio-msa-ssp1rcp26-2050-plants/collection.json	https://www.globio.info/globio-data-downloads	GLOBIO4 data downloads
+public-globio/globio-msa-ssp3rcp60-2050-overall/collection.json	https://www.globio.info/globio-data-downloads	GLOBIO4 data downloads
+public-globio/globio-msa-ssp3rcp60-2050-wbvert/collection.json	https://www.globio.info/globio-data-downloads	GLOBIO4 data downloads
+public-globio/globio-msa-ssp3rcp60-2050-plants/collection.json	https://www.globio.info/globio-data-downloads	GLOBIO4 data downloads
+public-globio/globio-msa-ssp5rcp85-2050-overall/collection.json	https://www.globio.info/globio-data-downloads	GLOBIO4 data downloads
+public-globio/globio-msa-ssp5rcp85-2050-wbvert/collection.json	https://www.globio.info/globio-data-downloads	GLOBIO4 data downloads
+public-globio/globio-msa-ssp5rcp85-2050-plants/collection.json	https://www.globio.info/globio-data-downloads	GLOBIO4 data downloads
+public-swap/missouri/ccs-2022/grassland-prairie-savanna-coa/collection.json	https://gisblue.mdc.mo.gov/arcgis/rest/services/Land_Cover/CCS/MapServer/0	MDC Comprehensive Conservation Strategy map service, layer 0
+public-swap/missouri/ccs-2022/glade-coa/collection.json	https://gisblue.mdc.mo.gov/arcgis/rest/services/Land_Cover/CCS/MapServer/1	MDC Comprehensive Conservation Strategy map service, layer 1
+public-swap/missouri/ccs-2022/forest-woodland-coa/collection.json	https://gisblue.mdc.mo.gov/arcgis/rest/services/Land_Cover/CCS/MapServer/2	MDC Comprehensive Conservation Strategy map service, layer 2
+public-swap/missouri/ccs-2022/cave-karst-coa/collection.json	https://gisblue.mdc.mo.gov/arcgis/rest/services/Land_Cover/CCS/MapServer/3	MDC Comprehensive Conservation Strategy map service, layer 3
+public-swap/missouri/ccs-2022/stream-reach-coa/collection.json	https://gisblue.mdc.mo.gov/arcgis/rest/services/Land_Cover/CCS/MapServer/5	MDC Comprehensive Conservation Strategy map service, layer 5
+public-swap/missouri/ccs-2022/wetland-coa/collection.json	https://gisblue.mdc.mo.gov/arcgis/rest/services/Land_Cover/CCS/MapServer/6	MDC Comprehensive Conservation Strategy map service, layer 6
+public-swap/missouri/ccs-2022/priority-geographies/collection.json	https://gisblue.mdc.mo.gov/arcgis/rest/services/Land_Cover/CCS/MapServer/7	MDC Comprehensive Conservation Strategy map service, layer 7
