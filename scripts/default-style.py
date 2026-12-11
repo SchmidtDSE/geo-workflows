@@ -27,6 +27,9 @@ Writes <out>/<collection dir>/styles/<stem>-<column>.json and the patched collec
 the new style as the file's default and any fallback style for the file removed. Publishes
 nothing; upload with rclone after review (skill stac-authoring, Step 5b).
 
+--offline reads only the PMTiles tilestats and never queries, for a publish job, which holds no MCP
+token: a categorical style then needs --colors and a continuous one --breaks, measured beforehand.
+
 The MCP endpoint is MCP_ENDPOINT (default https://duckdb-mcp.nrp-nautilus.io/mcp), with the
 token from MCP_AUTH_TOKEN or GEO_WORKFLOWS_MCP_TOKEN.
 """
@@ -103,8 +106,13 @@ def columns(doc: dict, asset_key: str | None = None) -> dict:
     return out
 
 
+OFFLINE = False  # --offline: tilestats only, no MCP query
+
+
 def parquet_for(doc: dict, stem: str) -> str | None:
     """s3:// path of the GeoParquet that holds the same features as the PMTiles file."""
+    if OFFLINE:
+        return None
     cands = [(k, a) for k, a in doc.get("assets", {}).items()
              if "parquet" in (a.get("type") or "") and "/hex" not in a.get("href", "")
              and not k.endswith("-hex")]
@@ -321,6 +329,8 @@ def build(doc: dict, coll: str, key: str, args) -> tuple[dict, str, dict, list[s
                 sys.exit(f"{need} classes but the categorical palette has {len(CATEGORICAL)} colours; "
                          f"pass --colors, or lower --max-classes")
             pairs = [(v, colors.get(v) or next(pal)) for v, _ in shown]
+            if OFFLINE and colors:  # tilestats counts a blank value its value list omits
+                k = len(pairs) + sum(1 for v, _ in classes if v not in colors)
             other = k > len(pairs)
             expr = ["match", ["to-string", ["get", column]]]
             for v, c in pairs:
@@ -439,6 +449,8 @@ def main() -> int:
     b.add_argument("--max-classes", type=int, default=10)
     b.add_argument("--tooltip")
     b.add_argument("--out", type=Path, required=True)
+    b.add_argument("--offline", action="store_true",
+                   help="tilestats only, no MCP query: needs --colors or --breaks")
     args = ap.parse_args()
 
     doc = apps.fetch_json(args.url)
@@ -449,6 +461,11 @@ def main() -> int:
         return 0
     if not args.single_colour and not (args.column and args.kind):
         ap.error("build needs --column and --kind, or --single-colour REASON")
+    if args.offline:
+        global OFFLINE
+        OFFLINE = True
+        if not args.single_colour and not (args.colors if args.kind == "categorical" else args.breaks):
+            ap.error("--offline needs --colors (categorical) or --breaks (continuous)")
     coll = apps.asset_path(args.url)
     out_json = args.out / coll
     if out_json.exists():  # several files in one collection: build on the earlier result

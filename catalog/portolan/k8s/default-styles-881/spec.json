@@ -1,0 +1,742 @@
+[
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-blm/grazing-allotments/collection.json",
+  "args": [
+   "--asset",
+   "grazing-allotments-pmtiles",
+   "--single-colour",
+   "Allotment boundaries: the attributes are allotment names, numbers and administering office codes, none a variable worth mapping; the name shows on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-blm/special-tar-sand-areas/collection.json",
+  "args": [
+   "--asset",
+   "special-tar-sand-areas-pmtiles",
+   "--column",
+   "NAME",
+   "--kind",
+   "categorical",
+   "--label",
+   "tar sand area",
+   "--why",
+   "The eleven designated areas, each made of several polygon parts, told apart by name.",
+   "--max-classes",
+   "11",
+   "--colors",
+   "{\"Sunnyside\": \"#4e79a7\", \"San Rafael\": \"#f28e2b\", \"Argyle Canyon\": \"#e15759\", \"Pariette\": \"#76b7b2\", \"Asphalt Ridge\": \"#59a14f\", \"Raven Ridge\": \"#edc948\", \"Tar Sand Triangle\": \"#b07aa1\", \"Circle Cliffs\": \"#ff9da7\", \"Hill Creek\": \"#9c755f\", \"P.R. Spring\": \"#86bcb6\", \"White Canyon\": \"#d4a6c8\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-ca30x30/fmmp-2022/collection.json",
+  "args": [
+   "--asset",
+   "fmmp-2022-pmtiles",
+   "--column",
+   "polygon_ty",
+   "--kind",
+   "categorical",
+   "--label",
+   "farmland category",
+   "--why",
+   "The FMMP farmland category is what the map is for.",
+   "--colors",
+   "{\"U\": \"#4e79a7\", \"L\": \"#f28e2b\", \"X\": \"#e15759\", \"P\": \"#76b7b2\", \"S\": \"#59a14f\", \"G\": \"#edc948\", \"D\": \"#b07aa1\", \"LP\": \"#ff9da7\", \"R\": \"#9c755f\", \"sAC\": \"#86bcb6\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-ca30x30/groundwater-dependent-ecosystems/vegetation/collection.json",
+  "args": [
+   "--asset",
+   "gde-vegetation-pmtiles",
+   "--single-colour",
+   "Every polygon is a groundwater-dependent vegetation community; the community name has 361 values, too many to tell apart by colour, so it shows on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-ca30x30/groundwater-dependent-ecosystems/wetlands/collection.json",
+  "args": [
+   "--asset",
+   "gde-wetlands-pmtiles",
+   "--single-colour",
+   "Every polygon is a groundwater-dependent wetland; the wetland class has 167 values, too many to tell apart by colour, so it shows on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-connectivity/regional-connectivity-linkages/collection.json",
+  "args": [
+   "--asset",
+   "regional-connectivity-linkages-pmtiles",
+   "--column",
+   "Proj_Name",
+   "--kind",
+   "categorical",
+   "--label",
+   "linkage",
+   "--why",
+   "Eleven named linkages, told apart by name.",
+   "--max-classes",
+   "11",
+   "--colors",
+   "{\"Palomar - San Jacinto - Santa Rosa\": \"#4e79a7\", \"Peninsular - Borrego\": \"#f28e2b\", \"San Bernardino - Granite\": \"#e15759\", \"San Bernardino - Little San Bernardino\": \"#76b7b2\", \"San Bernardino - San Jacinto\": \"#59a14f\", \"San Gabriel - Castaic\": \"#edc948\", \"San Gabriel - San Bernardino\": \"#b07aa1\", \"Santa Ana - Palomar\": \"#ff9da7\", \"Santa Monica - Sierra Madre\": \"#9c755f\", \"Sierra Madre - Castaic\": \"#86bcb6\", \"Tehachapi\": \"#d4a6c8\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-cpad/cpad-holdings/collection.json",
+  "args": [
+   "--asset",
+   "holdings-pmtiles",
+   "--column",
+   "ACCESS_TYP",
+   "--kind",
+   "categorical",
+   "--label",
+   "public access",
+   "--why",
+   "Whether the public can visit is the attribute most readers want from CPAD.",
+   "--colors",
+   "{\"Open Access\": \"#4e79a7\", \"Restricted Access\": \"#f28e2b\", \"No Public Access\": \"#e15759\", \"Unknown Access\": \"#76b7b2\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-cpad/cpad-units/collection.json",
+  "args": [
+   "--asset",
+   "units-pmtiles",
+   "--column",
+   "ACCESS_TYP",
+   "--kind",
+   "categorical",
+   "--label",
+   "public access",
+   "--why",
+   "Whether the public can visit is the attribute most readers want from CPAD.",
+   "--colors",
+   "{\"Open Access\": \"#4e79a7\", \"Restricted Access\": \"#f28e2b\", \"No Public Access\": \"#e15759\", \"Unknown Access\": \"#76b7b2\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-cpad/cced/collection.json",
+  "args": [
+   "--asset",
+   "cced-pmtiles",
+   "--column",
+   "eholdtyp",
+   "--kind",
+   "categorical",
+   "--label",
+   "easement holder type",
+   "--why",
+   "Who holds the easement: almost all easements are closed to the public, so access would show one colour.",
+   "--colors",
+   "{\"NonProfit\": \"#4e79a7\", \"Unknown\": \"#f28e2b\", \"Private\": \"#e15759\", \"State\": \"#76b7b2\", \"Local Government\": \"#59a14f\", \"Federal\": \"#edc948\", \"Special District\": \"#b07aa1\", \"City\": \"#ff9da7\", \"County\": \"#9c755f\", \"Government\": \"#86bcb6\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-facts/common-attributes-2026-06/collection.json",
+  "args": [
+   "--asset",
+   "common-attributes-2026-06-pmtiles",
+   "--column",
+   "PURPOSE_CODE",
+   "--kind",
+   "categorical",
+   "--label",
+   "activity purpose",
+   "--why",
+   "The purpose of each Forest Service activity, such as fuels or timber.",
+   "--colors",
+   "{\"FTI\": \"#4e79a7\", \"FTM\": \"#f28e2b\", \"FTF\": \"#e15759\", \"RF\": \"#76b7b2\", \"WILD\": \"#59a14f\", \"TSI\": \"#edc948\", \"TMBR\": \"#b07aa1\", \"FIRE\": \"#ff9da7\", \"FUEL\": \"#9c755f\", \"INV\": \"#86bcb6\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-hazard/sea-level-rise/collection.json",
+  "args": [
+   "--asset",
+   "sea-level-rise-pmtiles",
+   "--single-colour",
+   "Every polygon is land inundated at the single 5-foot scenario; state and processing region are administrative, so there is no variable to show."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-high-seas/imma/collection.json",
+  "args": [
+   "--asset",
+   "imma-pmtiles",
+   "--column",
+   "n_qualifying_sp",
+   "--kind",
+   "continuous",
+   "--label",
+   "qualifying species",
+   "--why",
+   "The number of marine mammal species for which the area qualifies.",
+   "--palette",
+   "blues",
+   "--breaks",
+   "2.0,3.0,8.0,10.0"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-high-seas/longhurst/collection.json",
+  "args": [
+   "--asset",
+   "provinces-pmtiles",
+   "--single-colour",
+   "54 biogeographic provinces, each a single category: colours for 54 classes would repeat, so provinces are drawn alike with outlines and named on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-high-seas/megamove/tracked-individuals/collection.json",
+  "args": [
+   "--asset",
+   "tracked-individuals-pmtiles",
+   "--column",
+   "taxon",
+   "--kind",
+   "categorical",
+   "--label",
+   "taxon group",
+   "--why",
+   "The MegaMove taxon group of the tracked animals.",
+   "--colors",
+   "{\"Birds\": \"#4e79a7\", \"Fishes\": \"#f28e2b\", \"Turtles\": \"#e15759\", \"Seals\": \"#76b7b2\", \"Cetaceans\": \"#59a14f\", \"Penguins\": \"#edc948\", \"Polar bears\": \"#b07aa1\", \"Sirenians\": \"#ff9da7\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-high-seas/seafloor-geomorphology/collection.json",
+  "args": [
+   "--asset",
+   "seafloor-geomorphology-pmtiles",
+   "--column",
+   "feature_type",
+   "--kind",
+   "categorical",
+   "--label",
+   "feature type",
+   "--why",
+   "The geomorphic feature class is what the layer maps.",
+   "--colors",
+   "{\"Shelf_Classification\": \"#4e79a7\", \"Abyssal_Classification\": \"#f28e2b\", \"Escarpments\": \"#e15759\", \"Basins\": \"#76b7b2\", \"Seamounts\": \"#59a14f\", \"Canyons\": \"#edc948\", \"Ridges\": \"#b07aa1\", \"Shelf_valleys\": \"#ff9da7\", \"Shelf\": \"#9c755f\", \"Hadal\": \"#86bcb6\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-icca/icca-registry/icca-point/collection.json",
+  "args": [
+   "--asset",
+   "icca-point-pmtiles",
+   "--column",
+   "gov_type",
+   "--kind",
+   "categorical",
+   "--label",
+   "governance type",
+   "--why",
+   "Who governs the territory is the registry's defining attribute.",
+   "--colors",
+   "{\"Local communities\": \"#4e79a7\", \"Indigenous Peoples\": \"#f28e2b\", \"Joint governance\": \"#e15759\", \"Collaborative governance\": \"#76b7b2\", \"Government-delegated management\": \"#59a14f\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-icca/icca-registry/icca-polygon/collection.json",
+  "args": [
+   "--asset",
+   "icca-polygon-pmtiles",
+   "--column",
+   "gov_type",
+   "--kind",
+   "categorical",
+   "--label",
+   "governance type",
+   "--why",
+   "Who governs the territory is the registry's defining attribute.",
+   "--colors",
+   "{\"Indigenous Peoples\": \"#4e79a7\", \"Local communities\": \"#f28e2b\", \"Collaborative governance\": \"#e15759\", \"Joint governance\": \"#76b7b2\", \"Collaborative governance;Local communities\": \"#59a14f\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-indigenous/landmark/iplc-pt/collection.json",
+  "args": [
+   "--asset",
+   "iplc-pt-pmtiles",
+   "--column",
+   "identity",
+   "--kind",
+   "categorical",
+   "--label",
+   "identity",
+   "--why",
+   "Indigenous or community land, as the LandMark polygon layer is coloured (#1137).",
+   "--colors",
+   "{\"Indigenous\": \"#4e79a7\", \"Community\": \"#f28e2b\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-overturemaps/2026-02-18.0/counties/collection.json",
+  "args": [
+   "--asset",
+   "counties-pmtiles",
+   "--single-colour",
+   "Administrative boundaries: the attributes are names and identifiers, so there is no variable to show; the name shows on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-parks/park-access-2020/half-mile-access/collection.json",
+  "args": [
+   "--asset",
+   "half-mile-access-pmtiles",
+   "--single-colour",
+   "Every polygon has the same access class, within a half-mile walk of a park, so there is no variable to show."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/campaigns/collection.json",
+  "args": [
+   "--asset",
+   "campaigns-pmtiles",
+   "--column",
+   "Classification",
+   "--kind",
+   "categorical",
+   "--label",
+   "proposed classification",
+   "--why",
+   "The proposed Wild and Scenic classification.",
+   "--colors",
+   "{\"Wild\": \"#4e79a7\", \"Recreational\": \"#f28e2b\", \"Scenic\": \"#e15759\", \"Wild/Scenic\": \"#76b7b2\", \"Scenic/Recreational\": \"#59a14f\", \"Wild/Recreational\": \"#edc948\", \"Wild/Scenic/Recreational\": \"#b07aa1\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/nri-2024/collection.json",
+  "args": [
+   "--asset",
+   "nri-2024-pmtiles",
+   "--column",
+   "Classifica",
+   "--kind",
+   "categorical",
+   "--label",
+   "classification",
+   "--why",
+   "The Wild and Scenic classification of each inventoried segment.",
+   "--nodata",
+   "",
+   "--colors",
+   "{\"Wild\": \"#4e79a7\", \"Recreational\": \"#f28e2b\", \"Scenic\": \"#e15759\", \"Wild, Scenic\": \"#76b7b2\", \"Scenic, Recreational\": \"#59a14f\", \"Wild, Recreational\": \"#edc948\", \"Wild, Scenic, Recreational\": \"#b07aa1\"}",
+   "--nodata",
+   " "
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/wild-scenic-designated/collection.json",
+  "args": [
+   "--asset",
+   "wild-scenic-designated-pmtiles",
+   "--column",
+   "CLASSIFICA",
+   "--kind",
+   "categorical",
+   "--label",
+   "classification",
+   "--why",
+   "The Wild and Scenic classification of each designated segment.",
+   "--nodata",
+   "",
+   "--colors",
+   "{\"Wild\": \"#4e79a7\", \"Recreational\": \"#f28e2b\", \"Scenic\": \"#e15759\"}",
+   "--nodata",
+   " "
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/wild-scenic-eligible/collection.json",
+  "args": [
+   "--asset",
+   "wild-scenic-eligible-pmtiles",
+   "--column",
+   "STATUS",
+   "--kind",
+   "categorical",
+   "--label",
+   "determination",
+   "--why",
+   "Whether each segment was found eligible or suitable.",
+   "--nodata",
+   "",
+   "--colors",
+   "{\"Eligible\": \"#4e79a7\", \"Suitable\": \"#f28e2b\", \"Eligible and Not Suitable\": \"#e15759\", \"Ineligible\": \"#76b7b2\"}",
+   "--nodata",
+   " "
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/ira-watersheds/collection.json",
+  "args": [
+   "--asset",
+   "ira-watersheds-pmtiles",
+   "--column",
+   "IMP",
+   "--kind",
+   "continuous",
+   "--label",
+   "importance for drinking water",
+   "--why",
+   "Importance for surface drinking water, the Forests to Faucets field the layer is built around.",
+   "--palette",
+   "blues",
+   "--breaks",
+   "0.1,600.0,30000.0,400000.0,4000000.0"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-seagrass/unep-wcmc-seagrass/points/collection.json",
+  "args": [
+   "--asset",
+   "points-pmtiles",
+   "--column",
+   "FAMILY",
+   "--kind",
+   "categorical",
+   "--label",
+   "seagrass family",
+   "--why",
+   "The seagrass family recorded at each point.",
+   "--nodata",
+   "Not Reported",
+   "--colors",
+   "{\"Zosteraceae\": \"#4e79a7\", \"Cymodoceaceae\": \"#f28e2b\", \"Hydrocharitaceae\": \"#e15759\", \"Posidoniaceae\": \"#76b7b2\", \"Potamogetonaceae\": \"#59a14f\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-seagrass/unep-wcmc-seagrass/polygons/collection.json",
+  "args": [
+   "--asset",
+   "polygons-pmtiles",
+   "--column",
+   "FAMILY",
+   "--kind",
+   "categorical",
+   "--label",
+   "seagrass family",
+   "--why",
+   "The seagrass family recorded in each polygon.",
+   "--nodata",
+   "Not reported",
+   "--colors",
+   "{\"Posidoniaceae\": \"#76b7b2\", \"Zosteraceae\": \"#4e79a7\", \"Hydrocharitaceae\": \"#e15759\", \"Cymodoceaceae\": \"#f28e2b\", \"Lythraceae\": \"#9c755f\", \"Ruppiaceae\": \"#86bcb6\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-swap/california/swap-2025/bay-delta-conservation-unit/collection.json",
+  "args": [
+   "--asset",
+   "bay-delta-conservation-unit-pmtiles",
+   "--single-colour",
+   "A single polygon, so there is nothing to tell apart."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-swap/california/swap-2025/marine-bioregions/collection.json",
+  "args": [
+   "--asset",
+   "marine-bioregions-pmtiles",
+   "--column",
+   "Name",
+   "--kind",
+   "categorical",
+   "--label",
+   "bioregion",
+   "--why",
+   "Three marine bioregions, told apart by name.",
+   "--colors",
+   "{\"Central Coast Marine Bioregion\": \"#4e79a7\", \"North Coast Marine Bioregion\": \"#f28e2b\", \"South Coast Marine Bioregion\": \"#e15759\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-swap/missouri/ccs-2022/cave-karst-coa/collection.json",
+  "args": [
+   "--asset",
+   "cave-karst-coa-pmtiles",
+   "--single-colour",
+   "Each Conservation Opportunity Area is one named place, and the layer carries no attribute but its name and geometry, so there is no variable to colour by; the name shows on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-swap/missouri/ccs-2022/forest-woodland-coa/collection.json",
+  "args": [
+   "--asset",
+   "forest-woodland-coa-pmtiles",
+   "--single-colour",
+   "Each Conservation Opportunity Area is one named place, and the layer carries no attribute but its name and geometry, so there is no variable to colour by; the name shows on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-swap/missouri/ccs-2022/glade-coa/collection.json",
+  "args": [
+   "--asset",
+   "glade-coa-pmtiles",
+   "--single-colour",
+   "Each Conservation Opportunity Area is one named place, and the layer carries no attribute but its name and geometry, so there is no variable to colour by; the name shows on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-swap/missouri/ccs-2022/grassland-prairie-savanna-coa/collection.json",
+  "args": [
+   "--asset",
+   "grassland-prairie-savanna-coa-pmtiles",
+   "--single-colour",
+   "Each Conservation Opportunity Area is one named place, and the layer carries no attribute but its name and geometry, so there is no variable to colour by; the name shows on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-swap/missouri/ccs-2022/priority-geographies/collection.json",
+  "args": [
+   "--asset",
+   "priority-geographies-pmtiles",
+   "--single-colour",
+   "Each Conservation Opportunity Area is one named place, and the layer carries no attribute but its name and geometry, so there is no variable to colour by; the name shows on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-swap/missouri/ccs-2022/stream-reach-coa/collection.json",
+  "args": [
+   "--asset",
+   "stream-reach-coa-pmtiles",
+   "--single-colour",
+   "Each stream reach Conservation Opportunity Area is one named place, and the layer carries no attribute but its name and geometry, so there is no variable to colour by; the name shows on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-swap/missouri/ccs-2022/wetland-coa/collection.json",
+  "args": [
+   "--asset",
+   "wetland-coa-pmtiles",
+   "--single-colour",
+   "Each Conservation Opportunity Area is one named place, and the layer carries no attribute but its name and geometry, so there is no variable to colour by; the name shows on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-tpl/parkserve-2025/service-areas/collection.json",
+  "args": [
+   "--asset",
+   "service-areas-pmtiles",
+   "--column",
+   "park_size_acres",
+   "--kind",
+   "continuous",
+   "--label",
+   "park size (acres)",
+   "--why",
+   "The size of the park each walkable service area reaches.",
+   "--palette",
+   "greens",
+   "--breaks",
+   "0.8,2.0,5.0,10.0,30.0"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-usgs-nhd/perennial-streams/collection.json",
+  "args": [
+   "--asset",
+   "perennial-streams-pmtiles",
+   "--single-colour",
+   "Every line is a perennial stream, and this layer carries no stream order or flow, so there is no variable to show."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-usgs-nhd/streams-by-order/collection.json",
+  "args": [
+   "--asset",
+   "streams-by-order-pmtiles",
+   "--column",
+   "STREAMORDER",
+   "--kind",
+   "continuous",
+   "--label",
+   "Strahler stream order",
+   "--why",
+   "Stream order is what the layer is for.",
+   "--palette",
+   "blues",
+   "--breaks",
+   "2,3,4,5,7"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-usgs-wbd/wbd/hu4/collection.json",
+  "args": [
+   "--asset",
+   "hu4-pmtiles",
+   "--single-colour",
+   "Watershed boundaries: each unit is one named place with an area, so there is no variable to show; the name and code show on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-usgs-wbd/wbd/hu8/collection.json",
+  "args": [
+   "--asset",
+   "hu8-pmtiles",
+   "--single-colour",
+   "Watershed boundaries: each unit is one named place with an area, so there is no variable to show; the name and code show on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-usgs-wbd/wbd/hu12/collection.json",
+  "args": [
+   "--asset",
+   "hu12-pmtiles",
+   "--single-colour",
+   "Watershed boundaries: each unit is one named place with an area, and almost all are the standard unit type, so there is no variable to show; the name and code show on hover."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-usgs/kaiparowits-coal-resources/csb/collection.json",
+  "args": [
+   "--asset",
+   "csb-pmtiles",
+   "--single-colour",
+   "The file carries geometry only, no attributes."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-usgs/kaiparowits-coal-resources/m_adit/collection.json",
+  "args": [
+   "--asset",
+   "m_adit-pmtiles",
+   "--single-colour",
+   "The file carries geometry only, no attributes."
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-usgs/kaiparowits-coal-resources/fig22/collection.json",
+  "args": [
+   "--asset",
+   "fig22-pmtiles",
+   "--column",
+   "OVERB",
+   "--kind",
+   "categorical",
+   "--label",
+   "overburden",
+   "--why",
+   "Overburden depth class, the figure's measure of how accessible the coal is.",
+   "--nodata",
+   "",
+   "--colors",
+   "{\"0-1\": \"#4e79a7\", \"1-2\": \"#f28e2b\", \"2-3\": \"#e15759\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-utah/coal-deposits/collection.json",
+  "args": [
+   "--asset",
+   "coal-deposits-pmtiles",
+   "--column",
+   "FAV_CODE",
+   "--kind",
+   "categorical",
+   "--label",
+   "coal favorability",
+   "--why",
+   "The 1988 assessment's favorability class.",
+   "--colors",
+   "{\"2\": \"#4e79a7\", \"3\": \"#f28e2b\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-utah/udogm/collection.json",
+  "args": [
+   "--asset",
+   "udogm-mineral-mines-pmtiles",
+   "--column",
+   "Mine_Status",
+   "--kind",
+   "categorical",
+   "--label",
+   "mine status",
+   "--why",
+   "Whether each mine is active, inactive or reclaimed.",
+   "--colors",
+   "{\"RET\": \"#4e79a7\", \"ARC\": \"#f28e2b\", \"ACT\": \"#e15759\", \"REC\": \"#76b7b2\", \"INA\": \"#59a14f\", \"PRO\": \"#edc948\", \"FOR\": \"#b07aa1\", \"ABD\": \"#ff9da7\", \"INS\": \"#9c755f\", \"SUS\": \"#86bcb6\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-utah/udogm/collection.json",
+  "args": [
+   "--asset",
+   "udogm-oil-gas-fields-pmtiles",
+   "--column",
+   "year",
+   "--kind",
+   "continuous",
+   "--label",
+   "discovery year",
+   "--why",
+   "When each field was discovered; every field here is active.",
+   "--palette",
+   "oranges",
+   "--breaks",
+   "1957.0,1963.0,1979.0,1984.0,1990.0"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-wgfd/elk-seasonal/collection.json",
+  "args": [
+   "--asset",
+   "elk-seasonal-pmtiles",
+   "--column",
+   "RANGE",
+   "--kind",
+   "categorical",
+   "--label",
+   "seasonal range",
+   "--why",
+   "The department's seasonal range designation.",
+   "--colors",
+   "{\"WYL\": \"#4e79a7\", \"CRUWYL\": \"#f28e2b\", \"WIN\": \"#e15759\", \"CRUWIN\": \"#76b7b2\", \"OUT\": \"#59a14f\", \"SSF\": \"#edc948\", \"YRL\": \"#b07aa1\", \"SWR\": \"#ff9da7\", \"CRUSWR\": \"#9c755f\", \"UND\": \"#86bcb6\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-wgfd/mule-deer-seasonal/collection.json",
+  "args": [
+   "--asset",
+   "mule-deer-seasonal-pmtiles",
+   "--column",
+   "RANGE",
+   "--kind",
+   "categorical",
+   "--label",
+   "seasonal range",
+   "--why",
+   "The department's seasonal range designation.",
+   "--colors",
+   "{\"WYL\": \"#4e79a7\", \"CRUWYL\": \"#f28e2b\", \"OUT\": \"#e15759\", \"YRL\": \"#76b7b2\", \"SSF\": \"#59a14f\", \"CRUWIN\": \"#edc948\", \"WIN\": \"#b07aa1\", \"SWR\": \"#ff9da7\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-wgfd/pronghorn-seasonal/collection.json",
+  "args": [
+   "--asset",
+   "pronghorn-seasonal-pmtiles",
+   "--column",
+   "RANGE",
+   "--kind",
+   "categorical",
+   "--label",
+   "seasonal range",
+   "--why",
+   "The department's seasonal range designation.",
+   "--colors",
+   "{\"OUT\": \"#4e79a7\", \"WYL\": \"#f28e2b\", \"CRUWYL\": \"#e15759\", \"YRL\": \"#76b7b2\", \"SSF\": \"#59a14f\", \"WIN\": \"#edc948\", \"SWR\": \"#b07aa1\", \"CRUSWR\": \"#ff9da7\", \"CRUWIN\": \"#9c755f\"}"
+  ]
+ },
+ {
+  "collection": "https://s3-west.nrp-nautilus.io/public-wgfd/sage-grouse-priority/collection.json",
+  "args": [
+   "--asset",
+   "sage-grouse-priority-pmtiles",
+   "--single-colour",
+   "Each Core Management Area is one named place with an area, so there is no variable to show; the name shows on hover."
+  ]
+ }
+]
