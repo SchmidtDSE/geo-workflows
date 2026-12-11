@@ -1,7 +1,9 @@
 # HAND-ROLLED (#1058): the one collection the 24-index backfill could not finish.
 # tree-cover-loss/tree-cover-2000-cog.tif is 66.7 GB; one sha256 stream reads it at ~20 MB/s,
 # past the 50-minute opportunistic deadline. So it runs alone at default priority with a 4-hour
-# deadline, sized to the measured use of the killed pod (62m CPU, 76Mi).
+# deadline. 160Mi was OOMKilled (one quiet 76Mi reading is not the peak); 2Gi ran 50 min in the
+# indexed job without OOM. Requests of 1 CPU and 2Gi sit at NRP's thresholds, below which the
+# usage policy checks neither (pod-preemption skill).
 #   kubectl apply -n geo-workflows -f catalog/portolan/k8s/checksums-1058/portolan-checksums-large-publish-stac.yaml
 apiVersion: batch/v1
 kind: Job
@@ -13,7 +15,7 @@ spec:
   completionMode: Indexed
   completions: 1
   parallelism: 1
-  backoffLimitPerIndex: 1
+  backoffLimitPerIndex: 2
   maxFailedIndexes: 1
   ttlSecondsAfterFinished: 86400
   template:
@@ -76,7 +78,7 @@ spec:
           echo "DONE $(grep -c '^DONE' /tmp/log)  WOULD $(grep -c '^WOULD' /tmp/log)  SAME $(grep -c '^SAME' /tmp/log)  FAIL $(grep -c '^FAIL' /tmp/log)  SUM $(grep -c '^  SUM' /tmp/log)  CHANGED $(grep -c '^  CHANGED' /tmp/log)  MISSING $(grep -c '^  MISSING' /tmp/log)"
           ! grep -q '^FAIL' /tmp/log
         resources:
-          requests: {cpu: 100m, memory: 160Mi, ephemeral-storage: 1Gi}
-          limits:   {cpu: 120m, memory: 192Mi, ephemeral-storage: 1Gi}
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 1Gi}
       volumes:
       - {name: rclone-config, secret: {secretName: rclone-config}}
