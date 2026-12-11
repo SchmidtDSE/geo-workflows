@@ -1,0 +1,67 @@
+# HAND-ROLLED: the generator does not write STAC. Gives the 28 mirrors that record only their
+# producer's homepage a `rel: via` link to the upstream landing page, looked up from each
+# recipe's download URL (#1061, PTL-PRO-001; via.tsv). Not here: tpl/ca-grant-opportunities and
+# high-seas/mpa-candidates, contributed directly with no public source. The script and list are
+# fetched at a pinned commit; no ConfigMap. DRY=1 writes nothing. Re-running is safe: a collection
+# that already has a via link is reported SAME.
+#   kubectl apply -n geo-workflows -f catalog/portolan/k8s/mirror-via-landing-1061/portolan-mirror-via-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: portolan-mirror-via-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: portolan-mirror-via-publish-stac}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: portolan-mirror-via-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 900
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/521bc38fadec75be6029037ac4aef2b78a71338a"}
+        - {name: DRY, value: "0"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          get() { curl -fsSL --retry 5 --retry-all-errors "$1" -o "$2"; }
+          get https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/main/scripts/stac-publish-guard.py /tmp/guard.py
+          get "$SRC/catalog/portolan/k8s/mirror-via-landing-1061/fix_via.py" /tmp/fix.py
+          get "$SRC/catalog/portolan/k8s/mirror-via-landing-1061/via.tsv" /tmp/via.tsv
+          one() {  # one <bucket/key>: add the via link to the live file, guard it, upload it
+            set -euo pipefail
+            p="$1"; t=$(mktemp -d)
+            rclone cat "nrp:$p" > "$t/live.json"
+            rc=0; tags=$(python3 /tmp/fix.py "$t/live.json" "$t/new.json" "$p" /tmp/via.tsv) || rc=$?
+            if [ "$rc" = 3 ]; then echo "SAME $p ($tags)"; rm -rf "$t"; return 0; fi
+            [ "$rc" = 0 ] || { echo "FAIL fix $p"; return 1; }
+            python3 /tmp/guard.py "$t/new.json" "$t/live.json" || { echo "FAIL guard $p"; return 1; }
+            if [ "$DRY" = 1 ]; then
+              echo "WOULD $p ($tags)"
+            else
+              rclone copyto "$t/new.json" "nrp:$p" --retries 10 --low-level-retries 20 --retries-sleep 20s
+              echo "DONE $p ($tags)"
+            fi
+            rm -rf "$t"
+          }
+          export -f one
+          cut -f1 /tmp/via.tsv | xargs -P 8 -I{} bash -c 'one "$1" || echo "FAIL $1"' _ {} > /tmp/log 2>&1 || true
+          cat /tmp/log
+          echo "DONE $(grep -c '^DONE' /tmp/log)  WOULD $(grep -c '^WOULD' /tmp/log)  SAME $(grep -c '^SAME' /tmp/log)  FAIL $(grep -c '^FAIL' /tmp/log)"
+          ! grep -q '^FAIL' /tmp/log
+        resources:
+          requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 1Gi}
+          limits:   {cpu: 500m, memory: 512Mi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
