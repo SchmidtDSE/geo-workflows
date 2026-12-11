@@ -1501,6 +1501,14 @@ class TestPortolanMetadata(unittest.TestCase):
         # undecidable provenance (no host) is skipped, as rashid does
         self.assertEqual(self.codes(self.clean(providers=self.MIRROR[:1], updated=None)), {})
 
+    def test_mirror_can_state_why_it_has_no_via_or_updated(self):
+        doc = self.clean(updated=None)
+        doc["links"] = [l for l in doc["links"] if l["rel"] != "via"]
+        self.assertIn("portolan-via-link", self.codes(doc))
+        doc["glen:no_via_reason"] = "contributed directly; no public source"
+        doc["glen:no_updated_reason"] = "a live feed rewritten hourly"
+        self.assertEqual(self.codes(doc), {})
+
     def test_via_link_must_be_html(self):
         doc = self.clean()
         doc["links"][0]["type"] = "application/json"

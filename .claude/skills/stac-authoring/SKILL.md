@@ -636,6 +636,11 @@ These findings are intentional. Do not "fix" them:
   defined raster style files yet (portolan-spec#41).
 - **The hex asset's href is a glob, and it has no checksum** (PTL-AST-012, PTL-AST-003),
   raised in portolan-spec#278. Keep the asset beside the `partition:*` fields.
+- **A mirror with no `via` or no `updated`** (PTL-PRO-001, PTL-PRO-003), only where neither
+  can be true: data contributed directly with no public source page (`tpl/ca-grant-opportunities`,
+  `high-seas/mpa-candidates`), or a feed rewritten hourly (`ca-wolves`). The collection says why
+  in `glen:no_via_reason` or `glen:no_updated_reason`; `verify-stac.py` fails a mirror missing
+  either without one.
 - **Absolute asset hrefs** (PTL-LNK-006): the data does not live beside every collection.
   `scripts/rashid-advisory.py` shims them locally.
 

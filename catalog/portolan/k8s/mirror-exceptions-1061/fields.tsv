@@ -1,0 +1,3 @@
+public-ca-wolves/collection.json	glen:no_updated_reason	A live feed: the wolf-tracker job refreshes these files from CDFW every hour, so any fixed sync time would be wrong within the hour. Each file's Last-Modified header gives its refresh time.
+public-tpl/ca-grant-opportunities/collection.json	glen:no_via_reason	Contributed directly by Trust for Public Land staff, who maintain the list; there is no public source page.
+public-high-seas/mpa-candidates/collection.json	glen:no_via_reason	Contributed directly by a data owner who is not named; there is no public source page.
