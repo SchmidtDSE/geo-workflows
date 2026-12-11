@@ -1,0 +1,79 @@
+# HAND-ROLLED: the source is a zip of an Albers GeoTIFF, which raster-workflow cannot warp
+# from directly. Same shape as catalog/landfire/k8s/landfire-2024/landfire-2024-structure-cog.yaml
+# (#515), for the earlier EVT and CC releases (#1159): one full-CONUS WGS84 COG per layer.
+# -r near for both: EVT is class codes, and CC carries 0 = non-forest among real percentages,
+# so an interpolating resampler would invent canopy at every forest edge. The band carries
+# the one primary fill, -9999 (measured by stage-raw); other fill codes stay real pixel
+# values here and are excluded at the hex step.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: landfire-1159-cog
+  namespace: geo-workflows
+  labels: {k8s-app: landfire-1159-cog}
+spec:
+  completions: 6
+  parallelism: 6
+  completionMode: Indexed
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: 6
+  ttlSecondsAfterFinished: 604800
+  activeDeadlineSeconds: 14400
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: landfire-1159-cog}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: cog
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: TMPDIR, value: /tmp}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          JOBS=(2016:EVT 2016:CC 2022:EVT 2022:CC 2023:EVT 2023:CC)
+          J=${JOBS[$JOB_COMPLETION_INDEX]}; Y=${J%%:*}; P=${J##*:}; L=$(echo $P | tr A-Z a-z)
+          ND=-9999
+          ZIP=LF${Y}_${P}_CONUS.zip
+          DST=nrp:public-landfire/landfire-${Y}-${L}/landfire-${Y}-${L}-cog.tif
+          OUT=/tmp/landfire-${Y}-${L}-cog.tif
+          cd /tmp
+          echo "=== [$JOB_COMPLETION_INDEX] COG LANDFIRE $Y $P (nodata $ND) ==="
+          if rclone lsf "$DST" 2>/dev/null | grep -q .; then echo "COG already present"; exit 0; fi
+          rclone copyto nrp:public-landfire/raw/${ZIP} /tmp/${ZIP} --retries 10 --low-level-retries 20 --retries-sleep 20s
+          TIFIN=$(unzip -Z1 /tmp/${ZIP} | grep -iE '\.tif$' | head -1)
+          unzip -o -j /tmp/${ZIP} "$TIFIN" -d /tmp/tif/
+          rm -f /tmp/${ZIP}
+          TIF=/tmp/tif/$(basename "$TIFIN")
+          gdalinfo "$TIF" | grep -E 'Size is|Pixel Size|NoData|Type='
+          gdalwarp -t_srs EPSG:4326 -r near -of COG \
+            -srcnodata ${ND} -dstnodata ${ND} \
+            -multi -wo NUM_THREADS=ALL_CPUS -wm 4096 \
+            -co COMPRESS=DEFLATE -co PREDICTOR=2 -co BLOCKSIZE=512 -co BIGTIFF=YES \
+            -co OVERVIEW_RESAMPLING=NEAREST -co NUM_THREADS=ALL_CPUS \
+            "$TIF" "$OUT"
+          rm -f "$TIF"
+          gdalinfo "$OUT" | grep -E 'Size is|Pixel Size|Lower Left|Upper Right|NoData|Type=|COMPRESSION|LAYOUT'
+          ls -l "$OUT"
+          rclone copyto "$OUT" "$DST" --retries 10 --low-level-retries 20 --retries-sleep 20s
+          echo "COG COMPLETE $Y $P"
+        resources:
+          requests: {cpu: '8', memory: 32Gi, ephemeral-storage: 50Gi}
+          limits:   {cpu: '8', memory: 32Gi, ephemeral-storage: 50Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
