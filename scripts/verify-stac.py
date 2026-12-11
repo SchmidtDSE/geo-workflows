@@ -1780,17 +1780,22 @@ def check_portolan_metadata(doc: dict) -> list[Finding]:
                            f"(rashid PTL-AST-009)."))
     # Backfilled on every mirror that records a landing page (#1061), so both are HARD: a new
     # mirror must carry the upstream landing page Step 1b already asks for, and its sync time.
+    # A mirror with no public source page (contributed directly) or no fixed sync time (a feed
+    # rewritten hourly) states why in `glen:no_via_reason` / `glen:no_updated_reason`.
     if _is_mirror(doc):
-        if not any(l.get("rel") == "via"
-                   and (l.get("type") or "").split(";")[0].strip() == "text/html"
-                   for l in links):
+        if not doc.get("glen:no_via_reason") and not any(
+                l.get("rel") == "via"
+                and (l.get("type") or "").split(";")[0].strip() == "text/html"
+                for l in links):
             out.append(Finding(HARD, "portolan-via-link",
                                "a mirror (producer is not the host) with no `rel: via` link of "
-                               "type text/html to the upstream landing page (rashid PTL-PRO-001)."))
-        if not doc.get("updated"):
+                               "type text/html to the upstream landing page (rashid PTL-PRO-001). If "
+                               "there is no public source, say why in `glen:no_via_reason`."))
+        if not doc.get("updated") and not doc.get("glen:no_updated_reason"):
             out.append(Finding(HARD, "portolan-updated",
                                "a mirror with no top-level `updated` (RFC 3339) recording when "
-                               "it was last synced from upstream (rashid PTL-PRO-003)."))
+                               "it was last synced from upstream (rashid PTL-PRO-003). If no fixed "
+                               "time fits, say why in `glen:no_updated_reason`."))
     untexted = sorted(k for k, a in assets.items()
                       if not all(isinstance(a.get(f), str) and a[f].strip()
                                  for f in ("title", "description")))
