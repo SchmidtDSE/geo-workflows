@@ -1,0 +1,95 @@
+# HAND-ROLLED: the generator hexes a COG in place and has no step that publishes an upstream
+# COG unchanged beside its dataset (#824).
+#
+# The upstream files are already WGS84 COGs (512x512 tiles, overviews), so they are published
+# as they are: a server-side copy from s3://public-commodities/raw/landgriffon/<file> to
+# s3://public-commodities/landgriffon/<layer>-cog.tif, which is what the hex jobs read and the
+# STAC links (no asset may point into raw/). The copy is checked by MD5 against the raw object.
+# Each index then localizes its COG and logs exact (not overview) statistics, the reference
+# range for the hex value check; they are recorded in BUILD.md beside this file.
+#   kubectl apply -n geo-workflows -f catalog/commodities/k8s/landgriffon/landgriffon-cogs.yaml
+# Short pods: opportunistic priority.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: landgriffon-cogs
+  namespace: geo-workflows
+  labels: {k8s-app: landgriffon-cogs}
+spec:
+  completions: 11
+  parallelism: 11
+  completionMode: Indexed
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: 0
+  ttlSecondsAfterFinished: 259200
+  template:
+    metadata:
+      labels: {k8s-app: landgriffon-cogs}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: cog
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          # upstream file  published layer
+          MAP=(
+            "deforest_100m_cog.tif deforest"
+            "deforest_carbon_100m_cog.tif deforest-carbon"
+            "natcrop_expansion_100m_cog.tif natcrop-expansion"
+            "natcrop_reduction_100m_cog.tif natcrop-reduction"
+            "natcrop_bii_100m_cog.tif natcrop-bii"
+            "natcrop_fii_100m_cog.tif natcrop-flii"
+            "deforest_by_human_lu_50km_1000m_cog.tif sluc-deforest"
+            "deforest_carbon_by_human_lu_50km_1000m_cog.tif sluc-deforest-carbon"
+            "natural_crop_net_conversion_by_human_lu_50km_1000m_cog.tif sluc-natcrop-net-conversion"
+            "natural_crop_bii_loss_by_human_lu_50km_1000m_cog.tif sluc-natcrop-bii-loss"
+            "natural_crop_flii_loss_by_human_lu_50km_1000m_cog.tif sluc-natcrop-flii-loss"
+          )
+          read -r F L <<< "${MAP[$JOB_COMPLETION_INDEX]}"
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s --s3-no-check-bucket"
+          SRC=nrp:public-commodities/raw/landgriffon/$F
+          DST=nrp:public-commodities/landgriffon/$L-cog.tif
+          rclone copyto "$SRC" "$DST" $R
+          rclone copyto "$DST" /tmp/c.tif $R
+          EXPECT=$(rclone cat nrp:public-commodities/raw/landgriffon/manifest/$F.tsv | cut -f3)
+          GOT=$(md5sum /tmp/c.tif | cut -d' ' -f1)
+          echo "$L md5=$GOT expected=$EXPECT"
+          [ "$GOT" = "$EXPECT" ] || { echo "MD5 MISMATCH"; exit 1; }
+          python3 - "$L" <<'PY'
+          import json, sys
+          import numpy as np
+          from osgeo import gdal
+          ds = gdal.Open("/tmp/c.tif"); b = ds.GetRasterBand(1)
+          bx, by = b.GetBlockSize(); nx, ny = ds.RasterXSize, ds.RasterYSize
+          mn, mx, s, n, nz, nn, neg = np.inf, -np.inf, 0.0, 0, 0, 0, 0
+          for y in range(0, ny, by):  # one row of 512-px blocks at a time, float32 (~0.8 GB)
+              a = b.ReadAsArray(0, y, nx, min(by, ny - y))
+              fin = np.isfinite(a); k = int(fin.sum()); nn += a.size - k
+              if k:
+                  v = a[fin]
+                  mn = min(mn, float(v.min())); mx = max(mx, float(v.max()))
+                  s += float(v.sum(dtype=np.float64)); n += k
+                  nz += int(np.count_nonzero(v)); neg += int((v < 0).sum())
+          print("STATS " + json.dumps({"layer": sys.argv[1], "nodata": b.GetNoDataValue(),
+                "min": mn, "max": mx, "mean": s / n, "pixels": n, "nonzero": nz,
+                "negative": neg, "nonfinite": nn, "size": [nx, ny]}))
+          PY
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 6Gi, ephemeral-storage: 8Gi}
+          limits:   {cpu: '1', memory: 6Gi, ephemeral-storage: 8Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

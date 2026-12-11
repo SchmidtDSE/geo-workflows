@@ -1,0 +1,259 @@
+# Auto-generated ConfigMap for raster workflow
+# Generation command: cng-datasets raster-workflow --dataset landgriffon/natcrop-flii --source-url s3://public-commodities/landgriffon/natcrop-flii-cog.tif --bucket public-commodities --namespace geo-workflows --h3-resolution 9 --parent-resolutions 8,0 --value-column natcrop_flii_score --hex-resampling mean --hex-memory 12Gi --max-parallelism 80 --priority-class opportunistic --output-dir catalog/commodities/k8s/landgriffon/natcrop-flii
+apiVersion: v1
+data:
+  landgriffon-natcrop-flii-checksums.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: landgriffon-natcrop-flii-checksums
+      namespace: geo-workflows
+      labels:
+        k8s-app: landgriffon-natcrop-flii-checksums
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: landgriffon-natcrop-flii-checksums
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: checksums-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              cng-datasets checksums s3://public-commodities/landgriffon/natcrop-flii/hex/ --output s3://public-commodities/landgriffon/natcrop-flii.checksums.json --workers 8
+            resources:
+              requests:
+                cpu: '4'
+                memory: 2Gi
+              limits:
+                cpu: '4'
+                memory: 2Gi
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  landgriffon-natcrop-flii-hex.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: landgriffon-natcrop-flii-hex
+      namespace: geo-workflows
+      labels:
+        k8s-app: landgriffon-natcrop-flii-hex
+    spec:
+      completions: 122
+      parallelism: 80
+      completionMode: Indexed
+      backoffLimitPerIndex: 2
+      maxFailedIndexes: 1
+      podFailurePolicy:
+        rules:
+        - action: Ignore
+          onPodConditions:
+          - type: DisruptionTarget
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: landgriffon-natcrop-flii-hex
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: hex-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: GDAL_DATA
+              value: /usr/share/gdal
+            - name: PYTHONPATH
+              value: /usr/lib/python3/dist-packages
+            - name: BUCKET
+              value: public-commodities
+            - name: CNG_HEX_WORKERS
+              value: '4'
+            - name: CNG_HEX_CHUNK_SIZE
+              value: '100000'
+            - name: CNG_POD_CPU
+              value: '4'
+            - name: DUCKDB_MEMORY_LIMIT
+              value: 10GiB
+            - name: GDAL_CACHEMAX
+              value: '512'
+            command:
+            - bash
+            - -c
+            - |-
+              set -e
+
+              cng-datasets raster --input "s3://public-commodities/landgriffon/natcrop-flii-cog.tif" --output-parquet s3://public-commodities/landgriffon/natcrop-flii/hex/ --h0-index ${JOB_COMPLETION_INDEX} --resolution 9 --parent-resolutions 8,0 --value-column natcrop_flii_score --hex-resampling mean
+            resources:
+              requests:
+                cpu: '4'
+                memory: 12Gi
+                ephemeral-storage: 20Gi
+              limits:
+                cpu: '4'
+                memory: 12Gi
+                ephemeral-storage: 20Gi
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  landgriffon-natcrop-flii-setup-bucket.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: landgriffon-natcrop-flii-setup-bucket
+      namespace: geo-workflows
+      labels:
+        k8s-app: landgriffon-natcrop-flii-setup-bucket
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: landgriffon-natcrop-flii-setup-bucket
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: setup-bucket-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: BUCKET
+              value: public-commodities
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              echo "Setting up bucket with public access and CORS..."
+              cng-datasets storage setup-bucket \
+                --bucket "${BUCKET}" \
+                --remote nrp \
+                --verify
+
+              echo "Bucket setup complete!"
+            resources:
+              requests:
+                cpu: '1'
+                memory: 2Gi
+              limits:
+                cpu: '1'
+                memory: 2Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+kind: ConfigMap
+metadata:
+  name: landgriffon-natcrop-flii-yamls
+  namespace: geo-workflows

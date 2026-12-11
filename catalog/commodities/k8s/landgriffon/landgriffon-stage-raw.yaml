@@ -1,0 +1,82 @@
+# HAND-ROLLED: the generator does not stage raw (Step 1b), #824.
+#
+# Stage the 11 LandGriffon COGs (Vizzuality, CC BY 4.0) from Source Cooperative to
+# s3://public-commodities/raw/landgriffon/, one file per index. Each file's MD5 is checked
+# against the checksum Zenodo publishes for the same deposit (10.5281/zenodo.10048050);
+# a mismatch fails the index. Each index writes one manifest line (file, bytes, md5, sha256,
+# access date, source URL) to raw/landgriffon/manifest/, which the publish job copies into
+# the STAC descriptions before the raw prefix is deleted.
+#   kubectl apply -n geo-workflows -f catalog/commodities/k8s/landgriffon/landgriffon-stage-raw.yaml
+# Short pods (one download of at most 5.7 GB each): opportunistic priority. 3Gi memory:
+# rclone multipart upload buffers 16 x 64Mi chunks, and 1Gi was OOMKilled.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: landgriffon-stage-raw
+  namespace: geo-workflows
+  labels: {k8s-app: landgriffon-stage-raw}
+spec:
+  completions: 11
+  parallelism: 11
+  completionMode: Indexed
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: 0
+  ttlSecondsAfterFinished: 259200
+  template:
+    metadata:
+      labels: {k8s-app: landgriffon-stage-raw}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: stage
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          # file  zenodo-md5
+          FILES=(
+            "deforest_100m_cog.tif daa9b58d976defd938b6ae6e61a34716"
+            "deforest_carbon_100m_cog.tif 5f40d2cd0166c8a589869030f7d5a70e"
+            "natcrop_expansion_100m_cog.tif eddb54e1d4563cefe7c4c051442b8145"
+            "natcrop_reduction_100m_cog.tif e88f95bfadb280e9f3864a1323b311e3"
+            "natcrop_bii_100m_cog.tif 5badee9869dfef4122de3d6ba066635d"
+            "natcrop_fii_100m_cog.tif e2d9d1ed3a4f86b371baeeee0126ce2d"
+            "deforest_by_human_lu_50km_1000m_cog.tif 55f835381e32559a01df55a99016675a"
+            "deforest_carbon_by_human_lu_50km_1000m_cog.tif 5b3914f9bc5a505942bd7d76f3515ae2"
+            "natural_crop_net_conversion_by_human_lu_50km_1000m_cog.tif b2d97f2a4be019e11416c9dab6733c3d"
+            "natural_crop_bii_loss_by_human_lu_50km_1000m_cog.tif 47bb09618bc7969392409942dfd261f0"
+            "natural_crop_flii_loss_by_human_lu_50km_1000m_cog.tif 57f39c624530f85a12b4621b07238693"
+          )
+          read -r F EXPECT <<< "${FILES[$JOB_COMPLETION_INDEX]}"
+          URL="https://data.source.coop/vizzuality/lg-land-carbon-data/$F"
+          DST=nrp:public-commodities/raw/landgriffon
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s --s3-no-check-bucket"
+          TODAY=$(date -u +%F)
+          curl -fsSL --retry 5 --retry-all-errors -o "/tmp/$F" "$URL"
+          SIZE=$(stat -c %s "/tmp/$F")
+          MD5=$(md5sum "/tmp/$F" | cut -d' ' -f1)
+          SHA=$(sha256sum "/tmp/$F" | cut -d' ' -f1)
+          echo "$F size=$SIZE md5=$MD5 expected=$EXPECT sha256=$SHA"
+          [ "$MD5" = "$EXPECT" ] || { echo "MD5 MISMATCH"; exit 1; }
+          rclone copyto "/tmp/$F" "$DST/$F" $R
+          GOT=$(rclone size --json "$DST/$F" | python3 -c "import json,sys; print(json.load(sys.stdin)['bytes'])")
+          [ "$GOT" = "$SIZE" ] || { echo "S3 size $GOT != $SIZE"; exit 1; }
+          printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$F" "$SIZE" "$MD5" "$SHA" "$TODAY" "$URL" > /tmp/line.tsv
+          rclone copyto /tmp/line.tsv "$DST/manifest/$F.tsv" $R
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 3Gi, ephemeral-storage: 8Gi}
+          limits:   {cpu: '1', memory: 3Gi, ephemeral-storage: 8Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
