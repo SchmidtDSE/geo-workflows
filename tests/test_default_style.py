@@ -110,6 +110,22 @@ class Categorical(unittest.TestCase):
                       sty["layers"][0]["paint"]["fill-color"])
 
 
+class Offline(unittest.TestCase):
+    def test_offline_reads_tilestats_only_and_ignores_an_unlisted_blank(self):
+        meta = {"d": dict(META["d"], attributes=[
+            {"attribute": "kind", "type": "string", "count": 3, "values": ["A", "B"]}])}
+        fake = FakeMCP([])
+        with mock.patch.object(ds, "pmtiles_meta", return_value=meta), \
+                mock.patch.object(ds, "mcp", return_value=fake), \
+                mock.patch.object(ds, "OFFLINE", True):
+            _, _, sty, _ = ds.build(doc(), COLL, "d-pmtiles",
+                                    args(column="kind", kind="categorical",
+                                         colors='{"A": "#111111", "B": "#222222"}'))
+        self.assertEqual(fake.sql, [])
+        self.assertEqual([c["color"] for c in sty["metadata"]["glen:legend"]["classes"]],
+                         ["#111111", "#222222"])  # no grey Other for the unlisted blank
+
+
 class Continuous(unittest.TestCase):
     def test_quantile_classes_with_no_data_guard(self):
         row = {f"q{i}": str(v) for i, v in enumerate([10, 20, 30, 40, 50])}
