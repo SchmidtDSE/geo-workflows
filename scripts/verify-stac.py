@@ -1684,6 +1684,45 @@ def check_sibling_docs(doc: dict, exists=_url_exists) -> list[Finding]:
     return out
 
 
+def _url_size(url: str) -> int | None:
+    """Content-Length of a public object, None when it is not published."""
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30)
+        return int(r.headers.get("Content-Length"))
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 404):
+            return None
+        raise
+
+
+def check_file_size(doc: dict, size=_url_size) -> list[Finding]:
+    """An asset's file:size must match the object it names (#1058). A file rewritten in place
+    without a fresh file:size/file:checksum is a Portolan conformance failure (PORTO-CORE-030),
+    and a size that no longer matches is the cheap sign of it. Data mode only: it reads S3."""
+    out = []
+    base = next((l.get("href") for l in doc.get("links", []) if l.get("rel") == "self"), "")
+    for key, a in (doc.get("assets") or {}).items():
+        want = a.get("file:size") if isinstance(a, dict) else None
+        if not isinstance(want, int):
+            continue
+        url = urllib.parse.urljoin(base, a.get("href", ""))
+        if not url.startswith(NRP + "/"):
+            continue
+        try:
+            got = size(url)
+        except Exception as e:  # noqa: BLE001
+            out.append(Finding(ADVISORY, "file-size-unchecked",
+                               f"could not check asset '{key}' at {url} ({e})."))
+            continue
+        if got is not None and got != want:
+            out.append(Finding(HARD, "file-size-stale",
+                               f"asset '{key}' records file:size {want:,} but {url} is "
+                               f"{got:,} bytes: the file was rewritten without refreshing "
+                               f"file:size and file:checksum. Rerun `cng-datasets checksums` "
+                               f"in the job that writes it (#1058)."))
+    return out
+
+
 def check_portolan_metadata(doc: dict) -> list[Finding]:
     """Portolan metadata that is additive and cheap to carry (#761 dry run, rashid 0.4.0).
     Every finding is ADVISORY until the catalog is backfilled, so HARD would not fail every
@@ -2879,6 +2918,7 @@ def verify(source: str, do_data: bool = True, do_recall: bool = True,
     if do_data:
         findings.extend(check_render_range(doc))  # TiTiler, not the MCP (#881)
         findings.extend(check_sibling_docs(doc))  # S3, not the MCP (#1061)
+        findings.extend(check_file_size(doc))  # S3 HEADs (#1058)
 
     return collection_id, findings
 
