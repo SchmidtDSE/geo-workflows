@@ -10,19 +10,22 @@ metadata:
   namespace: geo-workflows
   labels: {k8s-app: landfire-1159-publish-stac}
 spec:
-  backoffLimit: 1
+  backoffLimit: 0
   ttlSecondsAfterFinished: 86400
   template:
     metadata: {labels: {k8s-app: landfire-1159-publish-stac}}
     spec:
       restartPolicy: Never
-      activeDeadlineSeconds: 3600
+      activeDeadlineSeconds: 5400
       priorityClassName: opportunistic
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
             nodeSelectorTerms:
-            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+            - matchExpressions:
+              - {key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}
+              # sdsmt-fiona read the COGs at under 1 MB/s on 2026-12-12; two attempts hit the deadline there.
+              - {key: kubernetes.io/hostname, operator: NotIn, values: [sdsmt-fiona.sdsmt.edu]}
       containers:
       - name: publish
         image: ghcr.io/boettiger-lab/datasets:latest
@@ -53,18 +56,25 @@ spec:
           NAMES=$(python3 -c "import json;print(' '.join(json.load(open('/tmp/s/measured.json'))))")
 
           # COG size, sha256 and WGS84 bbox, read from the published objects; hex present.
+          # The six COGs (2-4 GB each) are hashed in parallel: one at a time took over an hour.
+          meta() {
+            n=$1; y=$(echo $n | cut -d- -f2); p=$(echo $n | cut -d- -f3 | tr a-z A-Z)
+            rclone copyto nrp:public-landfire/raw/landfire-$y/$p/LF${y}_${p}.csv /tmp/leg/$n.csv $R
+            test "$(rclone lsf nrp:public-landfire/$n/hex/ | wc -l)" -ge 6 || { echo "FAIL $n: hex partitions missing"; return 1; }
+            rclone lsjson nrp:public-landfire/$n/$n-cog.tif | python3 -c "import json,sys;print(json.load(sys.stdin)[0]['Size'])" > /tmp/meta/$n.size
+            rclone cat nrp:public-landfire/$n/$n-cog.tif | sha256sum | cut -d' ' -f1 > /tmp/meta/$n.sha
+            gdalinfo -json /vsicurl/https://s3-west.nrp-nautilus.io/public-landfire/$n/$n-cog.tif > /tmp/meta/$n.gi.json
+            echo "hashed $n"
+          }
+          mkdir -p /tmp/meta; pids=""
+          for n in $NAMES; do meta $n & pids="$pids $!"; done
+          for pid in $pids; do wait $pid || { echo "FAIL: COG metadata"; exit 1; }; done
           echo '{}' > /tmp/cog.json
           for n in $NAMES; do
-            y=$(echo $n | cut -d- -f2); p=$(echo $n | cut -d- -f3 | tr a-z A-Z)
-            rclone copyto nrp:public-landfire/raw/landfire-$y/$p/LF${y}_${p}.csv /tmp/leg/$n.csv $R
-            test "$(rclone lsf nrp:public-landfire/$n/hex/ | wc -l)" -ge 6 || { echo "FAIL $n: hex partitions missing"; exit 1; }
-            size=$(rclone lsjson nrp:public-landfire/$n/$n-cog.tif | python3 -c "import json,sys;print(json.load(sys.stdin)[0]['Size'])")
-            sha=$(rclone cat nrp:public-landfire/$n/$n-cog.tif | sha256sum | cut -d' ' -f1)
-            gdalinfo -json /vsicurl/https://s3-west.nrp-nautilus.io/public-landfire/$n/$n-cog.tif > /tmp/gi.json
-            python3 - "$n" "$size" "$sha" <<'PY'
+            python3 - "$n" "$(cat /tmp/meta/$n.size)" "$(cat /tmp/meta/$n.sha)" <<'PY'
           import json, sys
           n, size, sha = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-          g = json.load(open("/tmp/gi.json")); c = g["cornerCoordinates"]
+          g = json.load(open(f"/tmp/meta/{n}.gi.json")); c = g["cornerCoordinates"]
           xs = [v[0] for v in c.values()]; ys = [v[1] for v in c.values()]
           d = json.load(open("/tmp/cog.json"))
           d[n] = {"size": size, "sha256": sha, "bbox": [round(min(xs), 4), round(min(ys), 4), round(max(xs), 4), round(max(ys), 4)]}
@@ -121,7 +131,7 @@ spec:
           rclone copyto /tmp/stac/catalog.json nrp:public-landfire/catalog.json $R
           echo "DONE catalog"
         resources:
-          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 2Gi}
-          limits:   {cpu: '1', memory: 1Gi, ephemeral-storage: 2Gi}
+          requests: {cpu: '4', memory: 2Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '4', memory: 2Gi, ephemeral-storage: 2Gi}
       volumes:
       - {name: rclone-config, secret: {secretName: rclone-config}}
