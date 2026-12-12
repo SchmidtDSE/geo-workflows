@@ -763,10 +763,13 @@ class TargetsFromYaml(unittest.TestCase):
             "--output s3://public-rivers/american-rivers/wse/_hex_plan.parquet\n"
             "cng-datasets checksums s3://public-census/census-2025/roads.parquet "
             "--output s3://public-census/census-2025/roads.checksums.json\n"
+            "--usage-out s3://public-landfire/landfire-2016-cc.usage.json \\\n"
+            "--output s3://public-landfire/landfire-2016-cc/hex/\n"
         )
         self.assertEqual(vs.targets_from_yaml(text), {
             ("public-rivers", "american-rivers/wse"),
             ("public-census", "census-2025/roads"),
+            ("public-landfire", "landfire-2016-cc"),
         })
 
 

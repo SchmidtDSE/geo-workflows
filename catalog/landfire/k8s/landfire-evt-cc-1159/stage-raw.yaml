@@ -1,0 +1,108 @@
+# HAND-ROLLED: cng-datasets has no stage-and-measure step. Same shape as
+# catalog/landfire/k8s/landfire-2024/landfire-2024-stage-raw.yaml (#590), for the earlier
+# EVT and CC releases (#1159). Stages each zip to s3://public-landfire/raw/, copies the
+# legend, metadata and README sidecars, prints the provenance fingerprint, and measures the
+# raster's exact value histogram: --nodata for the COG and hex steps comes from it.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: landfire-1159-stage-raw
+  namespace: geo-workflows
+  labels: {k8s-app: landfire-1159-stage-raw}
+spec:
+  completions: 6
+  parallelism: 6
+  completionMode: Indexed
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: 6
+  ttlSecondsAfterFinished: 604800
+  activeDeadlineSeconds: 10800
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: landfire-1159-stage-raw}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: stage
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: TMPDIR, value: /tmp}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          JOBS=(2016:EVT 2016:CC 2022:EVT 2022:CC 2023:EVT 2023:CC)
+          J=${JOBS[$JOB_COMPLETION_INDEX]}; Y=${J%%:*}; P=${J##*:}
+          BASE=https://landfire.gov/data-downloads/CONUS_LF${Y}
+          ZIP=LF${Y}_${P}_CONUS.zip
+          DEST=nrp:public-landfire/raw/${ZIP}
+          SIDE=nrp:public-landfire/raw/landfire-${Y}/${P}
+          cd /tmp
+          echo "=== [$JOB_COMPLETION_INDEX] LANDFIRE $Y $P ==="
+          if rclone lsf "$DEST" 2>/dev/null | grep -q .; then
+            echo "zip already staged at $DEST"
+            rclone copyto "$DEST" /tmp/${ZIP} --retries 10 --low-level-retries 20 --retries-sleep 20s
+          else
+            curl -sSL --retry 8 --retry-delay 15 --fail -D /tmp/headers -o /tmp/${ZIP} "${BASE}/${ZIP}"
+            grep -iE '^(last-modified|content-length|etag):' /tmp/headers || true
+            rclone copyto /tmp/${ZIP} "$DEST" --retries 10 --low-level-retries 20 --retries-sleep 20s
+          fi
+          echo "--- provenance fingerprint (staged object) ---"
+          echo "url: ${BASE}/${ZIP}"
+          echo "path: s3://public-landfire/raw/${ZIP}"
+          echo "size: $(stat -c%s /tmp/${ZIP})"
+          echo "sha256: $(sha256sum /tmp/${ZIP} | cut -d' ' -f1)"
+          echo "accessed: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "--- archive layout ---"
+          unzip -l /tmp/${ZIP}
+          unzip -o -j /tmp/${ZIP} "*/CSV_Data/*" "*/General_Metadata/*" "*README*" "*.vat.dbf" "*.tif.aux.xml" \
+            -d /tmp/side/ || true
+          ls -l /tmp/side/
+          echo "--- README version lines ---"
+          grep -ihE 'LF 20[0-9]{2}|Remap|version' /tmp/side/README* 2>/dev/null | head -20 || true
+          rclone copy /tmp/side/ "$SIDE"/ --retries 10
+          TIFIN=$(unzip -Z1 /tmp/${ZIP} | grep -iE '\.tif$' | head -1)
+          echo "raster in zip: $TIFIN"
+          unzip -o -j /tmp/${ZIP} "$TIFIN" -d /tmp/tif/
+          rm -f /tmp/${ZIP}
+          TIF=/tmp/tif/$(basename "$TIFIN")
+          gdalinfo "$TIF" | head -40
+          echo "--- EXACT value histogram (full-raster pass) ---"
+          python3 - "$TIF" <<'PY'
+          import sys
+          import numpy as np
+          from osgeo import gdal
+          gdal.UseExceptions()
+          ds = gdal.Open(sys.argv[1]); b = ds.GetRasterBand(1)
+          nx, ny = ds.RasterXSize, ds.RasterYSize
+          print(f"dims: {nx} x {ny} = {nx*ny:,} px  dtype {gdal.GetDataTypeName(b.DataType)}  declared nodata {b.GetNoDataValue()}")
+          OFF = 32768
+          counts = np.zeros(65536, dtype=np.int64)
+          for y0 in range(0, ny, 512):
+              a = b.ReadAsArray(0, y0, nx, min(512, ny - y0)).astype(np.int32).ravel() + OFF
+              counts += np.bincount(a, minlength=65536)
+          present = np.nonzero(counts)[0]; total = int(counts.sum())
+          print(f"distinct values: {len(present)}  total px: {total:,}")
+          print("HIST value,count,pct")
+          for v in present:
+              print(f"HIST {v-OFF},{int(counts[v])},{100.0*counts[v]/total:.4f}")
+          PY
+          echo "STAGE-RAW COMPLETE $Y $P"
+        resources:
+          requests: {cpu: '2', memory: 4Gi, ephemeral-storage: 30Gi}
+          limits:   {cpu: '2', memory: 4Gi, ephemeral-storage: 30Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

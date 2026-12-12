@@ -1,0 +1,148 @@
+# HAND-ROLLED: the generator does not write STAC. Publishes the six
+# landfire-{2016,2022,2023}-{evt,cc} collections with READMEs, AGENTS.md and thumbnails, and
+# adds a child link for each to public-landfire/catalog.json (#1159). Run after the COG and hex
+# jobs. Scripts and measured.json are fetched at a pinned commit; no ConfigMap. COG sizes and
+# checksums are read from the published objects. DRY=1 builds and checks everything, uploads nothing.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: landfire-1159-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: landfire-1159-publish-stac}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: landfire-1159-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 5400
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - {key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}
+              # sdsmt-fiona read the COGs at under 1 MB/s on 2026-12-12; two attempts hit the deadline there.
+              - {key: kubernetes.io/hostname, operator: NotIn, values: [sdsmt-fiona.sdsmt.edu]}
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: DRY, value: "1"}
+        - {name: SRC, value: "e56b5c22a2099190c1dfc021203f664608a0a6cd"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          GH=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows
+          D=catalog/landfire/k8s/landfire-evt-cc-1159
+          mkdir -p /tmp/s /tmp/leg /tmp/stac-guard
+          for f in $D/gen_stac.py $D/measured.json scripts/thumbnail.py catalog/portolan/k8s/agents-md-1057/catalog-agents.md; do
+            curl -fsSL "$GH/$SRC/$f" -o /tmp/s/$(basename $f)
+          done
+          curl -fsSL $GH/main/scripts/stac-publish-guard.py -o /tmp/stac-guard/guard.py
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            case "$2" in *.json) ;; *) return 0 ;; esac
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+          NAMES=$(python3 -c "import json;print(' '.join(json.load(open('/tmp/s/measured.json'))))")
+
+          # COG size, sha256 and WGS84 bbox, read from the published objects; hex present.
+          # The six COGs (2-4 GB each) are hashed in parallel: one at a time took over an hour.
+          # try <seconds> <cmd...>: up to 3 attempts, each killed after <seconds>. One stream of
+          # 2016 EVT hung for 90 minutes with no error on 2026-12-12.
+          try() {
+            t=$1; shift
+            for i in 1 2 3; do timeout $t bash -c "set -euo pipefail; $*" && return 0; echo "retry $i ($(date -u +%T)): $*"; done
+            return 1
+          }
+          meta() {
+            n=$1; y=$(echo $n | cut -d- -f2); p=$(echo $n | cut -d- -f3 | tr a-z A-Z)
+            try 300 "rclone copyto nrp:public-landfire/raw/landfire-$y/$p/LF${y}_${p}.csv /tmp/leg/$n.csv $R"
+            test "$(rclone lsf nrp:public-landfire/$n/hex/ | wc -l)" -ge 6 || { echo "FAIL $n: hex partitions missing"; return 1; }
+            try 300 "rclone lsjson nrp:public-landfire/$n/$n-cog.tif | python3 -c \"import json,sys;print(json.load(sys.stdin)[0]['Size'])\" > /tmp/meta/$n.size"
+            try 1500 "rclone cat nrp:public-landfire/$n/$n-cog.tif $R | sha256sum | cut -d' ' -f1 > /tmp/meta/$n.sha"
+            try 300 "gdalinfo -json /vsicurl/https://s3-west.nrp-nautilus.io/public-landfire/$n/$n-cog.tif > /tmp/meta/$n.gi.json"
+            echo "hashed $n $(date -u +%T)"
+          }
+          mkdir -p /tmp/meta; pids=""
+          echo "start $(date -u +%T)"
+          for n in $NAMES; do meta $n & pids="$pids $!"; done
+          for pid in $pids; do wait $pid || { echo "FAIL: COG metadata"; exit 1; }; done
+          echo '{}' > /tmp/cog.json
+          for n in $NAMES; do
+            python3 - "$n" "$(cat /tmp/meta/$n.size)" "$(cat /tmp/meta/$n.sha)" <<'PY'
+          import json, sys
+          n, size, sha = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          g = json.load(open(f"/tmp/meta/{n}.gi.json")); c = g["cornerCoordinates"]
+          xs = [v[0] for v in c.values()]; ys = [v[1] for v in c.values()]
+          d = json.load(open("/tmp/cog.json"))
+          d[n] = {"size": size, "sha256": sha, "bbox": [round(min(xs), 4), round(min(ys), 4), round(max(xs), 4), round(max(ys), 4)]}
+          json.dump(d, open("/tmp/cog.json", "w"))
+          print(n, d[n])
+          PY
+          done
+
+          rclone cat nrp:public-landfire/catalog.json > /tmp/cat.json
+          python3 /tmp/s/gen_stac.py /tmp/s/measured.json /tmp/cog.json /tmp/leg /tmp/cat.json /tmp/stac
+
+          # Thumbnails from each collection's render, drawn before anything is uploaded.
+          # The vegetation-type colormap is too long for a titiler URL, so thumbnail.py colours it
+          # locally with Pillow, which the image lacks.
+          pip install --quiet pillow
+          for n in $NAMES; do
+            python3 /tmp/s/thumbnail.py file:///tmp/stac/$n/collection.json --out /tmp/thumbs
+            T=/tmp/thumbs/public-landfire/$n
+            python3 - $T <<'PY'
+          import hashlib, json, os, sys
+          t = sys.argv[1]; png = open(f"{t}/thumbnail.png", "rb").read()
+          c = json.load(open(f"{t}/collection.json"))
+          c["assets"]["thumbnail"].update({"file:size": len(png), "file:checksum": "1220" + hashlib.sha256(png).hexdigest()})
+          json.dump(c, open(f"{t}/collection.json", "w"), indent=2)
+          PY
+            cp $T/collection.json /tmp/stac/$n/collection.json; cp $T/thumbnail.png /tmp/stac/$n/thumbnail.png
+          done
+
+          python3 - $NAMES <<'PY'
+          import json, sys
+          names = sys.argv[1:]
+          old = json.load(open("/tmp/cat.json")); new = json.load(open("/tmp/stac/catalog.json"))
+          assert {k: v for k, v in old.items() if k != "links"} == {k: v for k, v in new.items() if k != "links"}, "catalog fields changed"
+          assert new["links"][:len(old["links"])] == old["links"], "existing catalog links changed"
+          assert len(new["links"]) - len(old["links"]) <= len(names), "too many links added"
+          for n in names:
+              c = json.load(open(f"/tmp/stac/{n}/collection.json"))
+              assert c["id"] == f"landfire/{n}" and c["license"] == "public-domain"
+              assert set(c["assets"]) == {f"{n.split('-')[2]}-cog", f"{n.split('-')[2]}-hex", "thumbnail"}, c["assets"].keys()
+          print("gate OK:", len(old["links"]), "->", len(new["links"]), "catalog links")
+          PY
+
+          if [ "$DRY" = 1 ]; then
+            for n in $NAMES; do echo "WOULD publish $n"; done
+            python3 -c "import json;[print(l['href']) for l in json.load(open('/tmp/stac/catalog.json'))['links'] if l['rel']=='child']" | tail -8
+            exit 0
+          fi
+          for n in $NAMES; do
+            rclone copyto /tmp/stac/$n/thumbnail.png nrp:public-landfire/$n/thumbnail.png $R
+            rclone copyto /tmp/stac/$n/README.md nrp:public-landfire/$n/README.md $R
+            rclone copyto /tmp/s/catalog-agents.md nrp:public-landfire/$n/AGENTS.md $R
+            guard_stac /tmp/stac/$n/collection.json nrp:public-landfire/$n/collection.json
+            rclone copyto /tmp/stac/$n/collection.json nrp:public-landfire/$n/collection.json $R
+            echo "DONE $n"
+          done
+          guard_stac /tmp/stac/catalog.json nrp:public-landfire/catalog.json
+          rclone copyto /tmp/stac/catalog.json nrp:public-landfire/catalog.json $R
+          echo "DONE catalog"
+        resources:
+          requests: {cpu: '4', memory: 2Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '4', memory: 2Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
