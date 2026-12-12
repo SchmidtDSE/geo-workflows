@@ -1,0 +1,83 @@
+# HAND-ROLLED (#1164): the generator does not write this derived product. Builds the timed
+# Wyoming migration routes GeoJSON from the published routes GeoParquet, uploads it gzip-encoded,
+# writes its collection, README and AGENTS.md, and registers the collection in the bucket's
+# catalog.json. Scripts are fetched from GitHub at a pinned commit; no ConfigMap.
+#   kubectl apply -n geo-workflows -f catalog/usgs-ungulate-migration/k8s/ungulate-routes-wy-timed/ungulate-routes-wy-timed-publish.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ungulate-routes-wy-timed-publish
+  namespace: geo-workflows
+  labels: {k8s-app: ungulate-routes-wy-timed-publish}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: ungulate-routes-wy-timed-publish}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: 552ee5ff5818fb4490491aac18b10260bdb97e2c}
+        - {name: B, value: public-usgs-ungulate-migration}
+        - {name: NODE, value: ungulate-routes-wy-timed}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/w/stac /tmp/stac-guard && cd /tmp/w
+          for f in build_timed_geojson.py gen_stac.py; do
+            curl -fsSL "$RAW/catalog/usgs-ungulate-migration/k8s/ungulate-routes-wy-timed/$f" -o "$f"
+          done
+          curl -fsSL "$RAW/catalog/portolan/k8s/agents-md-1057/catalog-agents.md" -o stac/AGENTS.md
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+
+          rclone copyto "nrp:$B/ungulate-routes.parquet" routes.parquet $R
+          rclone cat "nrp:$B/ungulate-routes/collection.json" > routes-collection.json
+          python3 build_timed_geojson.py routes.parquet tracks.geojson stats.json
+          gzip -9 -n -c tracks.geojson > tracks.geojson.gz
+          python3 gen_stac.py stats.json tracks.geojson.gz routes-collection.json stac
+
+          rclone copyto tracks.geojson.gz "nrp:$B/$NODE.geojson" $R \
+            --header-upload "Content-Encoding: gzip" --header-upload "Content-Type: application/geo+json"
+          rclone copyto stac/README.md "nrp:$B/$NODE/README.md" $R
+          rclone copyto stac/AGENTS.md "nrp:$B/$NODE/AGENTS.md" $R
+          guard_stac stac/collection.json "nrp:$B/$NODE/collection.json"
+          rclone copyto stac/collection.json "nrp:$B/$NODE/collection.json" $R
+
+          # Register the collection in the bucket catalog, once.
+          rclone cat "nrp:$B/catalog.json" > catalog.json
+          python3 - <<'PY'
+          import json
+          p = "catalog.json"
+          c = json.load(open(p))
+          href = "./ungulate-routes-wy-timed/collection.json"
+          if not any(l.get("rel") == "child" and l.get("href") == href for l in c["links"]):
+              i = max(k for k, l in enumerate(c["links"]) if l.get("rel") == "child") + 1
+              c["links"].insert(i, {"rel": "child", "href": href, "type": "application/json",
+                                    "title": "Timed ungulate migration routes in Wyoming"})
+          json.dump(c, open(p, "w"), indent=1, ensure_ascii=False)
+          PY
+          guard_stac catalog.json "nrp:$B/catalog.json"
+          rclone copyto catalog.json "nrp:$B/catalog.json" $R
+          cat stats.json
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 3Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 3Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
