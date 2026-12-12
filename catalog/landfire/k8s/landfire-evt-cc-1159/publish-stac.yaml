@@ -57,16 +57,24 @@ spec:
 
           # COG size, sha256 and WGS84 bbox, read from the published objects; hex present.
           # The six COGs (2-4 GB each) are hashed in parallel: one at a time took over an hour.
+          # try <seconds> <cmd...>: up to 3 attempts, each killed after <seconds>. One stream of
+          # 2016 EVT hung for 90 minutes with no error on 2026-12-12.
+          try() {
+            t=$1; shift
+            for i in 1 2 3; do timeout $t bash -c "set -euo pipefail; $*" && return 0; echo "retry $i ($(date -u +%T)): $*"; done
+            return 1
+          }
           meta() {
             n=$1; y=$(echo $n | cut -d- -f2); p=$(echo $n | cut -d- -f3 | tr a-z A-Z)
-            rclone copyto nrp:public-landfire/raw/landfire-$y/$p/LF${y}_${p}.csv /tmp/leg/$n.csv $R
+            try 300 "rclone copyto nrp:public-landfire/raw/landfire-$y/$p/LF${y}_${p}.csv /tmp/leg/$n.csv $R"
             test "$(rclone lsf nrp:public-landfire/$n/hex/ | wc -l)" -ge 6 || { echo "FAIL $n: hex partitions missing"; return 1; }
-            rclone lsjson nrp:public-landfire/$n/$n-cog.tif | python3 -c "import json,sys;print(json.load(sys.stdin)[0]['Size'])" > /tmp/meta/$n.size
-            rclone cat nrp:public-landfire/$n/$n-cog.tif | sha256sum | cut -d' ' -f1 > /tmp/meta/$n.sha
-            gdalinfo -json /vsicurl/https://s3-west.nrp-nautilus.io/public-landfire/$n/$n-cog.tif > /tmp/meta/$n.gi.json
-            echo "hashed $n"
+            try 300 "rclone lsjson nrp:public-landfire/$n/$n-cog.tif | python3 -c \"import json,sys;print(json.load(sys.stdin)[0]['Size'])\" > /tmp/meta/$n.size"
+            try 1500 "rclone cat nrp:public-landfire/$n/$n-cog.tif $R | sha256sum | cut -d' ' -f1 > /tmp/meta/$n.sha"
+            try 300 "gdalinfo -json /vsicurl/https://s3-west.nrp-nautilus.io/public-landfire/$n/$n-cog.tif > /tmp/meta/$n.gi.json"
+            echo "hashed $n $(date -u +%T)"
           }
           mkdir -p /tmp/meta; pids=""
+          echo "start $(date -u +%T)"
           for n in $NAMES; do meta $n & pids="$pids $!"; done
           for pid in $pids; do wait $pid || { echo "FAIL: COG metadata"; exit 1; }; done
           echo '{}' > /tmp/cog.json
