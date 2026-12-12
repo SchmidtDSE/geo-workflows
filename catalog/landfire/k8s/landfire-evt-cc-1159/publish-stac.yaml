@@ -95,6 +95,9 @@ spec:
           python3 /tmp/s/gen_stac.py /tmp/s/measured.json /tmp/cog.json /tmp/leg /tmp/cat.json /tmp/stac
 
           # Thumbnails from each collection's render, drawn before anything is uploaded.
+          # The vegetation-type colormap is too long for a titiler URL, so thumbnail.py colours it
+          # locally with Pillow, which the image lacks.
+          pip install --quiet pillow
           for n in $NAMES; do
             python3 /tmp/s/thumbnail.py file:///tmp/stac/$n/collection.json --out /tmp/thumbs
             T=/tmp/thumbs/public-landfire/$n
