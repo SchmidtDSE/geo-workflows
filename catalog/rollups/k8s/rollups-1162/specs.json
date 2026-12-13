@@ -1,0 +1,20 @@
+{
+  "ebsa-high-seas": {
+    "form": "coverage",
+    "src": "s3://public-high-seas/ebsa-2023-high-seas/hex/h0=*/data_0.parquet",
+    "out": "s3://public-high-seas/ebsa-2023-high-seas/rollup-h6",
+    "native": "h8", "parent": "h6", "frac": null, "combine": null,
+    "cols": ["GLOBAL_ID"],
+    "each": ["GLOBAL_ID", "GLOBAL_ID"],
+    "groups": [[{"GLOBAL_ID": "All"}, "TRUE"]]
+  },
+  "iho-high-seas": {
+    "form": "coverage",
+    "src": "s3://public-high-seas/iho/high-seas/hex/h0=*/data_00.parquet",
+    "out": "s3://public-high-seas/iho/high-seas/rollup-h6",
+    "native": "h8", "parent": "h6", "frac": "cover_frac", "combine": "MAX(f)",
+    "cols": [],
+    "each": null,
+    "groups": [[{}, "TRUE"]]
+  }
+}
