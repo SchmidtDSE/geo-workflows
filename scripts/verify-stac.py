@@ -118,13 +118,15 @@ Usage:
 
 Exit 0 = no HARD findings. Exit 1 = one or more HARD findings.
 
-The heavy data check POSTs SQL to the geo-query MCP server
-(https://geo-query.nrp-nautilus.io/mcp), so it is not bound by GitHub runner
-resources or the slow public S3 endpoint. That route needs a bearer token in
-MCP_AUTH_TOKEN; without one the server answers HTTP 401 and the run reports a HARD
+The heavy data check POSTs SQL to an MCP server, so it is not bound by runner
+resources or the slow public S3 endpoint. By default that is the duckdb-geo server
+(https://duckdb-mcp.nrp-nautilus.io/mcp) with the token in MCP_AUTH_TOKEN, else
+GEO_WORKFLOWS_MCP_TOKEN, else ~/.config/glen/geo-workflows-mcp-token: the server and
+token this repo's .mcp.json uses, so a local run needs no setup. CI sets MCP_ENDPOINT to
+the keyed geo-query route (https://geo-query.nrp-nautilus.io/mcp) and MCP_AUTH_TOKEN to
+that route's key. A missing or rejected token gets HTTP 401 and the run reports a HARD
 `mcp-unavailable` (data checks that cannot run are not a pass). With --no-data the
-same failure is only advisory, so the static pre-publish run needs no key. Set
-MCP_ENDPOINT to use another server.
+same failure is only advisory, so the static pre-publish run needs no key.
 """
 
 import argparse
@@ -1899,7 +1901,16 @@ AS_PUBLISHED_CHECKS = {check_table_columns_placement, check_column_description_c
 # MCP client (streamable HTTP, JSON-RPC 2.0, SSE-framed replies)
 # ---------------------------------------------------------------------------
 
-DEFAULT_MCP = os.environ.get("MCP_ENDPOINT", "https://geo-query.nrp-nautilus.io/mcp")
+DEFAULT_MCP = os.environ.get("MCP_ENDPOINT", "https://duckdb-mcp.nrp-nautilus.io/mcp")
+TOKEN_FILE = os.path.expanduser("~/.config/glen/geo-workflows-mcp-token")
+
+
+def default_token() -> str | None:
+    """MCP_AUTH_TOKEN (CI), else the token .mcp.json sends to duckdb-geo."""
+    tok = os.environ.get("MCP_AUTH_TOKEN") or os.environ.get("GEO_WORKFLOWS_MCP_TOKEN")
+    if not tok and os.path.isfile(TOKEN_FILE):
+        tok = open(TOKEN_FILE).read().strip()
+    return tok or None
 
 
 class MCPError(Exception):
@@ -1911,7 +1922,7 @@ class MCPClient:
 
     def __init__(self, endpoint: str = DEFAULT_MCP, token: str | None = None, timeout: int = 300):
         self.endpoint = endpoint
-        self.token = token or os.environ.get("MCP_AUTH_TOKEN")
+        self.token = token or default_token()
         self.timeout = timeout
         self.session_id = None
 
