@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write collection.json and README.md for the timed Wyoming routes.
+"""Write collection.json and README.md for one state's timed routes.
 
 Usage:
     gen_stac.py STATS.json GEOJSON.gz ROUTES_COLLECTION.json OUT_DIR
@@ -16,12 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 BASE = "https://s3-west.nrp-nautilus.io/public-usgs-ungulate-migration"
-NODE = "ungulate-routes-wy-timed"
-KEY = f"{NODE}-geojson"
-HREF = f"{BASE}/{NODE}.geojson"
 LICENSE_URL = "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits"
 LANDING = "https://www.usgs.gov/centers/fort-collins-science-center/science/ungulate-migrations-western-united-states"
-TITLE = "Timed ungulate migration routes in Wyoming"
 
 COLUMNS = [
     {"name": "track_id", "type": "string",
@@ -56,21 +52,26 @@ def main(stats_path, gz_path, routes_path, out_dir):
     blob = Path(gz_path).read_bytes()
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     sp = stats["features_by_species"]
+    name = stats["state_name"]
+    node = f"ungulate-routes-{stats['state'].lower()}-timed"
+    key = f"{node}-geojson"
+    href = f"{BASE}/{node}.geojson"
+    title = f"Timed ungulate migration routes in {name}"
 
     description = (
-        f"GPS migration routes of elk, mule deer, pronghorn and moose in herds that use Wyoming, "
+        f"GPS migration routes of elk, mule deer, pronghorn and moose in herds that use {name}, "
         f"with a time for every point, for animated maps. "
         f"It holds {stats['features']:,} tracks from {stats['routes']:,} dated migrations in {stats['herds']} herds, "
         f"recorded from {stats['first_date'][:4]} to {stats['last_date'][:4]}. "
-        "The routes are those of the USGS ungulate migration routes collection whose state includes Wyoming. "
-        "They are not clipped to the state, so parts of some routes lie in Idaho, Montana, Utah and Colorado: "
-        f"{stats['share_outside_wyoming']:.1%} of the points are outside Wyoming's bounding box.\n\n"
+        f"The routes are those of the USGS ungulate migration routes collection whose state includes {name}. "
+        f"They are not clipped to the state, so parts of some routes lie in {stats['neighbours']}: "
+        f"{stats['share_outside_state']:.1%} of the points are outside {name}'s bounding box.\n\n"
         "The USGS routes record a first and a last date for each migration, but not a time for each GPS fix. "
         "Each point's time is therefore interpolated evenly between those dates by its position along the line. "
         "Where and when a migration starts and ends is exact, while the pace along the way is smoothed. "
         "Routes were split where consecutive fixes are more than 10 km apart, so a gap in the collar data does not draw as a straight jump. "
         "Lines were simplified to a tolerance of about 150 m. "
-        f"Of {stats['routes_read']:,} Wyoming routes, {stats['skipped']['no_dates']:,} without usable dates and "
+        f"Of {stats['routes_read']:,} {name} routes, {stats['skipped']['no_dates']:,} without usable dates and "
         f"{stats['skipped']['duration']} lasting under half a day or over 150 days were left out.\n\n"
         "The file is served gzip-compressed (Content-Encoding: gzip). Browsers decompress it on download, and so does `curl --compressed`. "
         "GLEN's trajectory animation reads it with `id_field: \"track_id\"`, and `cycle: \"year\"` plays every year on one seasonal clock. "
@@ -86,8 +87,8 @@ def main(stats_path, gz_path, routes_path, out_dir):
             "https://stac-extensions.github.io/file/v2.1.0/schema.json",
             "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
         ],
-        "id": f"usgs-ungulate-migration/{NODE}",
-        "title": TITLE,
+        "id": f"usgs-ungulate-migration/{node}",
+        "title": title,
         "description": description,
         "license": "public-domain",
         "providers": routes["providers"],
@@ -95,13 +96,13 @@ def main(stats_path, gz_path, routes_path, out_dir):
             "spatial": {"bbox": [stats["bbox"]]},
             "temporal": {"interval": [[f"{stats['first_date']}T00:00:00Z", f"{stats['last_date']}T00:00:00Z"]]},
         },
-        "keywords": ["ungulate", "migration", "animation", "GPS", "elk", "mule deer", "pronghorn", "moose", "Wyoming", "USGS"],
+        "keywords": ["ungulate", "migration", "animation", "GPS", "elk", "mule deer", "pronghorn", "moose", name, "USGS"],
         "created": now,
         "updated": now,
         "sci:citation": routes["sci:citation"],
         "table:columns": COLUMNS,
         "links": [
-            {"rel": "self", "href": f"{BASE}/{NODE}/collection.json", "type": "application/json"},
+            {"rel": "self", "href": f"{BASE}/{node}/collection.json", "type": "application/json"},
             {"rel": "root", "href": "https://s3-west.nrp-nautilus.io/public-data/stac/catalog.json", "type": "application/json"},
             {"rel": "parent", "href": "../catalog.json", "type": "application/json"},
             {"rel": "license", "href": LICENSE_URL, "type": "text/html", "title": "USGS public-domain / U.S. Government Works"},
@@ -113,8 +114,8 @@ def main(stats_path, gz_path, routes_path, out_dir):
             {"rel": "agents", "href": "./AGENTS.md", "type": "text/markdown", "title": "Agent guide"},
         ],
         "assets": {
-            KEY: {
-                "href": HREF,
+            key: {
+                "href": href,
                 "type": "application/geo+json",
                 "title": "Timed migration tracks",
                 "description": "One LineString per track, with a time for each vertex in `timestamps`. Served gzip-compressed.",
@@ -126,7 +127,7 @@ def main(stats_path, gz_path, routes_path, out_dir):
         },
     }
 
-    readme = f"""# {TITLE}
+    readme = f"""# {title}
 
 {description}
 
@@ -140,7 +141,7 @@ Every feature is a LineString whose `timestamps` property has one time per coord
 ## MapLibre GL JS
 
 ```js
-const tracks = await (await fetch('{HREF}')).json();
+const tracks = await (await fetch('{href}')).json();
 map.addSource('tracks', {{ type: 'geojson', data: tracks }});
 map.addLayer({{ id: 'tracks', type: 'line', source: 'tracks',
   paint: {{ 'line-color': ['match', ['get', 'species'], 'Elk', '#ff8a5c', 'MuleDeer', '#ffce54', 'Pronghorn', '#68d8ff', '#b0f078'], 'line-width': 1 }} }});
@@ -150,9 +151,9 @@ map.addLayer({{ id: 'tracks', type: 'line', source: 'tracks',
 
 ```json
 {{
-  "url": "{BASE}/{NODE}/collection.json",
+  "url": "{BASE}/{node}/collection.json",
   "assets": [{{
-    "id": "{KEY}",
+    "id": "{key}",
     "display_name": "Ungulate migrations",
     "animation": {{ "type": "trajectory", "id_field": "track_id", "cycle": "year", "cycle_start": "08-01",
                    "show_idle": false, "show_track_line": false, "trail_hours": 168 }}
@@ -165,7 +166,7 @@ map.addLayer({{ id: 'tracks', type: 'line', source: 'tracks',
 ```sql
 INSTALL spatial; LOAD spatial;
 SELECT species, count(*) AS tracks
-FROM ST_Read('/vsigzip//vsicurl/{HREF}')
+FROM ST_Read('/vsigzip//vsicurl/{href}')
 GROUP BY species;
 ```
 
@@ -177,7 +178,7 @@ Derived from the USGS ungulate migration routes collection ({BASE}/ungulate-rout
     out.mkdir(parents=True, exist_ok=True)
     (out / "collection.json").write_text(json.dumps(collection, indent=1, ensure_ascii=False) + "\n")
     (out / "README.md").write_text(readme)
-    print(json.dumps({"file:size": len(blob), "file:checksum": collection["assets"][KEY]["file:checksum"]}))
+    print(json.dumps({"file:size": len(blob), "file:checksum": collection["assets"][key]["file:checksum"]}))
 
 
 if __name__ == "__main__":

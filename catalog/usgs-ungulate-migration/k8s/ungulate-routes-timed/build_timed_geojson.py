@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Timed Wyoming migration routes as GeoJSON, for animated maps.
+"""Timed migration routes of one state as GeoJSON, for animated maps.
 
 Reads the published USGS ungulate migration routes GeoParquet and writes one
-GeoJSON LineString per dated Wyoming migration, with a time for every vertex
+GeoJSON LineString per dated migration in the given state, with a time for every vertex
 in a `timestamps` property (milliseconds since 1970, UTC). GLEN's trajectory
 animation and similar players read this layout directly.
 
@@ -17,11 +17,13 @@ piece keeps its own times and the source route's `_cng_fid`. Each piece is
 then simplified with Douglas-Peucker at 0.0015 degrees (about 150 m), and
 coordinates are rounded to 4 decimal places (about 10 m).
 
-Kept: routes whose `state` includes WY, of elk, mule deer, pronghorn or moose,
+Kept: routes whose `state` includes STATE, of elk, mule deer, pronghorn or moose,
 with parseable first and last dates in 1990-2030, lasting 0.5 to 150 days.
 
 Usage:
-    build_timed_geojson.py ROUTES.parquet OUT.geojson STATS.json
+    build_timed_geojson.py STATE ROUTES.parquet OUT.geojson STATS.json
+
+STATE is a key of STATES: WY or CA.
 """
 import json
 import sys
@@ -35,6 +37,13 @@ TOLERANCE_DEG = 0.0015
 MIN_DAYS, MAX_DAYS = 0.5, 150
 MAX_STEP_KM = 10
 SPECIES = ("Elk", "MuleDeer", "Pronghorn", "Moose")
+# Name, bounding box (w, s, e, n) and the neighbouring states routes reach.
+# The bounding box only measures how much of the routes lies outside the
+# state; the routes are not clipped to it.
+STATES = {
+    "WY": ("Wyoming", (-111.0569, 40.9948, -104.0522, 45.0059), "Idaho, Montana, Utah and Colorado"),
+    "CA": ("California", (-124.4820, 32.5288, -114.1312, 42.0095), "Oregon and Nevada"),
+}
 
 
 def rdp_mask(xy, tol):
@@ -60,7 +69,8 @@ def rdp_mask(xy, tol):
     return keep
 
 
-def main(parquet, out_path, stats_path):
+def main(state, parquet, out_path, stats_path):
+    name, (w, s_, e, n_), neighbours = STATES[state]
     con = duckdb.connect()
     con.execute("INSTALL spatial; LOAD spatial")
     rows = con.execute(
@@ -70,12 +80,12 @@ def main(parquet, out_path, stats_path):
                try_cast(last_date AS TIMESTAMP) AS t1,
                ST_AsWKB(geom) AS wkb
         FROM read_parquet(?)
-        WHERE list_contains(string_split(state, ','), 'WY')
+        WHERE list_contains(string_split(state, ','), ?)
           AND species IN ('Elk', 'MuleDeer', 'Pronghorn', 'Moose')
           AND ST_GeometryType(geom) = 'LINESTRING'
         ORDER BY _cng_fid
         """,
-        [parquet],
+        [parquet, state],
     ).fetchall()
 
     skipped = {"no_dates": 0, "duration": 0, "short": 0}
@@ -138,10 +148,11 @@ def main(parquet, out_path, stats_path):
     for ft in features:
         s = ft["properties"]["species"]
         per_species[s] = per_species.get(s, 0) + 1
-    # Wyoming's bounding box; the routes are not clipped to the state.
-    w, s_, e, n_ = -111.0569, 40.9948, -104.0522, 45.0059
     outside = sum(1 for x, y in zip(xs, ys) if not (w <= x <= e and s_ <= y <= n_))
     stats = {
+        "state": state,
+        "state_name": name,
+        "neighbours": neighbours,
         "features": len(features),
         "routes": len(routes),
         "herds": len({(ft["properties"]["species"], ft["properties"]["herd"]) for ft in features}),
@@ -150,7 +161,7 @@ def main(parquet, out_path, stats_path):
         "routes_read": len(rows),
         "skipped": skipped,
         "gap_splits": gaps,
-        "share_outside_wyoming": round(outside / len(xs), 4),
+        "share_outside_state": round(outside / len(xs), 4),
         "bbox": [round(min(xs), 4), round(min(ys), 4), round(max(xs), 4), round(max(ys), 4)],
         "first_date": t_min.date().isoformat(),
         "last_date": t_max.date().isoformat(),
@@ -161,6 +172,6 @@ def main(parquet, out_path, stats_path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
     main(*sys.argv[1:])
