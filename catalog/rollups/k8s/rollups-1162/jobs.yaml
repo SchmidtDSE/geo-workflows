@@ -1,0 +1,112 @@
+# HAND-ROLLED: cng-datasets has no rollup step yet (boettiger-lab/datasets#391, #1163).
+# One indexed Job per rollup in specs.json; each index rolls up one source h0 partition with
+# scripts/rollup.py, fetched at a pinned commit, and writes only its own output file, so a
+# preempted or retried index is safe. N_PARTS is the source partition count measured on
+# 2026-12-13; the script refuses to run if it has changed. Short pods at opportunistic priority.
+#   kubectl apply -n geo-workflows -f catalog/rollups/k8s/rollups-1162/jobs.yaml
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rollup-1162-ebsa-high-seas
+  namespace: geo-workflows
+  labels: {k8s-app: rollup-1162-ebsa-high-seas}
+spec:
+  completionMode: Indexed
+  completions: 81
+  parallelism: 20
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: 3
+  ttlSecondsAfterFinished: 604800
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: rollup-1162-ebsa-high-seas}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: rollup
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          G=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          curl -fsSL --retry 5 $G/scripts/rollup.py -o /tmp/rollup.py
+          curl -fsSL --retry 5 $G/catalog/rollups/k8s/rollups-1162/specs.json -o /tmp/specs.json
+          python3 /tmp/rollup.py /tmp/specs.json ebsa-high-seas
+        env:
+        - {name: SHA, value: abf1abf74378639cf3e3d77493d9d40dcbd6b82f}
+        - {name: N_PARTS, value: '81'}
+        - {name: DUCKDB_MEMORY, value: 3GB}
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        resources:
+          requests: {cpu: '2', memory: 4Gi, ephemeral-storage: 10Gi}
+          limits:   {cpu: '2', memory: 4Gi, ephemeral-storage: 10Gi}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rollup-1162-iho-high-seas
+  namespace: geo-workflows
+  labels: {k8s-app: rollup-1162-iho-high-seas}
+spec:
+  completionMode: Indexed
+  completions: 102
+  parallelism: 20
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: 3
+  ttlSecondsAfterFinished: 604800
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: rollup-1162-iho-high-seas}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: rollup
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          G=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          curl -fsSL --retry 5 $G/scripts/rollup.py -o /tmp/rollup.py
+          curl -fsSL --retry 5 $G/catalog/rollups/k8s/rollups-1162/specs.json -o /tmp/specs.json
+          python3 /tmp/rollup.py /tmp/specs.json iho-high-seas
+        env:
+        - {name: SHA, value: abf1abf74378639cf3e3d77493d9d40dcbd6b82f}
+        - {name: N_PARTS, value: '102'}
+        - {name: DUCKDB_MEMORY, value: 3GB}
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        resources:
+          requests: {cpu: '2', memory: 4Gi, ephemeral-storage: 10Gi}
+          limits:   {cpu: '2', memory: 4Gi, ephemeral-storage: 10Gi}
