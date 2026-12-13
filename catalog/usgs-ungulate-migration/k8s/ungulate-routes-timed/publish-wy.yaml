@@ -23,7 +23,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 552ee5ff5818fb4490491aac18b10260bdb97e2c}
+        - {name: SHA, value: 3ab62f7669aa90a538c691562977ceb31e9e9e7f}
         - {name: B, value: public-usgs-ungulate-migration}
         - {name: STATE, value: WY}
         - {name: NODE, value: ungulate-routes-wy-timed}
