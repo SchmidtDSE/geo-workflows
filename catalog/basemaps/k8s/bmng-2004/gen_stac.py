@@ -121,6 +121,7 @@ coll = {
         "https://stac-extensions.github.io/file/v2.1.0/schema.json",
         "https://stac-extensions.github.io/scientific/v1.0.0/schema.json",
         "https://stac-extensions.github.io/render/v2.0.0/schema.json",
+        "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
     ],
     "id": "basemaps/bmng-2004",
     "title": "Blue Marble Next Generation monthly true-colour Earth, 2004 (500 m)",
@@ -129,7 +130,7 @@ coll = {
     "keywords": ["basemap", "Blue Marble", "true colour", "MODIS", "NASA", "seasonal",
                  "monthly", "global", "imagery"],
     "providers": [
-        {"name": "NASA Earth Observatory", "roles": ["producer", "licensor"],
+        {"name": "NASA Earth Observatory", "roles": ["producer"],
          "url": PAGE},
         {"name": "Boettiger Lab, UC Berkeley", "roles": ["processor", "host"],
          "url": f"{S3}/{BUCKET}/bmng-2004/"},
