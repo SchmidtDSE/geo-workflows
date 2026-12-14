@@ -18,8 +18,9 @@
 #      add size.
 #   5. Uploads bmng-2004/bmng-2004-MM-cog.tif and writes raw/bmng-2004/MM/build.json (size and
 #      sha256 of the COG) for the publish job.
-# Measured on the first run: see the PR. Pods are expected to finish well inside an hour, so
-# opportunistic priority; a preempted index retries.
+# Measured 2026-12-14: all 12 months in 6 min in parallel (about 2.5 min writing each COG), COGs
+# 324 to 355 MB. Pods finish well inside an hour, so opportunistic priority; a preempted index
+# retries.
 #   kubectl apply -n geo-workflows -f catalog/basemaps/k8s/bmng-2004/cogs.yaml
 apiVersion: batch/v1
 kind: Job
