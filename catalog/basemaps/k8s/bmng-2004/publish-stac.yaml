@@ -39,7 +39,7 @@ spec:
         - |-
           set -euo pipefail
           R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
-          SHA=__SHA__
+          SHA=b11e1201f78be415a1e5a74f901f897d6eae1645
           GH=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
           D=public-basemaps/bmng-2004
           H=https://s3-west.nrp-nautilus.io/$D
