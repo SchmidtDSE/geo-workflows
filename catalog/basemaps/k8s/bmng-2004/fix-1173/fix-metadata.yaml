@@ -1,0 +1,58 @@
+# HAND-ROLLED: a metadata-only edit the generator cannot make (#1172). fix_metadata.py, fetched
+# at a pinned commit, edits the LIVE basemaps/bmng-2004 collection in place: NASA Earth
+# Observatory becomes producer only (no licensor for public-domain data) and the Portolan schema
+# is declared. publish-stac.yaml cannot rerun, as the staged raw it reads is deleted.
+#   kubectl apply -n geo-workflows -f catalog/basemaps/k8s/bmng-2004/fix-1173/fix-metadata.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bmng-2004-fix-metadata
+  namespace: geo-workflows
+  labels: {k8s-app: bmng-2004-fix-metadata}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: bmng-2004-fix-metadata}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 900
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          SHA=2ccf538b8c20ea0d9ca5025a8ce638fc03251abd
+          GH=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          C=nrp:public-basemaps/bmng-2004/collection.json
+          mkdir -p /tmp/stac-guard && cd /tmp
+          curl -fsSL $GH/scripts/stac-publish-guard.py -o /tmp/stac-guard/guard.py
+          curl -fsSL $GH/catalog/basemaps/k8s/bmng-2004/fix-1173/fix_metadata.py -o fix_metadata.py
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            case "$2" in *.json) ;; *) return 0 ;; esac
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+          rclone copyto $C c.json $R
+          python3 fix_metadata.py c.json
+          guard_stac c.json $C
+          rclone copyto c.json $C $R
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 512Mi}
+          limits:   {cpu: '1', memory: 512Mi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

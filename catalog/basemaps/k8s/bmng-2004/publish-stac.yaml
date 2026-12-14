@@ -1,0 +1,101 @@
+# HAND-ROLLED: the generator does not write STAC (#1172). Publishes the basemaps/bmng-2004
+# collection and README, the new public-basemaps bucket catalog and README, an AGENTS.md beside
+# each, a thumbnail drawn from the July render through TiTiler, and a child link for the bucket
+# on the root catalog. gen_stac.py, the guard and the catalog AGENTS.md are fetched at a pinned
+# commit (no ConfigMap). Provenance (tile URLs, sizes, SHA-256, access date) and COG checksums come
+# from the provenance.json and build.json that cogs.yaml left under raw/bmng-2004/, so run this
+# before delete-raw.yaml. The root is patched, not rewritten: the gate asserts every existing root
+# field and link survives and at most one link is added.
+#   kubectl apply -n geo-workflows -f catalog/basemaps/k8s/bmng-2004/publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bmng-2004-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: bmng-2004-publish-stac}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: bmng-2004-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          SHA=b11e1201f78be415a1e5a74f901f897d6eae1645
+          GH=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          D=public-basemaps/bmng-2004
+          H=https://s3-west.nrp-nautilus.io/$D
+          mkdir -p /work /tmp/stac-guard && cd /work
+          curl -fsSL $GH/scripts/stac-publish-guard.py -o /tmp/stac-guard/guard.py
+          curl -fsSL $GH/catalog/basemaps/k8s/bmng-2004/gen_stac.py -o gen_stac.py
+          curl -fsSL $GH/catalog/portolan/k8s/agents-md-1057/catalog-agents.md -o AGENTS.md
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            case "$2" in *.json) ;; *) return 0 ;; esac
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+
+          rclone copy nrp:public-basemaps/raw/bmng-2004/ build/ --include '*.json' $R
+          rclone lsjson nrp:$D/ > objects.json
+          rclone copyto nrp:public-data/stac/catalog.json root.json $R
+          python3 gen_stac.py build objects.json root.json out
+
+          # Thumbnail: the July render through TiTiler's preview.
+          curl -fsS --retry 3 --max-time 300 -o out/bmng-2004/thumbnail.png \
+            "https://titiler.nrp-nautilus.io/cog/preview.png?url=$H/bmng-2004-07-cog.tif&bidx=1&bidx=2&bidx=3&max_size=1024"
+          python3 - <<'PY'
+          import hashlib, json, os
+          p = "out/bmng-2004/thumbnail.png"
+          assert open(p, "rb").read(8) == b"\x89PNG\r\n\x1a\n" and os.path.getsize(p) > 20000, os.path.getsize(p)
+          f = "out/bmng-2004/collection.json"; d = json.load(open(f))
+          d["assets"]["thumbnail"] = {
+              "href": "https://s3-west.nrp-nautilus.io/public-basemaps/bmng-2004/thumbnail.png",
+              "type": "image/png", "roles": ["thumbnail"], "title": "Thumbnail",
+              "description": "Preview drawn from the collection's render 2004-07.",
+              "file:size": os.path.getsize(p),
+              "file:checksum": "1220" + hashlib.sha256(open(p, "rb").read()).hexdigest()}
+          json.dump(d, open(f, "w"), indent=2, ensure_ascii=False)
+          old = json.load(open("root.json")); new = json.load(open("out/root.json"))
+          assert {k: v for k, v in old.items() if k != "links"} == \
+                 {k: v for k, v in new.items() if k != "links"}, "root fields changed"
+          assert new["links"][:len(old["links"])] == old["links"], "existing root links changed"
+          assert len(new["links"]) - len(old["links"]) in (0, 1), "more than one link added"
+          assert d["license"] == "public-domain" and len(d["assets"]) == 13 and len(d["renders"]) == 12
+          print("gate OK:", len(old["links"]), "->", len(new["links"]), "root links")
+          PY
+          find out -type f | sort
+
+          rclone copyto out/bmng-2004/thumbnail.png nrp:$D/thumbnail.png $R
+          rclone copyto out/bmng-2004/README.md nrp:$D/README.md $R
+          rclone copyto AGENTS.md nrp:$D/AGENTS.md $R
+          guard_stac out/bmng-2004/collection.json nrp:$D/collection.json
+          rclone copyto out/bmng-2004/collection.json nrp:$D/collection.json $R
+          rclone copyto out/README.md nrp:public-basemaps/README.md $R
+          rclone copyto AGENTS.md nrp:public-basemaps/AGENTS.md $R
+          guard_stac out/catalog.json nrp:public-basemaps/catalog.json
+          rclone copyto out/catalog.json nrp:public-basemaps/catalog.json $R
+          rclone copyto out/root.json nrp:public-data/stac/catalog.json $R
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 1Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
