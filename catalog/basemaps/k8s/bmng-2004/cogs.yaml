@@ -1,0 +1,162 @@
+# HAND-ROLLED: raster-workflow builds a COG from one georeferenced source and then hexes it; this
+# source is 8 ungeoreferenced JPEG tiles per month and the scope is COG only, no hex (#1172).
+#
+# One global RGB COG per month of 2004 from NASA's Blue Marble Next Generation "Base Map" (no
+# topography or bathymetry shading). Index i builds month i+1:
+#   1. Lists the month's 8 tiles (A1..D2, 21600 x 21600, 90 x 90 degrees) from the month's section
+#      of the landing page instead of assuming the file pattern, and fails unless there are 8.
+#      NASA's CDN answers HEAD with a spurious 404 for some tiles; GET serves all of them.
+#   2. Stages them to s3://public-basemaps/raw/bmng-2004/MM/ with a provenance.json (URL, size,
+#      sha256, access date). A rerun reads the staged copy instead of downloading again.
+#   3. Georeferences each tile from its letter and number: A..D = 180W-90W, 90W-0, 0-90E, 90E-180;
+#      1 = 90N-0, 2 = 0-90S; EPSG:4326, 1/240 degree pixels. Each tile is checked against NASA's
+#      own _geo.tif for that tile where one exists (several 404).
+#   4. Mosaics through a VRT (no resampling) and writes one COG: JPEG quality 90 (YCbCr), 512 px
+#      blocks, AVERAGE overviews down to one block. OVERVIEWS=IGNORE_EXISTING because otherwise the
+#      COG driver keeps the three DCT-scaled overviews the JPEG tiles expose (coarsest 10800 x 5400),
+#      too few for world-scale tiles. The source is already JPEG, so a lossless codec would only
+#      add size.
+#   5. Uploads bmng-2004/bmng-2004-MM-cog.tif and writes raw/bmng-2004/MM/build.json (size and
+#      sha256 of the COG) for the publish job.
+# Measured on the first run: see the PR. Pods are expected to finish well inside an hour, so
+# opportunistic priority; a preempted index retries.
+#   kubectl apply -n geo-workflows -f catalog/basemaps/k8s/bmng-2004/cogs.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bmng-2004-cogs
+  namespace: geo-workflows
+  labels: {k8s-app: bmng-2004-cogs}
+spec:
+  completions: 12
+  parallelism: 12
+  completionMode: Indexed
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: 12
+  ttlSecondsAfterFinished: 259200
+  template:
+    metadata: {labels: {k8s-app: bmng-2004-cogs}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 10800
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: cog
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: GDAL_DATA, value: /usr/share/gdal}
+        - {name: PYTHONPATH, value: /usr/lib/python3/dist-packages}
+        - {name: GDAL_CACHEMAX, value: '2048'}
+        - {name: GDAL_HTTP_USERAGENT, value: 'Mozilla/5.0'}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          NAMES=(january february march april may june july august september october november december)
+          i=$JOB_COMPLETION_INDEX; name=${NAMES[$i]}; MM=$(printf %02d $((i+1)))
+          PAGE=https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/
+          RAW=nrp:public-basemaps/raw/bmng-2004/$MM
+          OUT=bmng-2004-$MM-cog.tif
+          W=/tmp/w && mkdir -p $W/tiles && cd $W
+          echo "month $MM ($name)"
+
+          if [ -n "$(rclone lsf $RAW/provenance.json 2>/dev/null)" ]; then
+            echo "using staged raw"
+            rclone copy $RAW tiles/ $R --include '*.jpg'
+            rclone copyto $RAW/provenance.json provenance.json $R
+          else
+            curl -fsSL --retry 5 -A 'Mozilla/5.0' -o page.html "$PAGE"
+            grep -oE "https://assets\.science\.nasa\.gov/content/dam/[^\"' <>]*/bmng-base/$name/world\.2004$MM\.3x21600x21600\.[A-D][12]\.jpg" page.html \
+              | sort -u > urls.txt
+            cat urls.txt
+            [ "$(wc -l < urls.txt)" -eq 8 ] || { echo "expected 8 tiles for $name, page lists $(wc -l < urls.txt)"; exit 1; }
+            ACCESSED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            while read -r u; do
+              curl -fsSL --retry 8 --retry-all-errors --retry-delay 10 -A 'Mozilla/5.0' -o "tiles/$(basename "$u")" "$u"
+            done < urls.txt
+            python3 - "$ACCESSED" "$PAGE" <<'PY'
+          import hashlib, json, os, sys
+          accessed, page = sys.argv[1:]
+          files = []
+          for u in open("urls.txt").read().split():
+              p = "tiles/" + os.path.basename(u)
+              h = hashlib.sha256()
+              with open(p, "rb") as f:
+                  for b in iter(lambda: f.read(1 << 22), b""):
+                      h.update(b)
+              files.append({"url": u, "file": os.path.basename(u), "size": os.path.getsize(p), "sha256": h.hexdigest()})
+          json.dump({"landing_page": page, "accessed": accessed, "files": files}, open("provenance.json", "w"), indent=1)
+          print(json.dumps(files, indent=1))
+          PY
+            rclone copy tiles/ $RAW/ $R --s3-no-check-bucket
+            rclone copyto provenance.json $RAW/provenance.json $R --s3-no-check-bucket
+          fi
+          [ "$(ls tiles/*.jpg | wc -l)" -eq 8 ]
+
+          # Georeference each tile into a VRT, checking it against NASA's _geo.tif where one exists.
+          python3 - <<'PY'
+          import glob, json, os, re
+          from osgeo import gdal
+          gdal.UseExceptions()
+          prov = {f["file"]: f["url"] for f in json.load(open("provenance.json"))["files"]}
+          checked = 0
+          for p in sorted(glob.glob("tiles/*.jpg")):
+              m = re.search(r"\.([A-D])([12])\.jpg$", p)
+              west = -180 + 90 * "ABCD".index(m.group(1))
+              north = 90 if m.group(2) == "1" else 0
+              ds = gdal.Open(p)
+              assert (ds.RasterXSize, ds.RasterYSize, ds.RasterCount) == (21600, 21600, 3), (p, ds.RasterXSize, ds.RasterYSize, ds.RasterCount)
+              gdal.Translate(p[:-4] + ".vrt", ds, format="VRT", outputSRS="EPSG:4326",
+                             outputBounds=[west, north, west + 90, north - 90])
+              ref = "/vsicurl/" + prov[os.path.basename(p)][:-4] + "_geo.tif"
+              try:
+                  gt = gdal.Open(ref).GetGeoTransform()
+              except RuntimeError:
+                  print("no _geo.tif for", os.path.basename(p)); continue
+              ours = gdal.Open(p[:-4] + ".vrt").GetGeoTransform()
+              assert all(abs(a - b) < 1e-6 for a, b in zip(gt, ours)), (p, gt, ours)
+              print("matches NASA _geo.tif:", os.path.basename(p), ours); checked += 1
+          print("tiles checked against _geo.tif:", checked)
+          PY
+          ls tiles/*.vrt > vrts.txt
+          gdalbuildvrt -q -input_file_list vrts.txt mosaic.vrt
+          python3 -c "
+          from osgeo import gdal; gdal.UseExceptions()
+          ds = gdal.Open('mosaic.vrt', gdal.GA_Update)
+          for i, n in enumerate(['red', 'green', 'blue'], 1): ds.GetRasterBand(i).SetDescription(n)
+          ds = None; ds = gdal.Open('mosaic.vrt')
+          print('size', ds.RasterXSize, ds.RasterYSize, 'gt', ds.GetGeoTransform())
+          assert (ds.RasterXSize, ds.RasterYSize) == (86400, 43200)"
+          time gdal_translate mosaic.vrt $OUT -of COG \
+            -co COMPRESS=JPEG -co QUALITY=90 -co BLOCKSIZE=512 -co OVERVIEW_RESAMPLING=AVERAGE \
+            -co OVERVIEWS=IGNORE_EXISTING \
+            -co NUM_THREADS=ALL_CPUS -co BIGTIFF=YES
+          gdalinfo $OUT | grep -E 'Size is|Pixel Size|Origin|COMPRESSION|SOURCE_COLOR_SPACE|Overviews' | head
+          ls -la $OUT
+          rclone copyto $OUT nrp:public-basemaps/bmng-2004/$OUT $R --s3-no-check-bucket
+          python3 - "$OUT" <<'PY'
+          import hashlib, json, os, sys
+          p = sys.argv[1]; h = hashlib.sha256()
+          with open(p, "rb") as f:
+              for b in iter(lambda: f.read(1 << 22), b""):
+                  h.update(b)
+          json.dump({"file": p, "size": os.path.getsize(p), "sha256": h.hexdigest()}, open("build.json", "w"))
+          print(open("build.json").read())
+          PY
+          rclone copyto build.json $RAW/build.json $R --s3-no-check-bucket
+          echo OK
+        resources:
+          requests: {cpu: '4', memory: 6Gi, ephemeral-storage: 20Gi}
+          limits:   {cpu: '4', memory: 6Gi, ephemeral-storage: 20Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

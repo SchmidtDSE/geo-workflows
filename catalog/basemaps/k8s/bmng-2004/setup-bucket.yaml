@@ -1,0 +1,51 @@
+# HAND-ROLLED: the generator emits setup-bucket only inside a raster-workflow, which this COG-only,
+# no-hex recipe does not use (#1172; Carl's call: display imagery, no hex). Same command and pod
+# shape as a generated <name>-setup-bucket.yaml. Run once, before cogs.yaml: public-basemaps is new.
+#   kubectl apply -n geo-workflows -f catalog/basemaps/k8s/bmng-2004/setup-bucket.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bmng-2004-setup-bucket
+  namespace: geo-workflows
+  labels: {k8s-app: bmng-2004-setup-bucket}
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: bmng-2004-setup-bucket}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: setup-bucket-task
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
+        - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_PUBLIC_ENDPOINT, value: s3-west.nrp-nautilus.io}
+        - {name: AWS_HTTPS, value: 'false'}
+        - {name: AWS_VIRTUAL_HOSTING, value: 'FALSE'}
+        - {name: BUCKET, value: public-basemaps}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |
+          set -e
+          cng-datasets storage setup-bucket --bucket "${BUCKET}" --remote nrp --verify
+          echo "Bucket setup complete!"
+        resources:
+          requests: {cpu: '1', memory: 2Gi}
+          limits:   {cpu: '1', memory: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
