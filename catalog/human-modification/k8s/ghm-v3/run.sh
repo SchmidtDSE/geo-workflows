@@ -24,7 +24,7 @@ k8s_step() {  # apply a fresh copy of a recipe's k8s step and wait for it
 raw_ready() {  # every raw input the recipe's preprocess step names is staged
   local f
   for f in $(grep -o 'raw/ghm-v3/HMv[^"\\ ]*' "$1"/*-preprocess-cog.yaml | sed 's/.*raw/raw/' | sort -u); do
-    for y in $(grep -o 'YEARS=([0-9 \\]*)' "$1"/*-preprocess-cog.yaml | grep -o '[0-9]\{4\}'); do
+    for y in $(grep -h 'for YEAR in' "$1"/ghm-v3-*-merge.yaml | grep -o '[0-9]\{4\}'); do
       curl -sfI "https://s3-west.nrp-nautilus.io/public-human-modification/${f//\$\{YEAR\}/$y}" >/dev/null || return 1
     done
   done
