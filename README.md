@@ -4,9 +4,9 @@ Processing workflows for producing cloud-native geospatial datasets on the [NRP 
 
 ## Published Datasets
 
-Browse the full catalog in STAC Browser:
+Browse the full catalog in the Portolan browser:
 
-**[radiantearth.github.io/stac-browser → Boettiger Lab Datasets](https://radiantearth.github.io/stac-browser/#/external/s3-west.nrp-nautilus.io/public-data/stac/catalog.json)**
+**[Portolan browser → Boettiger Lab Datasets](https://browser.portolan-sdi.org/#/external/s3-west.nrp-nautilus.io/public-data/stac/catalog.json)**
 
 Datasets are hosted on [NRP Nautilus](https://nrp.ai) S3 storage (`s3-west.nrp-nautilus.io`).
 
