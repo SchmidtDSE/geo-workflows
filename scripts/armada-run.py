@@ -35,14 +35,17 @@ import yaml
 DAG = [
     ("setup-bucket", []),
     ("convert", ["setup-bucket"]),
+    ("preprocess-cog", ["setup-bucket"]),  # raster: build the WGS84 COG(s)
     ("plan", ["convert"]),
-    ("hex", ["plan", "convert"]),
+    ("hex", ["plan", "convert", "preprocess-cog"]),
     ("pmtiles", ["convert"]),
     ("pmtiles-parts", ["convert"]),
     ("pmtiles-overview", ["convert"]),
     ("repartition", ["hex"]),
+    ("merge", ["hex"]),                    # raster: sub-h0 chunks -> one file per h0
+    ("render", ["preprocess-cog"]),
     ("pmtiles-merge", ["pmtiles-parts", "pmtiles-overview"]),
-    ("checksums", ["repartition", "pmtiles", "pmtiles-merge"]),
+    ("checksums", ["repartition", "merge", "render", "pmtiles", "pmtiles-merge"]),
 ]
 SUMMARY = re.compile(r"Queued:\s*(\d+), Leased:\s*(\d+), Pending:\s*(\d+), Running:\s*(\d+), "
                      r"Succeeded:\s*(\d+), Failed:\s*(\d+), Cancelled:\s*(\d+)")
@@ -58,12 +61,14 @@ def log(msg, fh=None):
 
 
 def discover(recipe):
+    """Map each step to its job file(s). A big step can be split across armada-<name>-<step>-NNNN.yaml
+    files (the raster generator writes 500 jobs per file); those make up one step."""
     steps = {}
-    for f in glob.glob(os.path.join(recipe, "armada-*.yaml")):
-        m = re.match(r"armada-(.+)\.yaml$", os.path.basename(f))
+    for f in sorted(glob.glob(os.path.join(recipe, "armada-*.yaml"))):
+        m = re.match(r"armada-(.+?)(?:-\d{4})?\.yaml$", os.path.basename(f))
         for step, _ in sorted(DAG, key=lambda s: -len(s[0])):  # longest suffix first
             if m.group(1).endswith("-" + step):
-                steps[step] = f
+                steps.setdefault(step, []).append(f)
                 break
         else:
             sys.exit(f"armada-run: {f} matches no known step; extend DAG in {__file__}")
@@ -132,8 +137,14 @@ def watch(ctx, queue, jobset, expected):
         time.sleep(15)  # watch dropped, or events still arriving: reattach
 
 
-def run_step(step, path, a, run_id, fh, tmpdir):
-    doc = yaml.safe_load(open(path))
+def load_step(paths):
+    """One job-set doc for a step, joining the jobs of a step split across files."""
+    docs = [yaml.safe_load(open(p)) for p in paths]
+    return {**docs[0], "jobs": [j for d in docs for j in d["jobs"]]}
+
+
+def run_step(step, paths, a, run_id, fh, tmpdir):
+    doc = load_step(paths)
     queue, base = doc["queue"], doc["jobSetId"]
     pending = [copy.deepcopy(j) for j in doc["jobs"]]
     for attempt in range(a.retries + 1):
@@ -192,8 +203,9 @@ def main():
 
     run_id = dt.datetime.now().strftime("%m%d%H%M%S")
     for s in order:
-        jobs = len(yaml.safe_load(open(steps[s]))["jobs"])
-        print(f"  {s:18s} {jobs:6d} job(s)  after: {', '.join(d for d in after[s] if d in order) or '-'}  ({os.path.basename(steps[s])})")
+        jobs = len(load_step(steps[s])["jobs"])
+        files = ", ".join(os.path.basename(p) for p in steps[s])
+        print(f"  {s:18s} {jobs:6d} job(s)  after: {', '.join(d for d in after[s] if d in order) or '-'}  ({files})")
     if a.dry_run:
         return
     logpath = os.path.join(a.recipe, f".armada-run-{run_id}.log")

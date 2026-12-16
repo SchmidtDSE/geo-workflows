@@ -1,0 +1,525 @@
+# Auto-generated ConfigMap for raster workflow
+# Generation command: cng-datasets raster-workflow --dataset ghm-v3/static/ex --namespace geo-workflows --source-url 's3://public-human-modification/raw/ghm-v3/HMv20240801_{year}s_EX_300.tif' --years 2022 --bucket public-human-modification --h3-resolution 8 --parent-resolutions 0 --value-column energy_mining --hex-resampling mean --band 1 --chunk-resolution 1 --hex-memory 8Gi --backend armada --priority-class opportunistic --output-dir catalog/human-modification/k8s/ghm-v3/static/ex
+apiVersion: v1
+data:
+  ghm-v3-static-ex-checksums.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: ghm-v3-static-ex-checksums
+      namespace: geo-workflows
+      labels:
+        k8s-app: ghm-v3-static-ex-checksums
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: ghm-v3-static-ex-checksums
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: checksums-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              cng-datasets checksums s3://public-human-modification/ghm-v3/static/ex-2022-cog.tif s3://public-human-modification/ghm-v3/static/ex/hex/ --output s3://public-human-modification/ghm-v3/static/ex.checksums.json --workers 8
+            resources:
+              requests:
+                cpu: '4'
+                memory: 2Gi
+              limits:
+                cpu: '4'
+                memory: 2Gi
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  ghm-v3-static-ex-hex.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: ghm-v3-static-ex-hex
+      namespace: geo-workflows
+      labels:
+        k8s-app: ghm-v3-static-ex-hex
+    spec:
+      completions: 842
+      parallelism: 61
+      completionMode: Indexed
+      backoffLimitPerIndex: 2
+      maxFailedIndexes: 1
+      podFailurePolicy:
+        rules:
+        - action: Ignore
+          onPodConditions:
+          - type: DisruptionTarget
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: ghm-v3-static-ex-hex
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: hex-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: GDAL_DATA
+              value: /usr/share/gdal
+            - name: PYTHONPATH
+              value: /usr/lib/python3/dist-packages
+            - name: BUCKET
+              value: public-human-modification
+            - name: CNG_HEX_WORKERS
+              value: '4'
+            - name: CNG_HEX_CHUNK_SIZE
+              value: '100000'
+            - name: CNG_POD_CPU
+              value: '4'
+            - name: DUCKDB_MEMORY_LIMIT
+              value: 6963MiB
+            - name: GDAL_CACHEMAX
+              value: '512'
+            command:
+            - bash
+            - -c
+            - |-
+              set -e
+
+              # Completions run year by year, 842 per year (#172).
+              YEARS=(2022)
+              if [ -z "${JOB_COMPLETION_INDEX}" ]; then
+                echo "No year for completion index '${JOB_COMPLETION_INDEX}' in (${YEARS[*]}) x 842" >&2
+                exit 1
+              fi
+              YEAR=${YEARS[$(( ${JOB_COMPLETION_INDEX} / 842 ))]}
+              UNIT=$(( ${JOB_COMPLETION_INDEX} % 842 ))
+              if [ -z "$YEAR" ]; then
+                echo "No year for completion index '${JOB_COMPLETION_INDEX}' in (${YEARS[*]}) x 842" >&2
+                exit 1
+              fi
+
+              cng-datasets raster --input "s3://public-human-modification/ghm-v3/static/ex-${YEAR}-cog.tif" --output-parquet s3://public-human-modification/ghm-v3/static/ex/hex-chunks/year=${YEAR}/ --chunk-resolution 1 --chunk-index ${UNIT} --resolution 8 --parent-resolutions 0 --value-column energy_mining --hex-resampling mean
+            resources:
+              requests:
+                cpu: '4'
+                memory: 8Gi
+                ephemeral-storage: 20Gi
+              limits:
+                cpu: '4'
+                memory: 8Gi
+                ephemeral-storage: 20Gi
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  ghm-v3-static-ex-merge.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: ghm-v3-static-ex-merge
+      namespace: geo-workflows
+      labels:
+        k8s-app: ghm-v3-static-ex-merge
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: ghm-v3-static-ex-merge
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: merge-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: GDAL_DATA
+              value: /usr/share/gdal
+            - name: PYTHONPATH
+              value: /usr/lib/python3/dist-packages
+            - name: BUCKET
+              value: public-human-modification
+            - name: DUCKDB_MEMORY_LIMIT
+              value: 13GiB
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+
+              for YEAR in 2022; do
+                echo "Merging year=$YEAR"
+                cng-datasets merge-chunks \
+                  --chunks-dir s3://public-human-modification/ghm-v3/static/ex/hex-chunks/year=$YEAR \
+                  --output-dir s3://public-human-modification/ghm-v3/static/ex/hex/year=$YEAR \
+                  --expect-chunks 842 \
+                  --usage-out s3://public-human-modification/ghm-v3/static/ex.year=$YEAR.usage.json \
+                  --build-shape '{"chunk_resolution": 1, "h0_subset": null, "h3_resolution": 8, "hex_chunk_size": 100000, "hex_input": "s3://public-human-modification/ghm-v3/static/ex-{year}-cog.tif", "hex_resampling": "mean", "hex_workers": 4, "parent_resolutions": [0], "source": ["s3://public-human-modification/raw/ghm-v3/HMv20240801_{year}s_EX_300.tif"], "target_resolution": null, "workflow": "raster"}'
+              done
+            resources:
+              requests:
+                cpu: '4'
+                memory: 16Gi
+                ephemeral-storage: 100Gi
+              limits:
+                cpu: '4'
+                memory: 16Gi
+                ephemeral-storage: 100Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  ghm-v3-static-ex-preprocess-cog.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: ghm-v3-static-ex-preprocess-cog
+      namespace: geo-workflows
+      labels:
+        k8s-app: ghm-v3-static-ex-preprocess-cog
+    spec:
+      completions: 1
+      parallelism: 1
+      completionMode: Indexed
+      backoffLimitPerIndex: 1
+      maxFailedIndexes: 1
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            k8s-app: ghm-v3-static-ex-preprocess-cog
+        spec:
+          restartPolicy: Never
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          containers:
+          - name: preprocess-cog
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: GDAL_CACHEMAX
+              value: '4096'
+            - name: GDAL_HTTP_TIMEOUT
+              value: '60'
+            - name: GDAL_HTTP_MAX_RETRY
+              value: '5'
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - "set -e\n\n# Completions run year by year, 1 per year (#172).\nYEARS=(2022)\n\
+              if [ -z \"${JOB_COMPLETION_INDEX}\" ]; then\n  echo \"No year for completion\
+              \ index '${JOB_COMPLETION_INDEX}' in (${YEARS[*]}) x 1\" >&2\n  exit 1\n\
+              fi\nYEAR=${YEARS[$(( ${JOB_COMPLETION_INDEX} / 1 ))]}\nUNIT=$(( ${JOB_COMPLETION_INDEX}\
+              \ % 1 ))\nif [ -z \"$YEAR\" ]; then\n  echo \"No year for completion index\
+              \ '${JOB_COMPLETION_INDEX}' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\n\n\
+              echo \"Mosaicking 1 tiles \u2192 s3://public-human-modification/ghm-v3/static/ex-${YEAR}-cog.tif\"\
+              \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}s_EX_300.tif\"\
+              \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/static/ex-${YEAR}-cog.tif\"\
+              \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band\
+              \ 1 \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete:\
+              \ s3://public-human-modification/ghm-v3/static/ex-${YEAR}-cog.tif\"\n"
+            resources:
+              requests:
+                cpu: '8'
+                memory: 32Gi
+                ephemeral-storage: 50Gi
+              limits:
+                cpu: '8'
+                memory: 32Gi
+                ephemeral-storage: 50Gi
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  ghm-v3-static-ex-render.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: ghm-v3-static-ex-render
+      namespace: geo-workflows
+      labels:
+        k8s-app: ghm-v3-static-ex-render
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: ghm-v3-static-ex-render
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: render-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              cng-datasets cog-render s3://public-human-modification/ghm-v3/static/ex-2022-cog.tif --output s3://public-human-modification/ghm-v3/static/ex.render.json
+            resources:
+              requests:
+                cpu: '2'
+                memory: 4Gi
+              limits:
+                cpu: '2'
+                memory: 4Gi
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  ghm-v3-static-ex-setup-bucket.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: ghm-v3-static-ex-setup-bucket
+      namespace: geo-workflows
+      labels:
+        k8s-app: ghm-v3-static-ex-setup-bucket
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: ghm-v3-static-ex-setup-bucket
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: setup-bucket-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: BUCKET
+              value: public-human-modification
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              echo "Setting up bucket with public access and CORS..."
+              cng-datasets storage setup-bucket \
+                --bucket "${BUCKET}" \
+                --remote nrp \
+                --verify
+
+              echo "Bucket setup complete!"
+            resources:
+              requests:
+                cpu: '1'
+                memory: 2Gi
+              limits:
+                cpu: '1'
+                memory: 2Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+kind: ConfigMap
+metadata:
+  name: ghm-v3-static-ex-yamls
+  namespace: geo-workflows

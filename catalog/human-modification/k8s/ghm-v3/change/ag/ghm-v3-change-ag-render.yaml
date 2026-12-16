@@ -1,0 +1,66 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ghm-v3-change-ag-render
+  namespace: geo-workflows
+  labels:
+    k8s-app: ghm-v3-change-ag-render
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata:
+      labels:
+        k8s-app: ghm-v3-change-ag-render
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: render-task
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        command:
+        - bash
+        - -c
+        - |
+          set -e
+          cng-datasets cog-render s3://public-human-modification/ghm-v3/change/ag-1990-cog.tif s3://public-human-modification/ghm-v3/change/ag-1995-cog.tif s3://public-human-modification/ghm-v3/change/ag-2000-cog.tif s3://public-human-modification/ghm-v3/change/ag-2005-cog.tif s3://public-human-modification/ghm-v3/change/ag-2010-cog.tif s3://public-human-modification/ghm-v3/change/ag-2015-cog.tif s3://public-human-modification/ghm-v3/change/ag-2020-cog.tif --output s3://public-human-modification/ghm-v3/change/ag.render.json
+        resources:
+          requests:
+            cpu: '2'
+            memory: 4Gi
+          limits:
+            cpu: '2'
+            memory: 4Gi
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: feature.node.kubernetes.io/pci-10de.present
+                operator: NotIn
+                values:
+                - 'true'

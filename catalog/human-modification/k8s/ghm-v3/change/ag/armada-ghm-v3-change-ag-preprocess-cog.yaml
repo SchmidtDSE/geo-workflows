@@ -1,0 +1,528 @@
+queue: geo-workflows
+jobSetId: ghm-v3-change-ag-preprocess-cog
+jobs:
+- namespace: geo-workflows
+  priorityClassName: armada-default
+  podSpec:
+    restartPolicy: Never
+    volumes:
+    - name: rclone-config
+      secret:
+        secretName: rclone-config
+    containers:
+    - name: preprocess-cog
+      image: ghcr.io/boettiger-lab/datasets:latest
+      imagePullPolicy: Always
+      env:
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_ACCESS_KEY_ID
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_SECRET_ACCESS_KEY
+      - name: AWS_S3_ENDPOINT
+        value: rook-ceph-rgw-nautiluss3.rook
+      - name: AWS_PUBLIC_ENDPOINT
+        value: s3-west.nrp-nautilus.io
+      - name: AWS_HTTPS
+        value: 'false'
+      - name: AWS_VIRTUAL_HOSTING
+        value: 'FALSE'
+      - name: CNG_RCLONE_REMOTE
+        value: nrp
+      - name: GDAL_CACHEMAX
+        value: '4096'
+      - name: GDAL_HTTP_TIMEOUT
+        value: '60'
+      - name: GDAL_HTTP_MAX_RETRY
+        value: '5'
+      volumeMounts:
+      - name: rclone-config
+        mountPath: /root/.config/rclone
+        readOnly: true
+      command:
+      - bash
+      - -c
+      - "set -e\n\n# Completions run year by year, 1 per year (#172).\nYEARS=(1990\
+        \ 1995 2000 2005 2010 2015 2020)\nif [ -z \"0\" ]; then\n  echo \"No year\
+        \ for completion index '0' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\nYEAR=${YEARS[$((\
+        \ 0 / 1 ))]}\nUNIT=$(( 0 % 1 ))\nif [ -z \"$YEAR\" ]; then\n  echo \"No year\
+        \ for completion index '0' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\n\necho\
+        \ \"Mosaicking 1 tiles \u2192 s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_AG.tif\"\
+        \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
+        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n"
+      resources:
+        requests:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+        limits:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: feature.node.kubernetes.io/pci-10de.present
+              operator: NotIn
+              values:
+              - 'true'
+- namespace: geo-workflows
+  priorityClassName: armada-default
+  podSpec:
+    restartPolicy: Never
+    volumes:
+    - name: rclone-config
+      secret:
+        secretName: rclone-config
+    containers:
+    - name: preprocess-cog
+      image: ghcr.io/boettiger-lab/datasets:latest
+      imagePullPolicy: Always
+      env:
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_ACCESS_KEY_ID
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_SECRET_ACCESS_KEY
+      - name: AWS_S3_ENDPOINT
+        value: rook-ceph-rgw-nautiluss3.rook
+      - name: AWS_PUBLIC_ENDPOINT
+        value: s3-west.nrp-nautilus.io
+      - name: AWS_HTTPS
+        value: 'false'
+      - name: AWS_VIRTUAL_HOSTING
+        value: 'FALSE'
+      - name: CNG_RCLONE_REMOTE
+        value: nrp
+      - name: GDAL_CACHEMAX
+        value: '4096'
+      - name: GDAL_HTTP_TIMEOUT
+        value: '60'
+      - name: GDAL_HTTP_MAX_RETRY
+        value: '5'
+      volumeMounts:
+      - name: rclone-config
+        mountPath: /root/.config/rclone
+        readOnly: true
+      command:
+      - bash
+      - -c
+      - "set -e\n\n# Completions run year by year, 1 per year (#172).\nYEARS=(1990\
+        \ 1995 2000 2005 2010 2015 2020)\nif [ -z \"1\" ]; then\n  echo \"No year\
+        \ for completion index '1' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\nYEAR=${YEARS[$((\
+        \ 1 / 1 ))]}\nUNIT=$(( 1 % 1 ))\nif [ -z \"$YEAR\" ]; then\n  echo \"No year\
+        \ for completion index '1' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\n\necho\
+        \ \"Mosaicking 1 tiles \u2192 s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_AG.tif\"\
+        \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
+        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n"
+      resources:
+        requests:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+        limits:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: feature.node.kubernetes.io/pci-10de.present
+              operator: NotIn
+              values:
+              - 'true'
+- namespace: geo-workflows
+  priorityClassName: armada-default
+  podSpec:
+    restartPolicy: Never
+    volumes:
+    - name: rclone-config
+      secret:
+        secretName: rclone-config
+    containers:
+    - name: preprocess-cog
+      image: ghcr.io/boettiger-lab/datasets:latest
+      imagePullPolicy: Always
+      env:
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_ACCESS_KEY_ID
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_SECRET_ACCESS_KEY
+      - name: AWS_S3_ENDPOINT
+        value: rook-ceph-rgw-nautiluss3.rook
+      - name: AWS_PUBLIC_ENDPOINT
+        value: s3-west.nrp-nautilus.io
+      - name: AWS_HTTPS
+        value: 'false'
+      - name: AWS_VIRTUAL_HOSTING
+        value: 'FALSE'
+      - name: CNG_RCLONE_REMOTE
+        value: nrp
+      - name: GDAL_CACHEMAX
+        value: '4096'
+      - name: GDAL_HTTP_TIMEOUT
+        value: '60'
+      - name: GDAL_HTTP_MAX_RETRY
+        value: '5'
+      volumeMounts:
+      - name: rclone-config
+        mountPath: /root/.config/rclone
+        readOnly: true
+      command:
+      - bash
+      - -c
+      - "set -e\n\n# Completions run year by year, 1 per year (#172).\nYEARS=(1990\
+        \ 1995 2000 2005 2010 2015 2020)\nif [ -z \"2\" ]; then\n  echo \"No year\
+        \ for completion index '2' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\nYEAR=${YEARS[$((\
+        \ 2 / 1 ))]}\nUNIT=$(( 2 % 1 ))\nif [ -z \"$YEAR\" ]; then\n  echo \"No year\
+        \ for completion index '2' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\n\necho\
+        \ \"Mosaicking 1 tiles \u2192 s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_AG.tif\"\
+        \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
+        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n"
+      resources:
+        requests:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+        limits:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: feature.node.kubernetes.io/pci-10de.present
+              operator: NotIn
+              values:
+              - 'true'
+- namespace: geo-workflows
+  priorityClassName: armada-default
+  podSpec:
+    restartPolicy: Never
+    volumes:
+    - name: rclone-config
+      secret:
+        secretName: rclone-config
+    containers:
+    - name: preprocess-cog
+      image: ghcr.io/boettiger-lab/datasets:latest
+      imagePullPolicy: Always
+      env:
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_ACCESS_KEY_ID
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_SECRET_ACCESS_KEY
+      - name: AWS_S3_ENDPOINT
+        value: rook-ceph-rgw-nautiluss3.rook
+      - name: AWS_PUBLIC_ENDPOINT
+        value: s3-west.nrp-nautilus.io
+      - name: AWS_HTTPS
+        value: 'false'
+      - name: AWS_VIRTUAL_HOSTING
+        value: 'FALSE'
+      - name: CNG_RCLONE_REMOTE
+        value: nrp
+      - name: GDAL_CACHEMAX
+        value: '4096'
+      - name: GDAL_HTTP_TIMEOUT
+        value: '60'
+      - name: GDAL_HTTP_MAX_RETRY
+        value: '5'
+      volumeMounts:
+      - name: rclone-config
+        mountPath: /root/.config/rclone
+        readOnly: true
+      command:
+      - bash
+      - -c
+      - "set -e\n\n# Completions run year by year, 1 per year (#172).\nYEARS=(1990\
+        \ 1995 2000 2005 2010 2015 2020)\nif [ -z \"3\" ]; then\n  echo \"No year\
+        \ for completion index '3' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\nYEAR=${YEARS[$((\
+        \ 3 / 1 ))]}\nUNIT=$(( 3 % 1 ))\nif [ -z \"$YEAR\" ]; then\n  echo \"No year\
+        \ for completion index '3' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\n\necho\
+        \ \"Mosaicking 1 tiles \u2192 s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_AG.tif\"\
+        \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
+        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n"
+      resources:
+        requests:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+        limits:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: feature.node.kubernetes.io/pci-10de.present
+              operator: NotIn
+              values:
+              - 'true'
+- namespace: geo-workflows
+  priorityClassName: armada-default
+  podSpec:
+    restartPolicy: Never
+    volumes:
+    - name: rclone-config
+      secret:
+        secretName: rclone-config
+    containers:
+    - name: preprocess-cog
+      image: ghcr.io/boettiger-lab/datasets:latest
+      imagePullPolicy: Always
+      env:
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_ACCESS_KEY_ID
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_SECRET_ACCESS_KEY
+      - name: AWS_S3_ENDPOINT
+        value: rook-ceph-rgw-nautiluss3.rook
+      - name: AWS_PUBLIC_ENDPOINT
+        value: s3-west.nrp-nautilus.io
+      - name: AWS_HTTPS
+        value: 'false'
+      - name: AWS_VIRTUAL_HOSTING
+        value: 'FALSE'
+      - name: CNG_RCLONE_REMOTE
+        value: nrp
+      - name: GDAL_CACHEMAX
+        value: '4096'
+      - name: GDAL_HTTP_TIMEOUT
+        value: '60'
+      - name: GDAL_HTTP_MAX_RETRY
+        value: '5'
+      volumeMounts:
+      - name: rclone-config
+        mountPath: /root/.config/rclone
+        readOnly: true
+      command:
+      - bash
+      - -c
+      - "set -e\n\n# Completions run year by year, 1 per year (#172).\nYEARS=(1990\
+        \ 1995 2000 2005 2010 2015 2020)\nif [ -z \"4\" ]; then\n  echo \"No year\
+        \ for completion index '4' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\nYEAR=${YEARS[$((\
+        \ 4 / 1 ))]}\nUNIT=$(( 4 % 1 ))\nif [ -z \"$YEAR\" ]; then\n  echo \"No year\
+        \ for completion index '4' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\n\necho\
+        \ \"Mosaicking 1 tiles \u2192 s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_AG.tif\"\
+        \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
+        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n"
+      resources:
+        requests:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+        limits:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: feature.node.kubernetes.io/pci-10de.present
+              operator: NotIn
+              values:
+              - 'true'
+- namespace: geo-workflows
+  priorityClassName: armada-default
+  podSpec:
+    restartPolicy: Never
+    volumes:
+    - name: rclone-config
+      secret:
+        secretName: rclone-config
+    containers:
+    - name: preprocess-cog
+      image: ghcr.io/boettiger-lab/datasets:latest
+      imagePullPolicy: Always
+      env:
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_ACCESS_KEY_ID
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_SECRET_ACCESS_KEY
+      - name: AWS_S3_ENDPOINT
+        value: rook-ceph-rgw-nautiluss3.rook
+      - name: AWS_PUBLIC_ENDPOINT
+        value: s3-west.nrp-nautilus.io
+      - name: AWS_HTTPS
+        value: 'false'
+      - name: AWS_VIRTUAL_HOSTING
+        value: 'FALSE'
+      - name: CNG_RCLONE_REMOTE
+        value: nrp
+      - name: GDAL_CACHEMAX
+        value: '4096'
+      - name: GDAL_HTTP_TIMEOUT
+        value: '60'
+      - name: GDAL_HTTP_MAX_RETRY
+        value: '5'
+      volumeMounts:
+      - name: rclone-config
+        mountPath: /root/.config/rclone
+        readOnly: true
+      command:
+      - bash
+      - -c
+      - "set -e\n\n# Completions run year by year, 1 per year (#172).\nYEARS=(1990\
+        \ 1995 2000 2005 2010 2015 2020)\nif [ -z \"5\" ]; then\n  echo \"No year\
+        \ for completion index '5' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\nYEAR=${YEARS[$((\
+        \ 5 / 1 ))]}\nUNIT=$(( 5 % 1 ))\nif [ -z \"$YEAR\" ]; then\n  echo \"No year\
+        \ for completion index '5' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\n\necho\
+        \ \"Mosaicking 1 tiles \u2192 s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_AG.tif\"\
+        \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
+        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n"
+      resources:
+        requests:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+        limits:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: feature.node.kubernetes.io/pci-10de.present
+              operator: NotIn
+              values:
+              - 'true'
+- namespace: geo-workflows
+  priorityClassName: armada-default
+  podSpec:
+    restartPolicy: Never
+    volumes:
+    - name: rclone-config
+      secret:
+        secretName: rclone-config
+    containers:
+    - name: preprocess-cog
+      image: ghcr.io/boettiger-lab/datasets:latest
+      imagePullPolicy: Always
+      env:
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_ACCESS_KEY_ID
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: aws
+            key: AWS_SECRET_ACCESS_KEY
+      - name: AWS_S3_ENDPOINT
+        value: rook-ceph-rgw-nautiluss3.rook
+      - name: AWS_PUBLIC_ENDPOINT
+        value: s3-west.nrp-nautilus.io
+      - name: AWS_HTTPS
+        value: 'false'
+      - name: AWS_VIRTUAL_HOSTING
+        value: 'FALSE'
+      - name: CNG_RCLONE_REMOTE
+        value: nrp
+      - name: GDAL_CACHEMAX
+        value: '4096'
+      - name: GDAL_HTTP_TIMEOUT
+        value: '60'
+      - name: GDAL_HTTP_MAX_RETRY
+        value: '5'
+      volumeMounts:
+      - name: rclone-config
+        mountPath: /root/.config/rclone
+        readOnly: true
+      command:
+      - bash
+      - -c
+      - "set -e\n\n# Completions run year by year, 1 per year (#172).\nYEARS=(1990\
+        \ 1995 2000 2005 2010 2015 2020)\nif [ -z \"6\" ]; then\n  echo \"No year\
+        \ for completion index '6' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\nYEAR=${YEARS[$((\
+        \ 6 / 1 ))]}\nUNIT=$(( 6 % 1 ))\nif [ -z \"$YEAR\" ]; then\n  echo \"No year\
+        \ for completion index '6' in (${YEARS[*]}) x 1\" >&2\n  exit 1\nfi\n\necho\
+        \ \"Mosaicking 1 tiles \u2192 s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_AG.tif\"\
+        \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
+        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ag-${YEAR}-cog.tif\"\
+        \n"
+      resources:
+        requests:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+        limits:
+          cpu: '8'
+          memory: 32Gi
+          ephemeral-storage: 50Gi
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: feature.node.kubernetes.io/pci-10de.present
+              operator: NotIn
+              values:
+              - 'true'
