@@ -1,0 +1,103 @@
+# HAND-ROLLED (#1175): the generator does not write STAC. Steps 5-6 for ccgp/biosamples: draws the
+# default style (cng-datasets style, on taxon_group) and thumbnail (cng-datasets vector-thumbnail),
+# runs gen_stac.py to measure the data and write the collection, the new public-ccgp bucket node,
+# their READMEs and the root catalog with one child link added, then uploads them. Scripts are
+# fetched from GitHub at a pinned commit; no ConfigMap.
+#
+# With DRY_RUN=1 it uploads nothing and prints the collection between BEGIN/END markers, to run
+# scripts/verify-stac.py --no-data on it first.
+#   kubectl apply -n geo-workflows -f catalog/ccgp/k8s/biosamples-1175/biosamples-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ccgp-biosamples-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: ccgp-biosamples-publish-stac}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: ccgp-biosamples-publish-stac}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 1800
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: __SHA__}
+        - {name: DRY_RUN, value: "1"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=public-ccgp
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/w /tmp/out /tmp/stac-guard && cd /tmp/w
+          curl -fsSL "$RAW/catalog/ccgp/k8s/biosamples-1175/gen_stac.py" -o gen_stac.py
+          curl -fsSL "$RAW/catalog/portolan/k8s/agents-md-1057/catalog-agents.md" -o AGENTS.md
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+
+          rclone copyto "nrp:$B/biosamples.parquet" biosamples.parquet $R
+          rclone copyto "nrp:$B/biosamples.checksums.json" biosamples.checksums.json $R
+          rclone copyto "nrp:$B/raw/biosamples/provenance.json" provenance.json $R
+          rclone copy "nrp:$B/biosamples/hex" hex $R
+          rclone cat nrp:public-data/stac/catalog.json > root.json
+
+          cng-datasets style "https://s3-west.nrp-nautilus.io/$B/biosamples.pmtiles" \
+            --parquet biosamples.parquet --output style.json \
+            --column taxon_group --kind categorical --title "CCGP samples" --label "taxonomic group" \
+            --why "The taxonomic group is the main way to tell the project's samples apart on a map." \
+            --colors '{"plant":"#2e7d32","invert":"#7b1fa2","bird":"#1565c0","mammal":"#6d4c41","fish":"#00838f","herp":"#ef6c00","other":"#9e9e9e"}' \
+            --labels '{"plant":"Plants and algae","invert":"Invertebrates","bird":"Birds","mammal":"Mammals","fish":"Fishes","herp":"Reptiles and amphibians","other":"Other"}' \
+            --tooltip taxon,common_name,listing_status,collection_date,biosample
+          # Frame the thumbnail on North America: the one sample in France would shrink the rest to a dot.
+          python3 -c "import duckdb; duckdb.sql(\"INSTALL spatial; LOAD spatial; COPY (SELECT * FROM 'biosamples.parquet' WHERE lon < -100) TO 'thumb.parquet' (FORMAT parquet)\")"
+          cng-datasets vector-thumbnail --style style.json --parquet thumb.parquet --output thumbnail.png
+
+          python3 gen_stac.py /tmp/w /tmp/out
+          python3 - <<'PY'
+          import json
+          old = json.load(open("/tmp/w/root.json")); new = json.load(open("/tmp/out/root.json"))
+          assert {k: v for k, v in old.items() if k != "links"} == {k: v for k, v in new.items() if k != "links"}, "root fields changed"
+          assert new["links"][:len(old["links"])] == old["links"], "existing root links changed"
+          assert len(new["links"]) - len(old["links"]) in (0, 1), "more than one link added"
+          print("root gate OK:", len(old["links"]), "->", len(new["links"]))
+          PY
+          find /tmp/out -type f | sort
+          if [ "$DRY_RUN" = 1 ]; then
+            for f in biosamples/collection.json catalog.json biosamples/README.md; do
+              echo "BEGIN $f"; cat "/tmp/out/$f"; echo "END $f"
+            done
+            exit 0
+          fi
+
+          O=/tmp/out
+          rclone copyto $O/biosamples/styles/biosamples-taxon-group.json "nrp:$B/biosamples/styles/biosamples-taxon-group.json" $R
+          rclone copyto $O/biosamples/thumbnail.png "nrp:$B/biosamples/thumbnail.png" $R
+          rclone copyto $O/biosamples/README.md "nrp:$B/biosamples/README.md" $R
+          rclone copyto AGENTS.md "nrp:$B/biosamples/AGENTS.md" $R
+          guard_stac $O/biosamples/collection.json "nrp:$B/biosamples/collection.json"
+          rclone copyto $O/biosamples/collection.json "nrp:$B/biosamples/collection.json" $R
+          rclone copyto $O/README.md "nrp:$B/README.md" $R
+          rclone copyto AGENTS.md "nrp:$B/AGENTS.md" $R
+          guard_stac $O/catalog.json "nrp:$B/catalog.json"
+          rclone copyto $O/catalog.json "nrp:$B/catalog.json" $R
+          rclone copyto $O/root.json nrp:public-data/stac/catalog.json $R
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
