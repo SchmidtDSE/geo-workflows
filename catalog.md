@@ -7,7 +7,7 @@ The pipeline produces a growing, public catalog of cloud-native datasets, each
 described by STAC and queryable without download. The geospatial collections below
 are the proven track record — the same machinery now extends to other domains.
 
-[**Browse the full catalog in STAC Browser →**](https://radiantearth.github.io/stac-browser/#/external/s3-west.nrp-nautilus.io/public-data/stac/catalog.json)
+[**Browse the full catalog in the Portolan browser →**](https://browser.portolan-sdi.org/#/external/s3-west.nrp-nautilus.io/public-data/stac/catalog.json)
 
 ## What's published
 
