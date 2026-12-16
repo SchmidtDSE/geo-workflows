@@ -63,7 +63,7 @@ DESC = {
     "lon": "Longitude in decimal degrees, from the BioSample's lat_lon attribute. Empty where NCBI has no coordinates.",
     "lat_lon_raw": "The lat_lon attribute exactly as on NCBI, including values such as 'not provided' and 'not collected'.",
     "tissue": "Tissue sampled, as submitted to NCBI.",
-    "sex": "Sex of the sampled individual, as submitted to NCBI.",
+    "sex": "Sex of the sampled individual, as submitted to NCBI. Empty where not recorded.",
     "isolate": "Isolate or sample name given by the submitter.",
     "publication_date": "Date NCBI first made the BioSample public.",
     "geom": "Sample location as a point in longitude and latitude (OGC:CRS84). Null for samples without coordinates.",
@@ -180,6 +180,9 @@ def main(work, out):
         e = {"name": c, "type": stac_type(t), "description": DESC[c]}
         if c == "taxon_group":
             e["values"] = [{"value": k, "description": v} for k, v in GROUPS.items() if k in groups]
+        if c == "sex":
+            e["values"] = [{"value": v} for (v,) in
+                           q(f"SELECT DISTINCT sex FROM read_parquet('{gpq}') WHERE sex IS NOT NULL ORDER BY 1")]
         dict_cols.append(e)
     gpq_cols = [{"name": c, "type": stac_type(t)} for c, t in cols]
     hex_cols = [{"name": c, "type": stac_type(t)} for c, t in hcols]
@@ -289,7 +292,9 @@ def main(work, out):
             },
             "thumbnail": {
                 "href": f"{PUB}/biosamples/thumbnail.png", "type": "image/png",
-                "title": "Thumbnail", "roles": ["thumbnail"], **local(O / "biosamples" / "thumbnail.png"),
+                "title": "Thumbnail",
+                "description": "Preview of the samples in North America, drawn with the default style.",
+                "roles": ["thumbnail"], **local(O / "biosamples" / "thumbnail.png"),
             },
         },
     }
