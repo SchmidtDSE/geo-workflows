@@ -179,9 +179,9 @@ def main(work, out):
         seen.add(c)
         e = {"name": c, "type": stac_type(t), "description": DESC[c]}
         if c == "taxon_group":
-            e["values"] = [{"value": k, "description": v} for k, v in GROUPS.items() if k in groups]
+            e["values"] = [k for k in GROUPS if k in groups]
         if c == "sex":
-            e["values"] = [{"value": v} for (v,) in
+            e["values"] = [v for (v,) in
                            q(f"SELECT DISTINCT sex FROM read_parquet('{gpq}') WHERE sex IS NOT NULL ORDER BY 1")]
         dict_cols.append(e)
     gpq_cols = [{"name": c, "type": stac_type(t)} for c, t in cols]
@@ -278,7 +278,9 @@ def main(work, out):
                 "title": "Samples by H3 cell (resolution 10)",
                 "description": (f"One row per sample with coordinates ({nhex:,} rows in {nh10:,} cells at resolution 10), "
                                 f"carrying all the sample's attributes. Each point lies in exactly one cell, so "
-                                f"count(*) counts samples and count(DISTINCT taxon) counts taxa, at any resolution."),
+                                f"count(*) counts samples and count(DISTINCT taxon) counts taxa, at any resolution. "
+                                f"The {nmissing:,} samples without coordinates have no hex cell, so they are "
+                                f"only in the GeoParquet."),
                 "roles": ["data"], "h3:native_resolution": 10, "h3:parent_resolutions": [9, 8, 0],
                 "storage:refs": ["nrp"], "table:columns": hex_cols,
                 "created": max(sums[k]["created"] for k in hexfiles),
