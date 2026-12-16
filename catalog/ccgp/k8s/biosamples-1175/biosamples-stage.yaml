@@ -1,0 +1,58 @@
+# HAND-ROLLED (#1175): cng-datasets has no step that harvests NCBI. This job creates the bucket
+# (the generated setup-bucket step, run first because the bucket is new), then harvests the CCGP
+# BioSamples from NCBI E-utilities, joins them to the CCGP species list, and stages:
+#   s3://public-ccgp/raw/biosamples/biosamples.csv              input to the generated workflow
+#   s3://public-ccgp/raw/biosamples/CCGP_FullSpeciesList.xlsx   the species list as fetched
+#   s3://public-ccgp/raw/biosamples/provenance.json             access time, counts, sha256
+# The script is fetched from GitHub at a pinned commit; no ConfigMap. The harvest takes about
+# 15 minutes at NCBI's keyless rate limit (3 requests/s).
+#   kubectl apply -n geo-workflows -f catalog/ccgp/k8s/biosamples-1175/biosamples-stage.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ccgp-biosamples-stage
+  namespace: geo-workflows
+  labels: {k8s-app: ccgp-biosamples-stage}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: ccgp-biosamples-stage}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 3600
+      automountServiceAccountToken: false
+      containers:
+      - name: stage
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: __SHA__}
+        - {name: BUCKET, value: public-ccgp}
+        - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
+        - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_PUBLIC_ENDPOINT, value: s3-west.nrp-nautilus.io}
+        - {name: AWS_HTTPS, value: 'false'}
+        - {name: AWS_VIRTUAL_HOSTING, value: 'FALSE'}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          cng-datasets storage setup-bucket --bucket "$BUCKET" --remote nrp --verify
+          mkdir -p /tmp/w && cd /tmp/w
+          curl -fsSL "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/catalog/ccgp/k8s/biosamples-1175/harvest_biosamples.py" -o harvest.py
+          python3 -c "import pandas, openpyxl" 2>/dev/null || pip install -q pandas openpyxl
+          python3 harvest.py out
+          rclone copy out "nrp:$BUCKET/raw/biosamples" --retries 10 --low-level-retries 20
+          rclone lsl "nrp:$BUCKET/raw/biosamples"
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
