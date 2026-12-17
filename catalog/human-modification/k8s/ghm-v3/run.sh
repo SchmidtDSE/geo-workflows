@@ -35,6 +35,12 @@ cogs_ready() {  # every COG this recipe's preprocess step writes is already on S
     curl -sfI "https://s3-west.nrp-nautilus.io/public-human-modification/$ds-$y-cog.tif" >/dev/null || return 1
   done
 }
+merged() {  # every year already merged (merge-chunks writes <dataset>.year=<y>.usage.json)
+  local r=$1 y
+  for y in $(grep -h 'for YEAR in' "$r"/ghm-v3-*-merge.yaml | grep -o '[0-9]\{4\}'); do
+    curl -sfI "https://s3-west.nrp-nautilus.io/public-human-modification/ghm-v3/$r.year=$y.usage.json" >/dev/null || return 1
+  done
+}
 hex_step() {  # gap-fill rounds: the first submits every chunk, later ones only what never finished
   local r=$1 i
   for i in 1 2 3 4 5; do
@@ -48,12 +54,15 @@ one() {
   until raw_ready "$r"; do sleep 300; done
   if cogs_ready "$r"; then log "COGs present, skipping preprocess-cog"
   else log preprocess-cog; k8s_step "$r" preprocess-cog || { log FAILED preprocess-cog; return 1; }; fi
-  log hex;              hex_step "$r" || { log FAILED hex; return 1; }
-  log merge+render
-  k8s_step "$r" merge & m=$!; k8s_step "$r" render & n=$!
-  wait $m || { log FAILED merge; return 1; }; wait $n || { log FAILED render; return 1; }
+  if merged "$r"; then log "hex already merged"; k8s_step "$r" render || { log FAILED render; return 1; }
+  else
+    log hex;              hex_step "$r" || { log FAILED hex; return 1; }
+    log merge+render
+    k8s_step "$r" merge & m=$!; k8s_step "$r" render & n=$!
+    wait $m || { log FAILED merge; return 1; }; wait $n || { log FAILED render; return 1; }
+  fi
   log checksums;        k8s_step "$r" checksums || { log FAILED checksums; return 1; }
   log done
 }
-export -f one job_done k8s_step raw_ready cogs_ready hex_step; export NS REPO
+export -f one job_done k8s_step raw_ready cogs_ready hex_step merged; export NS REPO
 printf '%s\n' "$@" | xargs -P "$P" -I{} bash -c 'one {}'

@@ -44,8 +44,15 @@ def main(recipe):
     bucket, prefix = out.group(1), out.group(2)
     assert len(jobs) == n * len(years), (len(jobs), n, years)
 
+    # A merged year has no chunks left (merge-chunks deletes them), so the usage file the merge
+    # writes beside the dataset is what marks it done.
+    ds = prefix.removesuffix("/hex-chunks/")
+    merged = keys(bucket, f"{ds}.year=")
     missing = []
     for yi, y in enumerate(years):
+        if f"{ds}.year={y}.usage.json" in merged:
+            print(f"year={y}: merged")
+            continue
         have = keys(bucket, f"{prefix}year={y}/_manifest/")
         miss = [u for u in range(n) if f"{prefix}year={y}/_manifest/chunk-{u}.parquet" not in have]
         print(f"year={y}: {n - len(miss)}/{n} chunks done")
