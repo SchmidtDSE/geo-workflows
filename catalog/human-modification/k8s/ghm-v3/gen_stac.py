@@ -46,6 +46,7 @@ EXT = [
     "https://stac-extensions.github.io/file/v2.1.0/schema.json",
     "https://schemas.portolan-sdi.org/incubating/partition/v1.0.0/schema.json",
     "https://stac-extensions.github.io/storage/v2.0.0/schema.json",
+    "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
 ]
 
 # (code, hex value column, title, what the layer measures). Classes are the IUCN threat
