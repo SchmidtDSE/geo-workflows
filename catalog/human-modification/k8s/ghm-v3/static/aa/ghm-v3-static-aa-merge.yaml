@@ -1,3 +1,4 @@
+# DEVIATION from generated output (#1178): the merge loop skips years already merged, so a retry can resume.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -58,6 +59,7 @@ spec:
           set -e
 
           for YEAR in 2022; do
+            curl -sfI "https://s3-west.nrp-nautilus.io/public-human-modification/ghm-v3/static/aa.year=$YEAR.usage.json" >/dev/null && { echo "year=$YEAR already merged"; continue; }
             echo "Merging year=$YEAR"
             cng-datasets merge-chunks \
               --chunks-dir s3://public-human-modification/ghm-v3/static/aa/hex-chunks/year=$YEAR \

@@ -41,13 +41,18 @@ merged() {  # every year already merged (merge-chunks writes <dataset>.year=<y>.
     curl -sfI "https://s3-west.nrp-nautilus.io/public-human-modification/ghm-v3/$r.year=$y.usage.json" >/dev/null || return 1
   done
 }
-hex_step() {  # gap-fill rounds: the first submits every chunk, later ones only what never finished
+hex_step() {  # gap-fill rounds: the first submits every chunk, later ones only what never finished.
+  # Chunks go 12 to an Armada job (hex-gapfill.py), and only one recipe submits at a time (the
+  # lock), so the queue sees a few hundred 15-20 minute jobs at once, never thousands (NRP,
+  # 2026-12-16: 29k one-minute pods overloaded the control plane).
   local r=$1 i
+  exec 9>/tmp/ghm-v3-hex.lock; flock 9
   for i in 1 2 3 4 5; do
-    python3 hex-gapfill.py "$r" >/dev/null && return 0
+    python3 hex-gapfill.py "$r" >/dev/null && { flock -u 9; return 0; }
     python3 "$REPO/scripts/armada-run.py" "$r/gapfill" --only hex --retries 0 >/dev/null
   done
-  python3 hex-gapfill.py "$r" >/dev/null
+  python3 hex-gapfill.py "$r" >/dev/null; local rc=$?
+  flock -u 9; return $rc
 }
 one() {
   local r=$1; log() { echo "$(date +%H:%M:%S) [$r] $*"; }

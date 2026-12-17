@@ -29,3 +29,13 @@ for f in */*/*-render.yaml; do
   sed -i -e 's|\(cng-datasets cog-render .*\) --output \(\S*render.json\)|\1 --output \2 --no-thumbnails|' "$f"
   sed -i '1i # DEVIATION from generated output (boettiger-lab/datasets#392): --no-thumbnails, because cog-render crashes on NaN pixels.' "$f"
 done
+
+# DEVIATION from generated output (#1178): the merge loops over every year, and a retry after a
+# pod dies mid-loop restarts at the first year, whose chunks the earlier pass already merged and
+# deleted, so it fails. Skip a year whose usage file (written by merge-chunks on success) exists.
+for f in */*/ghm-v3-*-merge.yaml; do
+  grep -q 'already merged' "$f" && continue
+  ds=$(grep -o 'usage-out s3://public-human-modification/[^ ]*\.year=' "$f" | head -1 | sed 's|usage-out s3://public-human-modification/||; s|\.year=$||')
+  sed -i "s|^\( *\)echo \"Merging year=\$YEAR\"|\1curl -sfI \"https://s3-west.nrp-nautilus.io/public-human-modification/$ds.year=\$YEAR.usage.json\" >/dev/null \&\& { echo \"year=\$YEAR already merged\"; continue; }\n\1echo \"Merging year=\$YEAR\"|" "$f"
+  sed -i '1i # DEVIATION from generated output (#1178): the merge loop skips years already merged, so a retry can resume.' "$f"
+done
