@@ -183,7 +183,7 @@ def leaf(series, code, col, name, what, M):
         "roles": ["data"],
         "h3:native_resolution": 8, "h3:parent_resolutions": [0],
         "table:columns": [{"name": c, "type": t} for c, t in m.get("hex_types", [
-            (col, "double"), ("h8", "uint64"), ("h0", "int64"), ("year", "int32")])],
+            (col, "double"), ("h8", "uint64"), ("h0", "int64"), ("year", "int64")])],
         "storage:refs": ["nrp"],
     }
     newest = f"ghm-v3/{series}/{code}-{years[-1]}-cog.tif"
@@ -207,9 +207,13 @@ def leaf(series, code, col, name, what, M):
     if missing:
         desc.append(f"**No {', '.join(map(str, missing))} layer.** The upstream release ships "
                     f"none for this class, so those years are absent here, not empty.")
+    if m.get("note"):
+        desc.append(m["note"])
     if m.get("range"):
-        desc.append(f"Measured on this build: hex values range from {m['range'][0]} to "
-                    f"{m['range'][1]}.")
+        desc.append(f"Measured on this build: values range from {m['range'][0]} to "
+                    f"{m['range'][1]}. Each threat class has its own upstream no-data mask, so "
+                    f"the set of cells differs slightly from one class to another; within this "
+                    f"collection every year covers the same cells.")
     desc.append(
         f"Two forms: one Cloud-Optimized GeoTIFF per year at the source 300 m resolution, and an "
         f"H3 table at resolution 8 holding every year, partitioned by year and resolution 0 "
@@ -239,7 +243,7 @@ def leaf(series, code, col, name, what, M):
             {"name": "Zenodo", "roles": ["host"], "url": s["zenodo"]},
             {"name": "Boettiger Lab", "roles": ["processor", "host"], "url": f"{BASE}/"},
         ],
-        "extent": {"spatial": {"bbox": [m.get("bbox", [-180, -90, 180, 90])]},
+        "extent": {"spatial": {"bbox": [M.get("_bbox", [-180, -90, 180, 90])]},
                    "temporal": {"interval": [[f"{years[0]}-01-01T00:00:00Z",
                                               f"{years[-1]}-12-31T23:59:59Z"]]}},
         "created": min(a["created"] for a in assets.values() if "created" in a),
@@ -250,7 +254,7 @@ def leaf(series, code, col, name, what, M):
                             f"modified): the coverage-weighted mean of the 300 m source pixels "
                             f"in the cell. Ocean and other no-data pixels are left out of the "
                             f"mean, so a coastal cell averages its land only."},
-            {"name": "year", "type": "int32",
+            {"name": "year", "type": "int64",
              "description": "Year the layer represents, used as a partition key. Filter one year "
                             "with WHERE year = 2020."},
             {"name": "h8", "type": "uint64",
@@ -261,7 +265,7 @@ def leaf(series, code, col, name, what, M):
                             "hive-partitioned reads."},
         ],
         "partition:scheme": "hive", "partition:strategy": "h3",
-        "partition:keys": [{"name": "year", "type": "int32", "description": "Year"},
+        "partition:keys": [{"name": "year", "type": "int64", "description": "Year"},
                            {"name": "h0", "type": "int64", "description": "H3 resolution-0 cell id"}],
         "partition:glob": glob,
         "partition:file_count": hexp["file_count"],
