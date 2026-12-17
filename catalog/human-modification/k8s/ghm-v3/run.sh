@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run gHM v3 recipes end to end (#1178): preprocess-cog (k8s) -> hex (Armada) -> merge + render (k8s)
-# -> checksums (k8s). The one-pod steps stay on k8s at opportunistic priority: their generated 16-32Gi
+# -> checksums (k8s). Rerunnable: it skips COGs already built and gap-fills the hex (hex-gapfill.py). The one-pod steps stay on k8s at opportunistic priority: their generated 16-32Gi
 # requests are far above use, which NRP's usage check would flag on a positive-priority Armada pod.
 #   run.sh change/aa static/ns ...    # one or more recipes;  -P N to run N at once (default 3)
 set -uo pipefail
@@ -29,16 +29,31 @@ raw_ready() {  # every raw input the recipe's preprocess step names is staged
     done
   done
 }
+cogs_ready() {  # every COG this recipe's preprocess step writes is already on S3
+  local r=$1 ds y; ds="ghm-v3/$r"
+  for y in $(grep -h 'for YEAR in' "$r"/ghm-v3-*-merge.yaml | grep -o '[0-9]\{4\}'); do
+    curl -sfI "https://s3-west.nrp-nautilus.io/public-human-modification/$ds-$y-cog.tif" >/dev/null || return 1
+  done
+}
+hex_step() {  # gap-fill rounds: the first submits every chunk, later ones only what never finished
+  local r=$1 i
+  for i in 1 2 3 4 5; do
+    python3 hex-gapfill.py "$r" >/dev/null && return 0
+    python3 "$REPO/scripts/armada-run.py" "$r/gapfill" --only hex --retries 0 >/dev/null
+  done
+  python3 hex-gapfill.py "$r" >/dev/null
+}
 one() {
   local r=$1; log() { echo "$(date +%H:%M:%S) [$r] $*"; }
   until raw_ready "$r"; do sleep 300; done
-  log preprocess-cog;   k8s_step "$r" preprocess-cog || { log FAILED preprocess-cog; return 1; }
-  log hex;              python3 "$REPO/scripts/armada-run.py" "$r" --only hex >/dev/null || { log FAILED hex; return 1; }
+  if cogs_ready "$r"; then log "COGs present, skipping preprocess-cog"
+  else log preprocess-cog; k8s_step "$r" preprocess-cog || { log FAILED preprocess-cog; return 1; }; fi
+  log hex;              hex_step "$r" || { log FAILED hex; return 1; }
   log merge+render
   k8s_step "$r" merge & m=$!; k8s_step "$r" render & n=$!
   wait $m || { log FAILED merge; return 1; }; wait $n || { log FAILED render; return 1; }
   log checksums;        k8s_step "$r" checksums || { log FAILED checksums; return 1; }
   log done
 }
-export -f one job_done k8s_step raw_ready; export NS REPO
+export -f one job_done k8s_step raw_ready cogs_ready hex_step; export NS REPO
 printf '%s\n' "$@" | xargs -P "$P" -I{} bash -c 'one {}'

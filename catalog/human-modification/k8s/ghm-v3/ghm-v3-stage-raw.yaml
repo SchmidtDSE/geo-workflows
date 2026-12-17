@@ -12,8 +12,8 @@ spec:
   completionMode: Indexed
   completions: 71
   parallelism: 12
-  backoffLimitPerIndex: 3
-  maxFailedIndexes: 5
+  backoffLimitPerIndex: 8
+  maxFailedIndexes: 10
   ttlSecondsAfterFinished: 86400
   template:
     spec:

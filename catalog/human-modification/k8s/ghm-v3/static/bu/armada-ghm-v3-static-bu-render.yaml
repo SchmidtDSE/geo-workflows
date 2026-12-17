@@ -1,3 +1,4 @@
+# DEVIATION from generated output (boettiger-lab/datasets#392): --no-thumbnails, because cog-render crashes on NaN pixels.
 queue: geo-workflows
 jobSetId: ghm-v3-static-bu-render
 jobs:
@@ -35,7 +36,7 @@ jobs:
       - -c
       - |
         set -e
-        cng-datasets cog-render s3://public-human-modification/ghm-v3/static/bu-2022-cog.tif --output s3://public-human-modification/ghm-v3/static/bu.render.json
+        cng-datasets cog-render s3://public-human-modification/ghm-v3/static/bu-2022-cog.tif --output s3://public-human-modification/ghm-v3/static/bu.render.json --no-thumbnails
       resources:
         requests:
           cpu: '2'
