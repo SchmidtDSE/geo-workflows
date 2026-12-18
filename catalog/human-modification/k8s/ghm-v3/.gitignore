@@ -1,0 +1,3 @@
+# ~150 MB of near-identical Armada pod specs (one per sub-h0 hex chunk); regenerate with generate.sh
+armada-*-hex-[0-9][0-9][0-9][0-9].yaml
+gapfill/
