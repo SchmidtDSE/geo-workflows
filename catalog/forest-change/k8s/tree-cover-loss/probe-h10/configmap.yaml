@@ -1,0 +1,344 @@
+# Auto-generated ConfigMap for raster workflow
+# Generation command: cng-datasets raster-workflow --dataset tree-cover-loss/probe-h10 --source-url https://s3-west.nrp-nautilus.io/public-forest-change/tree-cover-loss/loss-year-cog.tif --bucket public-forest-change --namespace geo-workflows --h3-resolution 10 --parent-resolutions 9,8,0 --value-column loss_year --hex-resampling fractions --nodata 255 --h0-cells 75,71,78 --chunk-resolution 2 --hex-memory 12Gi --max-parallelism 50 --output-dir catalog/forest-change/k8s/tree-cover-loss/probe-h10
+apiVersion: v1
+data:
+  tree-cover-loss-probe-h10-fractions-checksums.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: tree-cover-loss-probe-h10-fractions-checksums
+      namespace: geo-workflows
+      labels:
+        k8s-app: tree-cover-loss-probe-h10-fractions-checksums
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: tree-cover-loss-probe-h10-fractions-checksums
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: checksums-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              cng-datasets checksums s3://public-forest-change/tree-cover-loss/probe-h10/hex-fractions/ --output s3://public-forest-change/tree-cover-loss/probe-h10-fractions.checksums.json --workers 8
+            resources:
+              requests:
+                cpu: '4'
+                memory: 2Gi
+              limits:
+                cpu: '4'
+                memory: 2Gi
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  tree-cover-loss-probe-h10-fractions-hex.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: tree-cover-loss-probe-h10-fractions-hex
+      namespace: geo-workflows
+      labels:
+        k8s-app: tree-cover-loss-probe-h10-fractions-hex
+    spec:
+      completions: 147
+      parallelism: 50
+      completionMode: Indexed
+      backoffLimitPerIndex: 2
+      maxFailedIndexes: 1
+      podFailurePolicy:
+        rules:
+        - action: Ignore
+          onPodConditions:
+          - type: DisruptionTarget
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: tree-cover-loss-probe-h10-fractions-hex
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: hex-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: GDAL_DATA
+              value: /usr/share/gdal
+            - name: PYTHONPATH
+              value: /usr/lib/python3/dist-packages
+            - name: BUCKET
+              value: public-forest-change
+            - name: CNG_HEX_WORKERS
+              value: '4'
+            - name: CNG_HEX_CHUNK_SIZE
+              value: '100000'
+            - name: CNG_POD_CPU
+              value: '4'
+            - name: DUCKDB_MEMORY_LIMIT
+              value: 10GiB
+            - name: GDAL_CACHEMAX
+              value: '512'
+            command:
+            - bash
+            - -c
+            - |-
+              set -e
+
+              cng-datasets raster --input "https://s3-west.nrp-nautilus.io/public-forest-change/tree-cover-loss/loss-year-cog.tif" --output-parquet s3://public-forest-change/tree-cover-loss/probe-h10/hex-fractions-chunks/ --chunk-resolution 2 --chunk-index ${JOB_COMPLETION_INDEX} --h0-subset "52,63,91" --resolution 10 --parent-resolutions 9,8,0 --value-column loss_year --hex-resampling fractions --nodata "255"
+            resources:
+              requests:
+                cpu: '4'
+                memory: 12Gi
+                ephemeral-storage: 20Gi
+              limits:
+                cpu: '4'
+                memory: 12Gi
+                ephemeral-storage: 20Gi
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  tree-cover-loss-probe-h10-fractions-merge.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: tree-cover-loss-probe-h10-fractions-merge
+      namespace: geo-workflows
+      labels:
+        k8s-app: tree-cover-loss-probe-h10-fractions-merge
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: tree-cover-loss-probe-h10-fractions-merge
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: merge-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: GDAL_DATA
+              value: /usr/share/gdal
+            - name: PYTHONPATH
+              value: /usr/lib/python3/dist-packages
+            - name: BUCKET
+              value: public-forest-change
+            - name: DUCKDB_MEMORY_LIMIT
+              value: 13GiB
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+
+              cng-datasets merge-chunks \
+                --chunks-dir s3://public-forest-change/tree-cover-loss/probe-h10/hex-fractions-chunks \
+                --output-dir s3://public-forest-change/tree-cover-loss/probe-h10/hex-fractions \
+                --expect-chunks 147 \
+                --usage-out s3://public-forest-change/tree-cover-loss/probe-h10-fractions.usage.json \
+                --build-shape '{"chunk_resolution": 2, "h0_subset": [52, 63, 91], "h3_resolution": 10, "hex_chunk_size": 100000, "hex_input": "https://s3-west.nrp-nautilus.io/public-forest-change/tree-cover-loss/loss-year-cog.tif", "hex_resampling": "fractions", "hex_workers": 4, "parent_resolutions": [9, 8, 0], "source": ["https://s3-west.nrp-nautilus.io/public-forest-change/tree-cover-loss/loss-year-cog.tif"], "target_resolution": null, "workflow": "raster"}'
+            resources:
+              requests:
+                cpu: '4'
+                memory: 16Gi
+                ephemeral-storage: 100Gi
+              limits:
+                cpu: '4'
+                memory: 16Gi
+                ephemeral-storage: 100Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  tree-cover-loss-probe-h10-fractions-setup-bucket.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: tree-cover-loss-probe-h10-fractions-setup-bucket
+      namespace: geo-workflows
+      labels:
+        k8s-app: tree-cover-loss-probe-h10-fractions-setup-bucket
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: tree-cover-loss-probe-h10-fractions-setup-bucket
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: setup-bucket-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: BUCKET
+              value: public-forest-change
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              echo "Setting up bucket with public access and CORS..."
+              cng-datasets storage setup-bucket \
+                --bucket "${BUCKET}" \
+                --remote nrp \
+                --verify
+
+              echo "Bucket setup complete!"
+            resources:
+              requests:
+                cpu: '1'
+                memory: 2Gi
+              limits:
+                cpu: '1'
+                memory: 2Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+kind: ConfigMap
+metadata:
+  name: tree-cover-loss-probe-h10-fractions-yamls
+  namespace: geo-workflows
