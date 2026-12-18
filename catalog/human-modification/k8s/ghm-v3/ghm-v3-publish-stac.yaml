@@ -7,8 +7,8 @@
 # Scripts come from GitHub at the commit in GW_SHA, never from a ConfigMap (AGENTS.md).
 #   sed "s/@SHA@/$(git rev-parse HEAD)/" ghm-v3-publish-stac.yaml | kubectl apply -f -
 #
-# Order: leaves, then the catalogs that link them, then the moved 2016 collection (its README is
-# copied before the root README is rewritten), then the bucket node, then the NRP root's child
+# Order: leaves, then the catalogs that link them, then the moved 2016 collection (with a README
+# generated from it), then the bucket node, then the NRP root's child
 # link.
 # Thumbnails are drawn afterwards with scripts/thumbnail.py (TiTiler), because cng-datasets
 # cog-render crashes on NaN pixels (boettiger-lab/datasets#392).
@@ -72,7 +72,9 @@ spec:
           done
 
           # 2. The 2016 collection moves to ghm/: README and AGENTS.md first, then the collection.
-          rclone lsf nrp:$B/ghm/README.md >/dev/null 2>&1 || rclone copyto nrp:$B/README.md nrp:$B/ghm/README.md $R
+          #    Its README is generated from the collection: the original sat at the bucket root
+          #    and was replaced by the bucket README in the first publish.
+          put ghm/README.md
           rclone copyto catalog-agents.md nrp:$B/ghm/AGENTS.md $R
           put ghm/collection.json
 

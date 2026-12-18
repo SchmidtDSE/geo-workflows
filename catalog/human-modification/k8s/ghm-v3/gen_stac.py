@@ -304,8 +304,9 @@ def leaf_readme(c, code, col, series):
 
 ```sql
 INSTALL httpfs; LOAD httpfs;
+CREATE SECRET (TYPE s3, ENDPOINT 's3-west.nrp-nautilus.io', URL_STYLE 'path');
 SELECT year, AVG({col}) AS mean_modification
-FROM read_parquet('{BASE}/{ds}/hex/year=*/h0=*/data_0.parquet', hive_partitioning = true)
+FROM read_parquet('s3://{BUCKET}/{ds}/hex/year=*/h0=*/data_0.parquet', hive_partitioning = true)
 GROUP BY year ORDER BY year;
 ```
 
@@ -333,6 +334,27 @@ def main():
     old["links"] = [l for l in old["links"] if l["rel"] not in ("self", "root", "parent")]
     old["links"] = nav("ghm/collection.json")[:3] + old["links"]
     write(a.out, "ghm/collection.json", old)
+    write(a.out, "ghm/README.md", readme(old["title"], old["description"] + f"""
+
+## Query the hex table with DuckDB
+
+```sql
+INSTALL httpfs; LOAD httpfs;
+CREATE SECRET (TYPE s3, ENDPOINT 's3-west.nrp-nautilus.io', URL_STYLE 'path');
+SELECT h0, AVG(ghm) AS mean_modification
+FROM read_parquet('s3://{BUCKET}/ghm/hex/h0=*/data_0.parquet', hive_partitioning = true)
+GROUP BY h0;
+```
+
+## Draw it on a map
+
+The COG can be served by TiTiler, for example
+`https://titiler.nrp-nautilus.io/cog/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}.png?url={BASE}/ghm-cog.tif&colormap_name=viridis&rescale=0,1`.
+
+## Licence and citation
+
+{old["license"]}. Cite: {old.get("sci:citation", "")}
+"""))
 
     # ── The 18 leaves and their two series catalogs.
     series_children = {}
