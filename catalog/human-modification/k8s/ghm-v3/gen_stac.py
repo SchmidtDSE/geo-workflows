@@ -171,7 +171,7 @@ def leaf(series, code, col, name, what, M):
         }
         r = rend.get(key, {})
         renders[f"{code}-{y}"] = {"title": f"{name.capitalize()}, {y}", "assets": [akey],
-                                  "colormap_name": "viridis",
+                                  "colormap_name": "viridis", "nodata": "nan",
                                   "rescale": [[0, round(top, 3)]]}
     hexp = sums["prefixes"][f"{ds}/hex/"]
     assets[f"{code}-hex"] = {
@@ -312,7 +312,7 @@ GROUP BY year ORDER BY year;
 ## Draw a year on a map
 
 Each COG can be served by TiTiler, for example
-`https://titiler.nrp-nautilus.io/cog/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}.png?url={BASE}/{ds.rsplit('/', 1)[0]}/{code}-{y}-cog.tif&colormap_name=viridis&rescale=0,1`.
+`https://titiler.nrp-nautilus.io/cog/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}.png?url={BASE}/{ds.rsplit('/', 1)[0]}/{code}-{y}-cog.tif&colormap_name=viridis&rescale=0,1&nodata=nan`. Pixels with no data are NaN, which `nodata=nan` makes transparent.
 
 ## Licence and citation
 
