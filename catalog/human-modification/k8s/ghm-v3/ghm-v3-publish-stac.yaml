@@ -2,13 +2,14 @@
 # pattern of catalog/ncp/k8s/invest-peru-2019/invest-peru-2019-publish-stac.yaml.
 #
 # Publishes the Global Human Modification v3 tree and promotes the bucket (Carl, 2026-12-16):
-#   catalog.json (was collection.json) -> ghm/ (the 2016 collection, moved) + ghm-v3/{change,static}/<code>/
+#   catalog.json (replaces collection.json as the bucket node) -> ghm/ (the 2016 collection, moved)
+#   + ghm-v3/{change,static}/<code>/
 # Scripts come from GitHub at the commit in GW_SHA, never from a ConfigMap (AGENTS.md).
 #   sed "s/@SHA@/$(git rev-parse HEAD)/" ghm-v3-publish-stac.yaml | kubectl apply -f -
 #
 # Order: leaves, then the catalogs that link them, then the moved 2016 collection (its README is
 # copied before the root README is rewritten), then the bucket node, then the NRP root's child
-# link; the old root collection.json is removed last, once ghm/collection.json is live.
+# link.
 # Thumbnails are drawn afterwards with scripts/thumbnail.py (TiTiler), because cng-datasets
 # cog-render crashes on NaN pixels (boettiger-lab/datasets#392).
 apiVersion: batch/v1
@@ -81,9 +82,10 @@ spec:
           guard out/public-data/stac/catalog.json nrp:public-data/stac/catalog.json
           rclone copyto out/public-data/stac/catalog.json nrp:public-data/stac/catalog.json $R
 
-          # 4. Only now is the old root collection redundant.
+          # 4. The 2016 collection is live at ghm/. The old root collection.json is left in place,
+          #    unlinked, because the ccgp app still reads it; it is removed separately once ccgp
+          #    points at ghm/collection.json.
           rclone cat nrp:$B/ghm/collection.json | python3 -c 'import json,sys; assert json.load(sys.stdin)["id"]=="human-modification/ghm"'
-          rclone deletefile nrp:$B/collection.json $R || true
 
           # 5. Thumbnails, drawn from each leaf's newest render through TiTiler.
           for d in $(cd out/$B && find ghm-v3 -name collection.json | sort); do

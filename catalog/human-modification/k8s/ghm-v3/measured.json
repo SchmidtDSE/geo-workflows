@@ -285,7 +285,13 @@
     "bytes": 9467003356,
     "md5": "f4a3cb17e6b2099872cab20f9fe41e26"
    }
-  }
+  },
+  "rows": 1088888586,
+  "range": [
+   0,
+   0.09
+  ],
+  "note": "In this series pollution never exceeds 0.09 in any year, while the 2022 snapshot reaches 0.84: the two products measure this class from different inputs, so their pollution values are not comparable."
  },
  "ghm-v3/change/ti": {
   "raw": {

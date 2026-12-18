@@ -132,7 +132,9 @@ def write(out, key, obj):
 
 
 def catalog(cid, path, title, desc, children, parent="../catalog.json"):
-    return {"type": "Catalog", "stac_version": "1.1.0", "id": cid, "title": title,
+    return {"type": "Catalog", "stac_version": "1.1.0",
+            "stac_extensions": ["https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json"],
+            "id": cid, "title": title,
             "description": desc,
             "links": nav(path, parent) + [link("child", h, t) for h, t in children]}
 
