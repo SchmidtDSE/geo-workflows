@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Regenerate every gHM v3 recipe (#1178): 9 layers x {1990-2020 change series, 2022 static}.
 # Upstream ships no 2015 PO layer. --band 1 adds the preprocess-cog step, so each year gets its
-# own published COG instead of the hex reading the raw staging copy.
+# own published COG instead of the hex reading the raw staging copy. The sources mark no-data as
+# NaN without declaring it; --nodata nan declares it, or the COG overviews average NaN into land
+# pixels and the maps show holes at low zoom.
 # Hex runs on Armada (scripts/armada-run.py <dir> --only hex); the one-pod steps run as k8s Jobs
 # at opportunistic priority.
 set -euo pipefail
@@ -9,7 +11,7 @@ cd "$(dirname "$0")"
 declare -A COL=([AA]=ghm [AG]=agriculture [BU]=built [EX]=energy_mining [FR]=biological_resource_use
                 [HI]=human_intrusion [NS]=natural_systems [PO]=pollution [TI]=transportation)
 common=(--namespace geo-workflows --bucket public-human-modification --h3-resolution 8 --parent-resolutions 0
-        --hex-resampling mean --band 1 --chunk-resolution 1 --hex-memory "${HEX_MEMORY:-8Gi}"
+        --hex-resampling mean --nodata nan --band 1 --chunk-resolution 1 --hex-memory "${HEX_MEMORY:-8Gi}"
         --backend armada --priority-class opportunistic)
 for L in AA AG BU EX FR HI NS PO TI; do
   l=${L,,}

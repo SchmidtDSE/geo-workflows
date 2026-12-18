@@ -1,5 +1,5 @@
 # Auto-generated ConfigMap for raster workflow
-# Generation command: cng-datasets raster-workflow --dataset ghm-v3/static/ns --namespace geo-workflows --source-url 's3://public-human-modification/raw/ghm-v3/HMv20240801_{year}s_NS_300.tif' --years 2022 --bucket public-human-modification --h3-resolution 8 --parent-resolutions 0 --value-column natural_systems --hex-resampling mean --band 1 --chunk-resolution 1 --hex-memory 8Gi --backend armada --priority-class opportunistic --output-dir catalog/human-modification/k8s/ghm-v3/static/ns
+# Generation command: cng-datasets raster-workflow --dataset ghm-v3/static/ns --value-column natural_systems --years 2022 --source-url 's3://public-human-modification/raw/ghm-v3/HMv20240801_{year}s_NS_300.tif' --namespace geo-workflows --bucket public-human-modification --h3-resolution 8 --parent-resolutions 0 --hex-resampling mean --nodata nan --band 1 --chunk-resolution 1 --hex-memory 8Gi --backend armada --priority-class opportunistic --output-dir static/ns
 apiVersion: v1
 data:
   ghm-v3-static-ns-checksums.yaml: |
@@ -155,7 +155,7 @@ data:
                 exit 1
               fi
 
-              cng-datasets raster --input "s3://public-human-modification/ghm-v3/static/ns-${YEAR}-cog.tif" --output-parquet s3://public-human-modification/ghm-v3/static/ns/hex-chunks/year=${YEAR}/ --chunk-resolution 1 --chunk-index ${UNIT} --resolution 8 --parent-resolutions 0 --value-column natural_systems --hex-resampling mean
+              cng-datasets raster --input "s3://public-human-modification/ghm-v3/static/ns-${YEAR}-cog.tif" --output-parquet s3://public-human-modification/ghm-v3/static/ns/hex-chunks/year=${YEAR}/ --chunk-resolution 1 --chunk-index ${UNIT} --resolution 8 --parent-resolutions 0 --value-column natural_systems --hex-resampling mean --nodata "nan"
             resources:
               requests:
                 cpu: '4'
@@ -348,8 +348,9 @@ data:
               \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}s_NS_300.tif\"\
               \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/static/ns-${YEAR}-cog.tif\"\
               \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band\
-              \ 1 \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete:\
-              \ s3://public-human-modification/ghm-v3/static/ns-${YEAR}-cog.tif\"\n"
+              \ 1 \\\n  --nodata \"nan\" \\\n  --hex-resampling mean\n\necho \"\u2713\
+              \ Preprocess COG complete: s3://public-human-modification/ghm-v3/static/ns-${YEAR}-cog.tif\"\
+              \n"
             resources:
               requests:
                 cpu: '8'

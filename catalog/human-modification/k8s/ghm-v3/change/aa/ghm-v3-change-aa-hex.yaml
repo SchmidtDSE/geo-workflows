@@ -83,7 +83,7 @@ spec:
             exit 1
           fi
 
-          cng-datasets raster --input "s3://public-human-modification/ghm-v3/change/aa-${YEAR}-cog.tif" --output-parquet s3://public-human-modification/ghm-v3/change/aa/hex-chunks/year=${YEAR}/ --chunk-resolution 1 --chunk-index ${UNIT} --resolution 8 --parent-resolutions 0 --value-column ghm --hex-resampling mean
+          cng-datasets raster --input "s3://public-human-modification/ghm-v3/change/aa-${YEAR}-cog.tif" --output-parquet s3://public-human-modification/ghm-v3/change/aa/hex-chunks/year=${YEAR}/ --chunk-resolution 1 --chunk-index ${UNIT} --resolution 8 --parent-resolutions 0 --value-column ghm --hex-resampling mean --nodata "nan"
         resources:
           requests:
             cpu: '4'

@@ -89,7 +89,7 @@ spec:
 
           # 5. Thumbnails, drawn from each leaf's newest render through TiTiler.
           for d in $(cd out/$B && find ghm-v3 -name collection.json | sort); do
-            python3 thumbnail.py "https://s3-west.nrp-nautilus.io/$B/$d" --out thumbs
+            python3 thumbnail.py "https://s3-west.nrp-nautilus.io/$B/$d" --out thumbs --fresh
             dir=$(dirname $d)
             rclone copyto thumbs/$B/$dir/thumbnail.png nrp:$B/$dir/thumbnail.png $R
             guard thumbs/$B/$d nrp:$B/$d

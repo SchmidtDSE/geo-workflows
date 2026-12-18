@@ -56,7 +56,8 @@ jobs:
         \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_NS.tif\"\
         \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
-        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
+        \ \\\n  --nodata \"nan\" \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess\
+        \ COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \n"
       resources:
         requests:
@@ -131,7 +132,8 @@ jobs:
         \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_NS.tif\"\
         \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
-        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
+        \ \\\n  --nodata \"nan\" \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess\
+        \ COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \n"
       resources:
         requests:
@@ -206,7 +208,8 @@ jobs:
         \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_NS.tif\"\
         \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
-        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
+        \ \\\n  --nodata \"nan\" \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess\
+        \ COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \n"
       resources:
         requests:
@@ -281,7 +284,8 @@ jobs:
         \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_NS.tif\"\
         \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
-        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
+        \ \\\n  --nodata \"nan\" \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess\
+        \ COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \n"
       resources:
         requests:
@@ -356,7 +360,8 @@ jobs:
         \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_NS.tif\"\
         \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
-        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
+        \ \\\n  --nodata \"nan\" \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess\
+        \ COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \n"
       resources:
         requests:
@@ -431,7 +436,8 @@ jobs:
         \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_NS.tif\"\
         \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
-        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
+        \ \\\n  --nodata \"nan\" \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess\
+        \ COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \n"
       resources:
         requests:
@@ -506,7 +512,8 @@ jobs:
         \n\ncng-datasets raster \\\n  --input \"s3://public-human-modification/raw/ghm-v3/HMv20240801_${YEAR}c_NS.tif\"\
         \ \\\n  --output-cog \"s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \ \\\n  --target-crs EPSG:4326 \\\n  --resampling bilinear \\\n  --band 1\
-        \ \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
+        \ \\\n  --nodata \"nan\" \\\n  --hex-resampling mean\n\necho \"\u2713 Preprocess\
+        \ COG complete: s3://public-human-modification/ghm-v3/change/ns-${YEAR}-cog.tif\"\
         \n"
       resources:
         requests:
