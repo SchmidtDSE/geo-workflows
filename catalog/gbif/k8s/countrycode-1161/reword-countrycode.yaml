@@ -1,0 +1,60 @@
+# HAND-ROLLED: a metadata-only edit the generator cannot make (#1161). reword_countrycode.py,
+# fetched at a pinned commit, edits two LIVE collections in place: the GBIF and Overture
+# countries descriptions said `countrycode` "keeps mislabeled junk"; #245 measured 0.17% of
+# Peru's rows. The GBIF `countrycode` column gains the same caveat. Afterwards rerun
+# catalog/portolan/k8s/layout-1060/portolan-backport.yaml to refresh the old-name copies.
+#   kubectl apply -n geo-workflows -f catalog/gbif/k8s/countrycode-1161/reword-countrycode.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gbif-reword-countrycode
+  namespace: geo-workflows
+  labels: {k8s-app: gbif-reword-countrycode}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: gbif-reword-countrycode}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 900
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          SHA=1b9fafd0db2a44e79fb7ea0172d8e78e687f37d2
+          GH=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/stac-guard && cd /tmp
+          curl -fsSL $GH/scripts/stac-publish-guard.py -o /tmp/stac-guard/guard.py
+          curl -fsSL $GH/catalog/gbif/k8s/countrycode-1161/reword_countrycode.py -o reword.py
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            case "$2" in *.json) ;; *) return 0 ;; esac
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+          for C in nrp:public-gbif/collection.json nrp:public-overturemaps/2026-02-18.0/countries/collection.json; do
+            rclone copyto $C c.json $R
+            python3 reword.py c.json
+            guard_stac c.json $C
+            rclone copyto c.json $C $R
+          done
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 512Mi}
+          limits:   {cpu: '1', memory: 512Mi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
