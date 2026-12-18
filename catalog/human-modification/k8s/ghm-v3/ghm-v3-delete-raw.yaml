@@ -1,0 +1,40 @@
+# HAND-ROLLED: post-build cleanup, not a generator step (AGENTS.md Step 1b; #1178). Removes the
+# staged upstream rasters under raw/ghm-v3/ once all 18 collections pass verify-stac.py in data
+# mode. The provenance (path, size, md5 of each raw file) is recorded in measured.json and in each
+# collection's description. raw/gHM.tif belongs to the 2016 build and is not touched.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ghm-v3-delete-raw
+  namespace: geo-workflows
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 10800
+  template:
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      containers:
+      - name: delete
+        image: ghcr.io/boettiger-lab/datasets:latest
+        resources:
+          requests: {memory: 512Mi, cpu: "1", ephemeral-storage: 1Gi}
+          limits: {memory: 512Mi, cpu: "1", ephemeral-storage: 1Gi}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          B=nrp:public-human-modification
+          P=$B/raw/ghm-v3/
+          # Every published COG must be present before its source is removed: 71 in all.
+          n=$(rclone lsf --files-only --include '*-cog.tif' -R $B/ghm-v3/ | wc -l)
+          echo "published COGs: $n"; [ "$n" -eq 71 ]
+          echo "before: $(rclone lsf -R --files-only $P | wc -l) objects"
+          rclone purge $P
+          n=$(rclone lsf -R --files-only $P 2>/dev/null | wc -l); echo "after: $n objects"; [ "$n" -eq 0 ]
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}
