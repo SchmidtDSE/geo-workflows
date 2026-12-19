@@ -1,15 +1,15 @@
 # Auto-generated ConfigMap for raster workflow
-# Generation command: cng-datasets raster-workflow --dataset vulnerable-carbon-2018/probe-1182 --source-url https://s3-west.nrp-nautilus.io/public-carbon/v2/cogs/vulnerable_c_total_2018.tif --bucket public-carbon --namespace geo-workflows --h3-resolution 8 --parent-resolutions 0 --value-column carbon --hex-resampling mean --nodata 3.3999999521443642e+38 --h0-cells 58,62 --hex-memory 12Gi --priority-class opportunistic --output-dir catalog/carbon/k8s/v2/nodata-1182/probe
+# Generation command: cng-datasets raster-workflow --dataset vulnerable-carbon-2018/probe-1182-h9 --source-url https://s3-west.nrp-nautilus.io/public-carbon/v2/cogs/vulnerable_c_total_2018.tif --bucket public-carbon --namespace geo-workflows --h3-resolution 9 --parent-resolutions 8,7,6,5,0 --value-column carbon --hex-resampling total --value-units Mg/ha --nodata 3.3999999521443642e+38 --h0-cells 58,62 --hex-memory 12Gi --priority-class opportunistic --output-dir catalog/carbon/k8s/v2/nodata-1182/probe
 apiVersion: v1
 data:
-  vulnerable-carbon-2018-probe-1182-checksums.yaml: |
+  vulnerable-carbon-2018-probe-1182-h9-checksums.yaml: |
     apiVersion: batch/v1
     kind: Job
     metadata:
-      name: vulnerable-carbon-2018-probe-1182-checksums
+      name: vulnerable-carbon-2018-probe-1182-h9-checksums
       namespace: geo-workflows
       labels:
-        k8s-app: vulnerable-carbon-2018-probe-1182-checksums
+        k8s-app: vulnerable-carbon-2018-probe-1182-h9-checksums
     spec:
       completions: 1
       parallelism: 1
@@ -18,7 +18,7 @@ data:
       template:
         metadata:
           labels:
-            k8s-app: vulnerable-carbon-2018-probe-1182-checksums
+            k8s-app: vulnerable-carbon-2018-probe-1182-h9-checksums
         spec:
           restartPolicy: Never
           containers:
@@ -51,7 +51,7 @@ data:
             - -c
             - |
               set -e
-              cng-datasets checksums s3://public-carbon/vulnerable-carbon-2018/probe-1182/hex/ --output s3://public-carbon/vulnerable-carbon-2018/probe-1182.checksums.json --workers 8
+              cng-datasets checksums s3://public-carbon/vulnerable-carbon-2018/probe-1182-h9/hex/ --output s3://public-carbon/vulnerable-carbon-2018/probe-1182-h9.checksums.json --workers 8
             resources:
               requests:
                 cpu: '4'
@@ -69,14 +69,14 @@ data:
                     operator: NotIn
                     values:
                     - 'true'
-  vulnerable-carbon-2018-probe-1182-hex.yaml: |
+  vulnerable-carbon-2018-probe-1182-h9-hex.yaml: |
     apiVersion: batch/v1
     kind: Job
     metadata:
-      name: vulnerable-carbon-2018-probe-1182-hex
+      name: vulnerable-carbon-2018-probe-1182-h9-hex
       namespace: geo-workflows
       labels:
-        k8s-app: vulnerable-carbon-2018-probe-1182-hex
+        k8s-app: vulnerable-carbon-2018-probe-1182-h9-hex
     spec:
       completions: 2
       parallelism: 2
@@ -92,7 +92,7 @@ data:
       template:
         metadata:
           labels:
-            k8s-app: vulnerable-carbon-2018-probe-1182-hex
+            k8s-app: vulnerable-carbon-2018-probe-1182-h9-hex
         spec:
           restartPolicy: Never
           containers:
@@ -145,9 +145,10 @@ data:
               \ ] || [ -z \"$H0\" ]; then\n  echo \"No h0 cell for completion index '${JOB_COMPLETION_INDEX}'\
               \ in (${H0S[*]}) \u2014 completions must match the --h0-subset length\"\
               \ >&2\n  exit 1\nfi\n\ncng-datasets raster --input \"https://s3-west.nrp-nautilus.io/public-carbon/v2/cogs/vulnerable_c_total_2018.tif\"\
-              \ --output-parquet s3://public-carbon/vulnerable-carbon-2018/probe-1182/hex/\
-              \ --h0-index ${H0} --resolution 8 --parent-resolutions 0 --value-column\
-              \ carbon --hex-resampling mean --nodata \"339999995214436424907732413799364296704\""
+              \ --output-parquet s3://public-carbon/vulnerable-carbon-2018/probe-1182-h9/hex/\
+              \ --h0-index ${H0} --resolution 9 --parent-resolutions 8,7,6,5,0 --value-column\
+              \ carbon --hex-resampling total --nodata \"339999995214436424907732413799364296704\"\
+              \ --value-units Mg/ha"
             resources:
               requests:
                 cpu: '4'
@@ -175,14 +176,14 @@ data:
                     operator: NotIn
                     values:
                     - 'true'
-  vulnerable-carbon-2018-probe-1182-setup-bucket.yaml: |
+  vulnerable-carbon-2018-probe-1182-h9-setup-bucket.yaml: |
     apiVersion: batch/v1
     kind: Job
     metadata:
-      name: vulnerable-carbon-2018-probe-1182-setup-bucket
+      name: vulnerable-carbon-2018-probe-1182-h9-setup-bucket
       namespace: geo-workflows
       labels:
-        k8s-app: vulnerable-carbon-2018-probe-1182-setup-bucket
+        k8s-app: vulnerable-carbon-2018-probe-1182-h9-setup-bucket
     spec:
       completions: 1
       parallelism: 1
@@ -191,7 +192,7 @@ data:
       template:
         metadata:
           labels:
-            k8s-app: vulnerable-carbon-2018-probe-1182-setup-bucket
+            k8s-app: vulnerable-carbon-2018-probe-1182-h9-setup-bucket
         spec:
           restartPolicy: Never
           containers:
@@ -260,5 +261,5 @@ data:
                     - 'true'
 kind: ConfigMap
 metadata:
-  name: vulnerable-carbon-2018-probe-1182-yamls
+  name: vulnerable-carbon-2018-probe-1182-h9-yamls
   namespace: geo-workflows
