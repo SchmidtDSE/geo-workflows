@@ -1,0 +1,56 @@
+# HAND-ROLLED: the generator has no across-years reducer (#1186). median_cogs.py, fetched at a
+# pinned commit, reads one date layer's yearly COGs in strips and writes the per-pixel median as an
+# Int16 COG. One pod per date layer (7). Run after mosaic-wyoming.yaml; then each
+# hex-wyoming-median/<layer>/workflow.yaml with scripts/job-configmap.py.
+#   kubectl apply -n geo-workflows -f catalog/phenology/k8s/mcd12q2-061/median-wyoming.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mcd12q2-061-median-wyoming
+  namespace: geo-workflows
+  labels: {k8s-app: mcd12q2-061-median-wyoming}
+spec:
+  completions: 7
+  parallelism: 7
+  completionMode: Indexed
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: 0
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  ttlSecondsAfterFinished: 21600
+  template:
+    metadata: {labels: {k8s-app: mcd12q2-061-median-wyoming}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: run
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: PYTHONPATH, value: /usr/lib/python3/dist-packages}
+        - {name: GDAL_DATA, value: /usr/share/gdal}
+        - {name: YEARS, value: '2001-2025'}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/a16baa01e61191bff0a5808942d16937784e3b2d/catalog/phenology/k8s/mcd12q2-061/median_cogs.py -o /tmp/run.py
+          python3 /tmp/run.py
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        resources:
+          requests: {cpu: '2', memory: 4Gi, ephemeral-storage: 4Gi}
+          limits:   {cpu: '2', memory: 4Gi, ephemeral-storage: 4Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
