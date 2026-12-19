@@ -5,20 +5,20 @@
 # files the benchmark gives to models are published; gold.json, placement-key.csv and generate.py
 # stay private. The catalog is deliberately not linked from the root catalog.
 #   kubectl apply -n geo-workflows -f catalog/synthetic/k8s/cocoa-plots-1140/publish.yaml
-#   P=$(kubectl get pod -n geo-workflows -l job-name=synthetic-cocoa-plots-publish -o name | cut -d/ -f2)
+#   P=$(kubectl get pod -n geo-workflows -l job-name=synthetic-cocoa-plots-upload -o name | cut -d/ -f2)
 #   kubectl cp <dir> geo-workflows/$P:/work/in     # cocoa-plots.parquet + hex/h0=*/data_0.parquet
 #   kubectl exec -n geo-workflows $P -- touch /work/in/READY
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: synthetic-cocoa-plots-publish
+  name: synthetic-cocoa-plots-upload
   namespace: geo-workflows
-  labels: {k8s-app: synthetic-cocoa-plots-publish}
+  labels: {k8s-app: synthetic-cocoa-plots-upload}
 spec:
   backoffLimit: 0
   ttlSecondsAfterFinished: 10800
   template:
-    metadata: {labels: {k8s-app: synthetic-cocoa-plots-publish}}
+    metadata: {labels: {k8s-app: synthetic-cocoa-plots-upload}}
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 1800
@@ -29,6 +29,13 @@ spec:
         imagePullPolicy: Always
         env:
         - {name: PYTHONPATH, value: /usr/lib/python3/dist-packages}
+        - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
+        - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_PUBLIC_ENDPOINT, value: s3-west.nrp-nautilus.io}
+        - {name: AWS_HTTPS, value: 'false'}
+        - {name: AWS_VIRTUAL_HOSTING, value: 'FALSE'}
+        - {name: CNG_RCLONE_REMOTE, value: nrp}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         - {name: work, mountPath: /work}
