@@ -163,7 +163,8 @@ the fleet apps + MCP + LLM proxy (and its 26 app/LLM/private secrets). Existing
 with `--namespace geo-workflows` (below). Use `geo-workflows` for all new and re-run
 work; any residual `biodiversity` reference in an old manifest is legacy, not a target.
 
-**Why.** `geo-workflows` holds ONLY NRP-canonical credentials (`aws` + `rclone-config`).
+**Why.** `geo-workflows` holds ONLY NRP-canonical credentials (`aws` + `rclone-config`),
+plus `earthdata`, a fair-use login that reads only public NASA data.
 A confused or compromised job there can damage only *recoverable* NRP-canonical data —
 it cannot reach the app / LLM / oauth / private-data secrets that live in
 `biodiversity`. That confinement is the whole point; **never reintroduce other
@@ -183,7 +184,8 @@ kubectl -n geo-workflows get jobs | grep <name>
 ```
 
 **What's already provisioned there** (manifest: glen-ops `k8s/geo-workflows-provisioning.yaml`):
-- Secrets `aws` (NRP S3) + `rclone-config` (nrp-only). **Nothing else.**
+- Secrets `aws` (NRP S3) + `rclone-config` (nrp-only), and `earthdata` (a `.netrc` for
+  `urs.earthdata.nasa.gov`, created by Carl on 2026-12-19, #1186). **Nothing else.**
 - Orchestrator SAs `cng-datasets-workflow` / `workflow-runner` (create/watch/delete child Jobs).
 - Child job pods run as the `default` SA, **hardened to mount no k8s token** (they need only S3).
 - `rechunk-scratch` PVC (2Ti RWX) for >50Gi scratch (binds once Ceph is healthy).
@@ -192,7 +194,14 @@ kubectl -n geo-workflows get jobs | grep <name>
   job** (a default, not an enforced max; skill `job-troubleshooting`), especially on
   large-completion fan-out jobs. Oversubscribing is antisocial on shared nodes.
 
-**Credentials you have, and the only two you ever need:**
+**Credentials you have, and the only ones you ever need:**
+- **NASA Earthdata (public NASA data behind a login: LP DAAC, NSIDC, ...).** The login is
+  there for NASA's rate limits and fair use, not to protect the data, and Carl approved it
+  for `geo-workflows` (#1186). Reuse it for every NASA import, never ask for a new one.
+  Mount the `earthdata` secret's `.netrc` key at `/root/.netrc` (`defaultMode: 0600`; curl
+  refuses a readable one), then `curl -n -L -b /tmp/ck -c /tmp/ck <url>`, or for GDAL set
+  `GDAL_HTTP_NETRC=YES` and `GDAL_HTTP_COOKIEFILE`/`GDAL_HTTP_COOKIEJAR` to one file. A 401
+  means the account has not authorised that DAAC's app: ask Carl.
 - **Public buckets (almost everything).** Build jobs read and write **NRP only**, with the
   `aws` + `rclone-config` secrets already in `geo-workflows`. Reading public data needs no
   credential at all. Stage raw under `s3://<bucket>/raw/` (Step 1b).
@@ -233,7 +242,7 @@ every namespace. Unowned ConfigMaps never expire: 389 had piled up here by 2026-
   (`scripts/check-configmap-storage.py`) rejects `kubectl create configmap` and
   `kubectl apply -f configmap.yaml` in recipes a PR touches. The generator gap is datasets#390.
 
-⛔ **Never add any other remote or secret to a workflow namespace.** If a job appears to need
+⛔ **Never add any other remote or secret to a workflow namespace** (the three above are all). If a job appears to need
 one, it is out of scope — stop and ask.
 
 ## What You Produce
