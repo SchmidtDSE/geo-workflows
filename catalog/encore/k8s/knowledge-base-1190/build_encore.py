@@ -109,7 +109,8 @@ MOJIBAKE_RUN = re.compile("[\u0080-\u00ff\u0152\u0153\u0160\u0161\u0178\u017d\u0
 
 
 def norm_name(s):
-    return clean(s).rstrip("*").strip()
+    s = clean(s)
+    return None if s is None else s.rstrip("*").strip()
 
 
 class Src:
@@ -317,7 +318,7 @@ def build_new(src, out, tables):
     pm.columns = ["upstream_name", "mechanism", "ecosystem_component", "link_description", "timescale",
                   "direct_or_indirect", "spatial_characteristics", "reference", "long_reference", "article_link"]
     pm.insert(0, "pressure", pm.upstream_name.map(
-        lambda n: None if n is None else PRESSURE_ALIASES.get(norm_name(n), norm_name(n))))
+        lambda n: None if norm_name(n) is None else PRESSURE_ALIASES.get(norm_name(n), norm_name(n))))
     assert set(pm.pressure.dropna()) <= prset, set(pm.pressure.dropna()) - prset
     T["pressure_mechanisms"] = ("13. Pressures to components.csv", pm)
 

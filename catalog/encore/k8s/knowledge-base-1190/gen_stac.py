@@ -253,7 +253,7 @@ def multihash(p):
 
 
 def stac_type(t):
-    return {"string": "string", "Int64": "int64", "int64": "int64", "float64": "double"}[t]
+    return {"string": "string", "str": "string", "Int64": "int64", "int64": "int64", "float64": "double"}[t]
 
 
 def main(work, out):
