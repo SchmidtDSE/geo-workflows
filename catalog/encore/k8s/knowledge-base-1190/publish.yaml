@@ -1,0 +1,96 @@
+# HAND-ROLLED (#1190): the source is a set of spreadsheet and CSV tables with no geometry, which no
+# cng-datasets step converts, and the generator does not write STAC. This job reads the two staged
+# ENCORE zips, converts every table to parquet (build_encore.py), writes the two collections, the new
+# public-encore bucket node, their READMEs and the root catalog with one child link (gen_stac.py),
+# runs the publish guard, and uploads data, upstream documentation and STAC. Scripts are fetched from
+# GitHub at a pinned commit; no ConfigMap.
+#
+# With DRY_RUN=1 it uploads nothing and prints the collections between BEGIN/END markers.
+#   kubectl apply -n geo-workflows -f catalog/encore/k8s/knowledge-base-1190/publish.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: encore-kb-publish
+  namespace: geo-workflows
+  labels: {k8s-app: encore-kb-publish}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: encore-kb-publish}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 1800
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: REPLACE_WITH_COMMIT}
+        - {name: DRY_RUN, value: "0"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=public-encore
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          D=catalog/encore/k8s/knowledge-base-1190
+          mkdir -p /tmp/w /tmp/stac /tmp/scripts /tmp/stac-guard && cd /tmp/w
+          curl -fsSL "$RAW/$D/build_encore.py" -o /tmp/scripts/build_encore.py
+          curl -fsSL "$RAW/$D/gen_stac.py" -o /tmp/scripts/gen_stac.py
+          curl -fsSL "$RAW/catalog/portolan/k8s/agents-md-1057/catalog-agents.md" -o /tmp/scripts/AGENTS.md
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+          python3 -c "import pandas, openpyxl, pyarrow" 2>/dev/null || pip install -q pandas openpyxl pyarrow
+
+          rclone copy "nrp:$B/raw/encore" raw $R
+          python3 /tmp/scripts/build_encore.py raw/ENCORE_data.zip raw/ENCORE_archive_data.zip out
+          cp raw/provenance.json provenance.json
+          rclone cat nrp:public-data/stac/catalog.json > root.json
+          python3 /tmp/scripts/gen_stac.py /tmp/w /tmp/stac
+          python3 - <<'PY'
+          import json
+          old = json.load(open("/tmp/w/root.json")); new = json.load(open("/tmp/stac/root.json"))
+          assert {k: v for k, v in old.items() if k != "links"} == {k: v for k, v in new.items() if k != "links"}, "root fields changed"
+          assert new["links"][:len(old["links"])] == old["links"], "existing root links changed"
+          assert len(new["links"]) - len(old["links"]) in (0, 1), "more than one link added"
+          print("root gate OK:", len(old["links"]), "->", len(new["links"]))
+          PY
+          find /tmp/stac out -type f | sort
+          if [ "$DRY_RUN" = 1 ]; then
+            for f in knowledge-base-2026-05/collection.json knowledge-base-2023/collection.json catalog.json; do
+              echo "BEGIN $f"; cat "/tmp/stac/$f"; echo "END $f"
+            done
+            exit 0
+          fi
+
+          for e in knowledge-base-2026-05 knowledge-base-2023; do
+            rclone copy "out/$e" "nrp:$B/$e" $R
+            rclone copyto "/tmp/stac/$e/README.md" "nrp:$B/$e/README.md" $R
+            rclone copyto /tmp/scripts/AGENTS.md "nrp:$B/$e/AGENTS.md" $R
+            guard_stac "/tmp/stac/$e/collection.json" "nrp:$B/$e/collection.json"
+            rclone copyto "/tmp/stac/$e/collection.json" "nrp:$B/$e/collection.json" $R
+          done
+          rclone copyto /tmp/stac/README.md "nrp:$B/README.md" $R
+          rclone copyto /tmp/scripts/AGENTS.md "nrp:$B/AGENTS.md" $R
+          guard_stac /tmp/stac/catalog.json "nrp:$B/catalog.json"
+          rclone copyto /tmp/stac/catalog.json "nrp:$B/catalog.json" $R
+          # Re-read the root just before writing it, so a link another job added meanwhile is kept.
+          rclone cat nrp:public-data/stac/catalog.json > /tmp/w/root-now.json
+          cmp -s /tmp/w/root.json /tmp/w/root-now.json || { echo "root catalog changed during the run; rerun"; exit 1; }
+          rclone copyto /tmp/stac/root.json nrp:public-data/stac/catalog.json $R
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
