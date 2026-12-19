@@ -82,7 +82,12 @@ FOOTPRINT = (
     "Coverage: the box from 112°W to 103.5°W and 40.5°N to 45.5°N, which holds all of Wyoming and "
     "edges of Idaho, Utah, Colorado, Nebraska, South Dakota and Montana. It is not clipped to the "
     "state, so a Wyoming-only statistic needs a Wyoming mask. The upstream product is global; this "
-    "box, cut from MODIS tiles h09v04 and h10v04, is the only part published here so far.")
+    "box, cut from MODIS tiles h09v04 and h10v04, is the only part published here so far." "\n\n"
+    "Where MODIS detects no vegetation cycle in a year, the product leaves the pixel empty in every "
+    "layer: it records no cycle count of zero. Sparse arid shrubland, such as the Red Desert, the "
+    "Great Divide Basin and the Wind River and Bighorn basins, is mostly empty for that reason, as "
+    "are water and bare ground. An empty cell therefore means no detected cycle or no data, and the "
+    "two cannot be told apart from this product alone.")
 
 DATE_NOTE = (
     "Each value is a day of the year counted from 1 January of the layer's year (1 = 1 January). "
