@@ -48,7 +48,7 @@ spec:
         - |-
           set -euo pipefail
           R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
-          SHA=26379ea9dcb2e4fef8b74acd564132bcbd55fd6e
+          SHA=c56983b0270f34c6241ca3d7ebe4263361d5e61c
           GH=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
           B=public-phenology; P=mcd12q2-061
           LAYERS="greenup midgreenup maturity peak senescence midgreendown dormancy qa-overall numcycles"
