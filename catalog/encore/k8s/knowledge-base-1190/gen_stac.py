@@ -17,6 +17,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 import pandas as pd
 
@@ -301,7 +302,7 @@ def main(work, out):
             key = "doc-" + "".join(ch if ch.isalnum() else "-" for ch in path.stem.lower()).strip("-")
             key = "-".join(filter(None, key.split("-")))
             assets[key] = {
-                "href": f"{PUB}/{edition}/{d['doc']}", "type": MEDIA[path.suffix],
+                "href": f"{PUB}/{edition}/{quote(d['doc'])}", "type": MEDIA[path.suffix],
                 "title": DOC_TITLES[fname],
                 "description": f"Upstream documentation file '{fname}', as ENCORE distributes it with the data.",
                 "roles": ["metadata"], "created": now,
