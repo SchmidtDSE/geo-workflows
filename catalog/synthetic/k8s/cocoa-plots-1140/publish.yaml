@@ -1,0 +1,69 @@
+# HAND-ROLLED: publishes files that come from a private repo (boettiger-lab/glen-benchmark PR #278),
+# which no job can fetch (#1140). The job waits up to 15 minutes for the two parquet files to be
+# copied in with kubectl cp, then sets up public-synthetic, generates the STAC with gen_stac.py
+# (fetched at a pinned commit), runs verify-stac and the publish guard, and uploads. Only the two
+# files the benchmark gives to models are published; gold.json, placement-key.csv and generate.py
+# stay private. The catalog is deliberately not linked from the root catalog.
+#   kubectl apply -n geo-workflows -f catalog/synthetic/k8s/cocoa-plots-1140/publish.yaml
+#   P=$(kubectl get pod -n geo-workflows -l job-name=synthetic-cocoa-plots-publish -o name | cut -d/ -f2)
+#   kubectl cp <dir> geo-workflows/$P:/work/in     # cocoa-plots.parquet + hex/h0=*/data_0.parquet
+#   kubectl exec -n geo-workflows $P -- touch /work/in/READY
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: synthetic-cocoa-plots-publish
+  namespace: geo-workflows
+  labels: {k8s-app: synthetic-cocoa-plots-publish}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: synthetic-cocoa-plots-publish}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: PYTHONPATH, value: /usr/lib/python3/dist-packages}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        - {name: work, mountPath: /work}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          mkdir -p /work/in
+          for i in $(seq 1 90); do [ -f /work/in/READY ] && break; sleep 10; done
+          [ -f /work/in/READY ] || { echo "no files copied in within 15 minutes"; exit 1; }
+          GH=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/1c5b95f678be3421688142897973f07db717c494
+          curl -fsSL $GH/catalog/synthetic/k8s/cocoa-plots-1140/gen_stac.py -o /work/gen_stac.py
+          curl -fsSL $GH/scripts/verify-stac.py -o /work/verify-stac.py
+          curl -fsSL $GH/scripts/stac-publish-guard.py -o /work/guard.py
+          python3 /work/gen_stac.py /work/stac /work/in/cocoa-plots.parquet /work/in/hex
+          python3 /work/verify-stac.py --no-data /work/stac/cocoa-plots/collection.json
+          cng-datasets storage setup-bucket --bucket public-synthetic --remote nrp --verify
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            case "$2" in *.json) ;; *) return 0 ;; esac
+            rclone cat "$2" > /work/live.json 2>/dev/null || : > /work/live.json
+            python3 /work/guard.py "$1" /work/live.json || exit 1
+          }
+          rclone copyto /work/in/cocoa-plots.parquet nrp:public-synthetic/cocoa-plots.parquet $R
+          rclone copy /work/in/hex nrp:public-synthetic/cocoa-plots/hex $R
+          rclone copy /work/stac/cocoa-plots nrp:public-synthetic/cocoa-plots --include '*.md' $R
+          guard_stac /work/stac/cocoa-plots/collection.json nrp:public-synthetic/cocoa-plots/collection.json
+          rclone copyto /work/stac/cocoa-plots/collection.json nrp:public-synthetic/cocoa-plots/collection.json $R
+          rclone copyto /work/stac/catalog.json nrp:public-synthetic/catalog.json $R
+          rclone lsl nrp:public-synthetic
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
+      - {name: work, emptyDir: {}}
