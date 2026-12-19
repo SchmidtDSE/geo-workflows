@@ -1,0 +1,45 @@
+# HAND-ROLLED: deletes s3://public-carbon/rollup-h8/ immediately before it is rebuilt from the
+# ten rebuilt carbon layers, so no file survives for a base cell that no longer has data.
+# Approved by Carl on 2026-12-19 (#1182). Run by run-rollup.sh.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: carbon-1182-purge-rollup-h8
+  namespace: geo-workflows
+  labels: {k8s-app: carbon-1182-purge}
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: carbon-1182-purge}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: purge
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          echo "before: $(rclone lsf -R --files-only nrp:public-carbon/rollup-h8/ | wc -l) files"
+          rclone purge nrp:public-carbon/rollup-h8 --retries 10 --low-level-retries 20 || true
+          left=$(rclone lsf -R --files-only nrp:public-carbon/rollup-h8/ 2>/dev/null | wc -l)
+          echo "after: $left files"
+          [ "$left" -eq 0 ]
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+          limits: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}
