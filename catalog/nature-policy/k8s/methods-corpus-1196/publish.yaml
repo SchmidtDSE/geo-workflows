@@ -1,0 +1,113 @@
+# HAND-ROLLED (#1196): the source is two finished text tables built by the nature-policy project,
+# with no geometry, which no cng-datasets step handles, and the generator does not write STAC. This
+# job creates the new bucket (the generated setup-bucket step, run first because the bucket is
+# new), waits for the two parquet files to be copied into the pod, checks their sha256 against
+# #1196, writes the collection, the public-nature-policy node, READMEs and the root catalog with one
+# child link (gen_stac.py), runs the publish guard, and uploads. The tables are published as
+# received, so nothing is staged under raw/. Copying a local file into the pod is NRP's documented
+# route for local data (never a ConfigMap); gen_stac.py is fetched from GitHub at a pinned commit.
+#
+#   kubectl apply -n geo-workflows -f catalog/nature-policy/k8s/methods-corpus-1196/publish.yaml
+#   POD=$(kubectl -n geo-workflows get pod -l job-name=np-corpus-publish -o name | head -1)
+#   kubectl -n geo-workflows wait --for=condition=Ready $POD --timeout=10m
+#   for f in passages documents; do kubectl -n geo-workflows cp ~/tmp/nature-policy-corpus/$f.parquet ${POD#pod/}:/in/$f.parquet; done
+#   kubectl -n geo-workflows exec ${POD#pod/} -- touch /in/READY
+# With DRY_RUN=1 it uploads nothing and prints the collection.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: np-corpus-publish
+  namespace: geo-workflows
+  labels: {k8s-app: np-corpus-publish}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: np-corpus-publish}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 2400
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: PIN}
+        - {name: DRY_RUN, value: "0"}
+        - {name: BUCKET, value: public-nature-policy}
+        - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
+        - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_PUBLIC_ENDPOINT, value: s3-west.nrp-nautilus.io}
+        - {name: AWS_HTTPS, value: 'false'}
+        - {name: AWS_VIRTUAL_HOSTING, value: 'FALSE'}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        - {name: in, mountPath: /in}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=$BUCKET
+          N=methods-corpus
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          D=catalog/nature-policy/k8s/methods-corpus-1196
+          mkdir -p /tmp/w /tmp/stac /tmp/scripts /tmp/stac-guard
+          curl -fsSL "$RAW/$D/gen_stac.py" -o /tmp/scripts/gen_stac.py
+          curl -fsSL "$RAW/catalog/portolan/k8s/agents-md-1057/catalog-agents.md" -o /tmp/scripts/AGENTS.md
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+          python3 -c "import pandas, pyarrow" 2>/dev/null || pip install -q pandas pyarrow
+          [ "$DRY_RUN" = 1 ] || cng-datasets storage setup-bucket --bucket "$B" --remote nrp --verify
+
+          echo "waiting for the parquet files in /in (touch /in/READY when copied)"
+          timeout 1800 bash -c 'until [ -f /in/READY ]; do sleep 10; done'
+          cd /in
+          sha256sum -c - <<'SUMS'
+          3cdad672fab1c07fb21cd52a42ec909fd7e9ccb1fa762666c5fa44b0450408d1  passages.parquet
+          bc2476925aba348a2284492f80adf5e680726e9cba30d574fec21487adaf99d3  documents.parquet
+          SUMS
+          cp passages.parquet documents.parquet /tmp/w/
+          rclone cat nrp:public-data/stac/catalog.json > /tmp/w/root.json
+          python3 /tmp/scripts/gen_stac.py /tmp/w /tmp/stac
+          python3 - <<'PY'
+          import json
+          old = json.load(open("/tmp/w/root.json")); new = json.load(open("/tmp/stac/root.json"))
+          assert {k: v for k, v in old.items() if k != "links"} == {k: v for k, v in new.items() if k != "links"}, "root fields changed"
+          assert new["links"][:len(old["links"])] == old["links"], "existing root links changed"
+          assert len(new["links"]) - len(old["links"]) in (0, 1), "more than one link added"
+          print("root gate OK:", len(old["links"]), "->", len(new["links"]))
+          PY
+          if [ "$DRY_RUN" = 1 ]; then
+            echo "BEGIN collection.json"; cat /tmp/stac/$N/collection.json; echo "END collection.json"
+            exit 0
+          fi
+
+          for f in passages.parquet documents.parquet; do rclone copyto "/tmp/w/$f" "nrp:$B/$N/$f" $R; done
+          rclone copyto "/tmp/stac/$N/README.md" "nrp:$B/$N/README.md" $R
+          rclone copyto /tmp/scripts/AGENTS.md "nrp:$B/$N/AGENTS.md" $R
+          guard_stac "/tmp/stac/$N/collection.json" "nrp:$B/$N/collection.json"
+          rclone copyto "/tmp/stac/$N/collection.json" "nrp:$B/$N/collection.json" $R
+          rclone copyto /tmp/stac/README.md "nrp:$B/README.md" $R
+          rclone copyto /tmp/scripts/AGENTS.md "nrp:$B/AGENTS.md" $R
+          guard_stac /tmp/stac/catalog.json "nrp:$B/catalog.json"
+          rclone copyto /tmp/stac/catalog.json "nrp:$B/catalog.json" $R
+          # Re-read the root just before writing it, so a link another job added meanwhile is kept.
+          rclone cat nrp:public-data/stac/catalog.json > /tmp/w/root-now.json
+          cmp -s /tmp/w/root.json /tmp/w/root-now.json || { echo "root catalog changed during the run; rerun"; exit 1; }
+          rclone copyto /tmp/stac/root.json nrp:public-data/stac/catalog.json $R
+          rclone lsl "nrp:$B"
+          echo OK
+        resources:
+          requests: {cpu: 500m, memory: 1Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: 500m, memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
+      - {name: in, emptyDir: {sizeLimit: 100Mi}}
