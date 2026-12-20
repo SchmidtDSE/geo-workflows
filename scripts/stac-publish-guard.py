@@ -12,6 +12,7 @@ renames such as Kaiparowits. This guard runs between building the new file and t
 It edits NEW.json in place to KEEP what the new file lacks:
   * style assets (`style` role), `renders`, and the render extension (#881)
   * the `thumbnail` asset, when the new file has none (#889)
+  * `table:primary_key` and `glen:hex` on an asset the new file keeps but left them off (#1193)
   * `rel: pmtiles` links whose file is still a PMTiles asset of the new collection (#890)
   * the `rel: describedby` link to the node's own README.md, beside its STAC file (#761)
   * the `rel: agents` link to the node's own AGENTS.md, beside its STAC file (#1057)
@@ -161,6 +162,16 @@ def guard(new: dict, live: dict, allow: set[str]) -> tuple[list[str], list[str]]
         if thumbs:
             assets.update(thumbs)
             kept.append(f"{len(thumbs)} thumbnail(s)")
+
+    region = 0  # #1193: region keys are set once by a backfill; a regenerated file lacks them
+    for k, a in assets.items():
+        was = live.get("assets", {}).get(k) or {}
+        for field in ("table:primary_key", "glen:hex"):
+            if field in was and field not in a:
+                a[field] = json.loads(json.dumps(was[field]))
+                region += 1
+    if region:
+        kept.append(f"{region} region key field(s)")
 
     tiles = {_absolute(new, a.get("href")) for a in assets.values() if _is_pmtiles(a)}
     have = {_absolute(new, l.get("href")) for l in new.get("links", []) if l.get("rel") == "pmtiles"}
