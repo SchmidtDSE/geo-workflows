@@ -21,9 +21,10 @@ BUCKET = "public-nature-policy"
 PUB = f"https://s3-west.nrp-nautilus.io/{BUCKET}"
 ROOT = "https://s3-west.nrp-nautilus.io/public-data/stac/catalog.json"
 NAME = "methods-corpus"
-BUILD = "https://github.com/SchmidtDSE/nature-policy/blob/cfeb4e998991b9cae8b3ccbe108f8f3f421cba94/corpus/build.py"
+BUILD = "https://github.com/SchmidtDSE/nature-policy/blob/0352252721090dcc59fac05180bec7e32beaa1ba/corpus/build.py"
 BUILT = "2026-12-20"
-VERSION = "2026-12-20-r2"  # second build that day: running heads and empty "()" footnote calls removed
+VERSION = "2026-12-20-r3"  # third build that day: running heads, page numbers, empty "()" footnote calls,
+                           # soft hyphens and table-of-contents backspaces removed
 EURLEX_NOTICE = "https://eur-lex.europa.eu/content/legal-notice/legal-notice.html"
 EU_DECISION = "https://eur-lex.europa.eu/eli/dec/2011/833/oj"
 CC_BY = "https://creativecommons.org/licenses/by/4.0/"
@@ -125,7 +126,7 @@ def main(work, out):
         "The EU law texts were taken from EUR-Lex HTML. Only the Official Journal text of EU law is authentic; the "
         "consolidated EUDR is a documentation tool with no legal effect. The Nature Positive Initiative documents "
         "were taken from their PDFs, page by page, so page headers and figure text appear in some passages.\n\n"
-        f"The corpus was built on {BUILT} (revision 2) by the nature-policy project's corpus/build.py ({BUILD}) and is "
+        f"The corpus was built on {BUILT} (revision 3) by the nature-policy project's corpus/build.py ({BUILD}) and is "
         "published here unchanged.\n\n"
         "Licence: mixed, set by each source and recorded per document in documents.licence. The EU law texts may be "
         "reused under the EUR-Lex reuse policy (Commission Decision 2011/833/EU on the reuse of Commission documents), "

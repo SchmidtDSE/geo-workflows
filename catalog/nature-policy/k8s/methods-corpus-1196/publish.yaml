@@ -8,23 +8,23 @@
 # route for local data (never a ConfigMap); gen_stac.py is fetched from GitHub at a pinned commit.
 #
 #   kubectl apply -n geo-workflows -f catalog/nature-policy/k8s/methods-corpus-1196/publish.yaml
-#   POD=$(kubectl -n geo-workflows get pod -l job-name=np-corpus-publish-r2 -o name | head -1)
+#   POD=$(kubectl -n geo-workflows get pod -l job-name=np-corpus-publish-r3 -o name | head -1)
 #   kubectl -n geo-workflows wait --for=condition=Ready $POD --timeout=10m
 #   for f in passages documents; do kubectl -n geo-workflows cp ~/tmp/nature-policy-corpus/$f.parquet ${POD#pod/}:/in/$f.parquet; done
 #   kubectl -n geo-workflows exec ${POD#pod/} -- touch /in/READY
-# Revision 2 (2026-12-20) replaces the first build in place; the job name carries the revision.
+# Revision 3 (2026-12-20) replaces the earlier builds in place; the job name carries the revision.
 # With DRY_RUN=1 it uploads nothing and prints the collection.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: np-corpus-publish-r2
+  name: np-corpus-publish-r3
   namespace: geo-workflows
-  labels: {k8s-app: np-corpus-publish-r2}
+  labels: {k8s-app: np-corpus-publish-r3}
 spec:
   backoffLimit: 0
   ttlSecondsAfterFinished: 10800
   template:
-    metadata: {labels: {k8s-app: np-corpus-publish-r2}}
+    metadata: {labels: {k8s-app: np-corpus-publish-r3}}
     spec:
       restartPolicy: Never
       priorityClassName: opportunistic
@@ -72,7 +72,7 @@ spec:
           timeout 1800 bash -c 'until [ -f /in/READY ]; do sleep 10; done'
           cd /in
           sha256sum -c - <<'SUMS'
-          ed938229266c6ab19952bb181a65b5261f7920010ec5b9899bce0e62b534a7b7  passages.parquet
+          4ae039a86597c8223ea89d270fe6d3c36b1e347e1435e48caa630295669230a4  passages.parquet
           15bd6fddfe3ae46185953de530e3c2402496f922a6556498220c66b1a87442bf  documents.parquet
           SUMS
           cp passages.parquet documents.parquet /tmp/w/
