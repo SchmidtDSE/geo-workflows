@@ -400,9 +400,16 @@ pods in batches: one multi-MB submit is too large for the API.
 With `--backend armada` (or `auto`) the CLI emits `armada-<name>-<step>.yaml` for every step
 alongside the k8s manifests. **Run them with `scripts/armada-run.py <recipe-dir> -c <context>`**:
 it submits each step in dependency order, waits on Armada's job-set state (not on pods, which
-Armada deletes minutes after they finish), submits thousand-job files in batches, resubmits
-failed jobs (`--retries`, default 2) and stops on what still fails. `--dry-run` prints the plan,
-and `--from <step>` resumes. Don't hand-submit step by step or write your own batch loop (#1104).
+Armada deletes minutes after they finish), resubmits failed jobs (`--retries`, default 2) and
+stops on what still fails. `--dry-run` prints the plan, and `--from <step>` resumes. Don't
+hand-submit step by step or write your own batch loop (#1104).
+
+⛔ **Never let Armada start thousands of short pods at once.** NRP's queues run Armada's
+default settings, so nothing paces them: on 2026-12-16 23k one-minute jobs became pods whose
+etcd churn stopped NRP's control plane for an hour (datasets#393). `armada-run.py` keeps at most
+`--max-in-flight` (200) jobs unfinished and refuses a step of more than `--max-jobs` (1000) pods;
+bundle short jobs with `--per-job K` so each pod runs 10+ minutes (under 30 keeps it inside
+NRP's usage-check exemption). It must stay running while it feeds a step: run it in tmux.
 
 ⛔ **Load skill `armada-pipeline` before your first `armadactl` command, not after it hangs** —
 auth is a device-code flow, not the documented PKCE one, and the code expires in 60 seconds. It
