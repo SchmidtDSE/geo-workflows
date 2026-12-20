@@ -996,6 +996,50 @@ def check_pmtiles_link(doc: dict) -> list[Finding]:
     return out
 
 
+def check_region_keys(doc: dict) -> list[Finding]:
+    """Region keys (#1193): a PMTiles asset may name the property that identifies one
+    feature (`table:primary_key`) and its hex counterpart (`glen:hex: {asset, key}`), so
+    glen can use the layer as a region with no app config. Optional, but when present the
+    names must resolve: a wrong one silently gives an empty region. Reads the resolved doc."""
+    out = []
+    assets = doc.get("assets", {}) or {}
+    cols = lambda a: {c.get("name") for c in a.get("table:columns", []) or [] if isinstance(c, dict)}
+    for key, a in assets.items():
+        pk, gh = a.get("table:primary_key"), a.get("glen:hex")
+        if pk is not None:
+            if not isinstance(pk, str) or not pk:
+                out.append(Finding(HARD, "primary-key-malformed",
+                                   f"asset '{key}': table:primary_key must be one column name."))
+            elif cols(a) and pk not in cols(a):
+                out.append(Finding(HARD, "primary-key-not-a-column",
+                                   f"asset '{key}': table:primary_key '{pk}' is not one of its columns."))
+        if gh is None:
+            continue
+        if not is_pmtiles(a):
+            out.append(Finding(HARD, "glen-hex-not-on-pmtiles",
+                               f"asset '{key}': glen:hex belongs on a PMTiles asset."))
+        if not pk:
+            out.append(Finding(HARD, "glen-hex-without-primary-key",
+                               f"asset '{key}': glen:hex needs table:primary_key, the tile "
+                               f"property whose value is looked up in the hex key column."))
+        if not (isinstance(gh, dict) and isinstance(gh.get("asset"), str)
+                and isinstance(gh.get("key"), str)):
+            out.append(Finding(HARD, "glen-hex-malformed",
+                               f"asset '{key}': glen:hex must be {{\"asset\": <hex asset key>, "
+                               f"\"key\": <column>}}."))
+            continue
+        hex_asset = assets.get(gh["asset"])
+        if hex_asset is None or not is_hex_asset(gh["asset"], hex_asset):
+            out.append(Finding(HARD, "glen-hex-asset-missing",
+                               f"asset '{key}': glen:hex names '{gh['asset']}', which is not a "
+                               f"hex asset in this collection."))
+        elif gh["key"] not in cols(hex_asset):
+            out.append(Finding(HARD, "glen-hex-key-not-a-column",
+                               f"asset '{key}': glen:hex key '{gh['key']}' is not a column of "
+                               f"'{gh['asset']}'."))
+    return out
+
+
 def check_column_description_consistency(doc: dict) -> list[Finding]:
     """One text per column NAME per collection — the mcp-data-server#303 fold.
 
@@ -1878,6 +1922,7 @@ STATIC_CHECKS = [
     check_table_columns_placement,
     check_parquet_columns_shape,
     check_pmtiles_link,
+    check_region_keys,
     check_thumbnail,
     check_citation,
     check_portolan_metadata,

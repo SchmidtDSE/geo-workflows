@@ -1677,3 +1677,36 @@ class TestFileSize(unittest.TestCase):
         def boom(u):
             raise OSError("timeout")
         self.assertEqual(self.codes(boom), ["file-size-unchecked"])
+
+
+class RegionKeys(unittest.TestCase):  # #1193
+    def doc(self, **tiles):
+        cols = [{"name": "ID", "type": "int64"}, {"name": "h8", "type": "uint64"},
+                {"name": "h0", "type": "int64"}]
+        return {"assets": {
+            "d-pmtiles": {"href": "https://x/d.pmtiles", "type": "application/vnd.pmtiles",
+                          "table:columns": [{"name": "ID", "type": "Number"}], **tiles},
+            "d-hex": {"href": "https://x/d/hex/h0=*/data_0.parquet",
+                      "type": "application/vnd.apache.parquet", "table:columns": cols}}}
+
+    def codes(self, doc):
+        return {f.code for f in vs.check_region_keys(doc)}
+
+    def test_absent_is_fine(self):
+        self.assertEqual(self.codes(self.doc()), set())
+
+    def test_valid(self):
+        d = self.doc(**{"table:primary_key": "ID", "glen:hex": {"asset": "d-hex", "key": "ID"}})
+        self.assertEqual(self.codes(d), set())
+
+    def test_wrong_names(self):
+        d = self.doc(**{"table:primary_key": "X", "glen:hex": {"asset": "d-hex", "key": "Y"}})
+        self.assertEqual(self.codes(d), {"primary-key-not-a-column", "glen-hex-key-not-a-column"})
+        d = self.doc(**{"table:primary_key": "ID", "glen:hex": {"asset": "nope", "key": "ID"}})
+        self.assertEqual(self.codes(d), {"glen-hex-asset-missing"})
+
+    def test_needs_primary_key_and_shape(self):
+        self.assertEqual(self.codes(self.doc(**{"glen:hex": {"asset": "d-hex", "key": "ID"}})),
+                         {"glen-hex-without-primary-key"})
+        self.assertEqual(self.codes(self.doc(**{"table:primary_key": "ID", "glen:hex": "d-hex"})),
+                         {"glen-hex-malformed"})

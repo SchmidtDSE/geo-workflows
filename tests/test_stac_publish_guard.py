@@ -342,3 +342,23 @@ class CheckScript(unittest.TestCase):
 
     def test_upload_of_other_files_without_a_collection_is_not_a_writer(self):
         self.assertFalse(chk.is_unguarded_writer("rclone copyto /tmp/d.parquet nrp:public-x/d.parquet\n"))
+
+
+class RegionKeys(unittest.TestCase):  # #1193
+    def test_keeps_region_keys_a_regenerated_file_lacks(self):
+        old = live()
+        old["assets"]["d-pmtiles"]["table:primary_key"] = "a"
+        old["assets"]["d-pmtiles"]["glen:hex"] = {"asset": "d-hex", "key": "a"}
+        new = live()
+        kept, refused = g.guard(new, old, set())
+        self.assertEqual(new["assets"]["d-pmtiles"]["glen:hex"], {"asset": "d-hex", "key": "a"})
+        self.assertEqual(new["assets"]["d-pmtiles"]["table:primary_key"], "a")
+        self.assertIn("2 region key field(s)", kept)
+
+    def test_new_value_wins(self):
+        old = live()
+        old["assets"]["d-pmtiles"]["table:primary_key"] = "a"
+        new = live()
+        new["assets"]["d-pmtiles"]["table:primary_key"] = "b"
+        g.guard(new, old, set())
+        self.assertEqual(new["assets"]["d-pmtiles"]["table:primary_key"], "b")
