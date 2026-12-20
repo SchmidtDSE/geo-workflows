@@ -1,0 +1,55 @@
+# HAND-ROLLED: edits seven live collections in place (licence-886 pattern) to add region keys
+# (#1193). set_region_keys.py holds the mappings; the guard and the script are fetched at a pin.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: region-keys-1193-publish
+  namespace: geo-workflows
+  labels: {k8s-app: region-keys-1193-publish}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: region-keys-1193-publish}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1200
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20"
+          GH=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/479db33f3e8a8a22c7d158b2d44944d8d6a997d0
+          mkdir -p /tmp/stac-guard
+          curl -fsSL $GH/scripts/stac-publish-guard.py -o /tmp/stac-guard/guard.py
+          curl -fsSL $GH/catalog/portolan/k8s/region-keys-1193/set_region_keys.py -o /tmp/set_region_keys.py
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+          for p in public-wdpa/wdoecm-may-2026 public-indigenous/landmark/iplc-poly public-wetlands/ramsar \
+                   public-hydrobasins public-ecoregion/wwf-ecoregions-2017 public-high-seas/meow public-high-seas/iho; do
+            rclone cat nrp:$p/collection.json > /tmp/c.json
+            python3 /tmp/set_region_keys.py $p /tmp/c.json
+            guard_stac /tmp/c.json nrp:$p/collection.json
+            rclone copyto /tmp/c.json nrp:$p/collection.json $R
+            echo "OK $p"
+          done
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+          limits: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
