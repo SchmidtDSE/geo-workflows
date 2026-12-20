@@ -35,7 +35,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 8c4a24546ded956bec85d092968164d0b3c6a64f}
+        - {name: SHA, value: de4d2b74583021fbd25f8768b73a7a1d8c9ff7ff}
         - {name: DRY_RUN, value: "0"}
         - {name: BUCKET, value: public-nature-policy}
         - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
