@@ -24,7 +24,8 @@ missing slices per 3,780 (~0.1%). See "Closing the retry loop" below; you no lon
 the gap-fill by hand for a raster hex build.
 
 The real reason is that Armada is not bound by the k8s indexed-Job completion cap (~200, an etcd
-pressure limit). Millions of completions are fine. ⛔ For a vector hex, that means raising
+pressure limit). Many thousands of completions are fine, **but not all at once and not as
+one-minute pods**: see "Feeding Armada" below. ⛔ For a vector hex, that means raising
 `--max-completions` yourself: the generator keeps the k8s default of 200 on the Armada backend
 (#1104). That makes **microslicing** practical, and
 microslicing improves four things at once:
@@ -276,9 +277,31 @@ scripts/armada-run.py catalog/<dataset>/k8s/<name> -c nrp --from hex  # resume a
 
 It runs steps in dependency order (independent ones concurrently), gives each run its own
 job-set suffix so a rerun never mixes with an earlier attempt, decides completion from
-`armadactl watch --exit-if-inactive` counts, submits big files in batches of 500 (Armada then
-paces them by capacity; #1104 found no client-side window beat that), and resubmits failed jobs
-(the generic gap-fill) before stopping. The manual equivalent, for reference only:
+`armadactl watch --exit-if-inactive` counts, feeds each step through a window (below), and
+resubmits failed jobs (the generic gap-fill) before stopping.
+
+### Feeding Armada: a window and bundles, never everything at once
+
+NRP's Armada runs with default settings, so it paces nothing: small pods fit almost anywhere
+and start as fast as they are submitted. On 2026-12-16 about 29k ~75 s raster chunks went in,
+23k within two minutes, and the etcd writes of that pod churn stopped NRP's control plane for an
+hour (datasets#393). NRP tried a 1 pod/s, burst-200 queue limit and could not make it hold, so
+the pacing is ours. NRP asked for at most ~200 pods at once and jobs of 10+ minutes.
+
+- `--max-in-flight N` (default 200): at most N jobs of a step are submitted and unfinished at
+  any moment; the next batch goes in as earlier ones end. (#1104 submitted everything and let
+  Armada pace it; that is what flooded.)
+- `--per-job K`: K consecutive jobs share one pod and run in turn: same pod size, K× the
+  runtime, 1/K the pods. Pick K for 10–30 minutes per pod from the measured chunk time (30 to
+  110 s raster chunks: K=12). A bundle runs every job even when one fails, exits non-zero, and is
+  retried whole. Jobs that differ in more than their command cannot be bundled.
+- `--max-jobs M` (default 1000): a step over M pods is refused. Bundle it, or raise the limit
+  only when the pods are already long.
+
+The window needs `armada-run.py` alive while a step is fed, so run it in tmux. If it dies, the
+jobs already submitted finish and nothing more is submitted: it fails safe. Rerunning a step
+resubmits all of it; for chunked hex, resume with a gap-fill that reads the chunk markers.
+The generator-side fix (`--chunks-per-job`) is datasets#393. The manual equivalent, for reference only:
 
 ```bash
 armadactl submit catalog/<dataset>/k8s/<name>/armada-<name>-setup-bucket.yaml
