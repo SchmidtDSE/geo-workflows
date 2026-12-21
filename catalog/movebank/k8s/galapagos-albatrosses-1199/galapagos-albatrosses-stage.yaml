@@ -1,0 +1,81 @@
+# HAND-ROLLED (#1199): cng-datasets has no step that fetches from the Movebank Data Repository.
+# Creates the new public-movebank bucket (setup-bucket, run first because the bucket is new), then
+# stages the CC0 data package doi:10.5441/001/1.3hp3s250 (Movebank study 2911040):
+#   s3://public-movebank/raw/galapagos-albatrosses/events.csv          "Galapagos Albatrosses.csv"
+#   s3://public-movebank/raw/galapagos-albatrosses/reference-data.csv  "Galapagos Albatrosses-reference-data.csv"
+#   s3://public-movebank/raw/galapagos-albatrosses/README.txt          the package README
+#   s3://public-movebank/raw/galapagos-albatrosses/provenance.json     access time, sizes, md5, sha256
+# Each file's MD5 is checked against the repository's own checksum before upload.
+#   kubectl apply -n geo-workflows -f catalog/movebank/k8s/galapagos-albatrosses-1199/galapagos-albatrosses-stage.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: galapagos-albatrosses-stage
+  namespace: geo-workflows
+  labels: {k8s-app: galapagos-albatrosses-stage}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: galapagos-albatrosses-stage}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 1800
+      automountServiceAccountToken: false
+      containers:
+      - name: stage
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: BUCKET, value: public-movebank}
+        - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
+        - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_PUBLIC_ENDPOINT, value: s3-west.nrp-nautilus.io}
+        - {name: AWS_HTTPS, value: 'false'}
+        - {name: AWS_VIRTUAL_HOSTING, value: 'FALSE'}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          cng-datasets storage setup-bucket --bucket "$BUCKET" --remote nrp --verify
+          mkdir -p /tmp/out && cd /tmp/out
+          API=https://datarepository.movebank.org/server/api/core/bitstreams
+          ACCESSED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          # bitstream uuid, staged name, upstream md5
+          while read -r uuid name md5; do
+            curl -fsSL --retry 5 -o "$name" "$API/$uuid/content"
+            echo "$md5  $name" | md5sum -c -
+          done <<'LIST'
+          72f33630-876d-44a1-92c8-7ff15e252162 events.csv 58db522aad986876a4f66d70acc11c0e
+          31195e85-b702-4e5f-b6ac-1c5f977e3f2e reference-data.csv 075589bf146b2ed69b9629c22518c717
+          d4c368f9-2842-4c82-84e6-003f8fbc6147 README.txt e0185d7299bae71b2839e5dba836f09b
+          LIST
+          ACCESSED="$ACCESSED" python3 - <<'PY'
+          import hashlib, json, os
+          up = {"events.csv": "Galapagos Albatrosses.csv",
+                "reference-data.csv": "Galapagos Albatrosses-reference-data.csv",
+                "README.txt": "README.txt"}
+          files = {}
+          for f, u in up.items():
+              b = open(f, "rb").read()
+              files[f] = {"upstream_name": u, "size": len(b),
+                          "md5": hashlib.md5(b).hexdigest(), "sha256": hashlib.sha256(b).hexdigest()}
+          json.dump({"doi": "10.5441/001/1.3hp3s250",
+                     "landing_page": "https://doi.org/10.5441/001/1.3hp3s250",
+                     "movebank_study_id": 2911040, "accessed": os.environ["ACCESSED"],
+                     "files": files}, open("provenance.json", "w"), indent=1)
+          print(open("provenance.json").read())
+          PY
+          rclone copy . "nrp:$BUCKET/raw/galapagos-albatrosses" --retries 10 --low-level-retries 20
+          rclone lsl "nrp:$BUCKET/raw/galapagos-albatrosses"
+          echo OK
+        resources:
+          requests: {cpu: 500m, memory: 1Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: 500m, memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
