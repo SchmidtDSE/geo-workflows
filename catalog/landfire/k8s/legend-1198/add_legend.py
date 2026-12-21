@@ -88,8 +88,13 @@ def main(coll_path, col, href, out, zip_url=None):
     code_type = dictionary[col]["type"]
     attrs = evt_attributes(zip_url) if zip_url else None
     names = ["name", "description", "color"] + (["lifeform", "physiognomy", "veg_group"] if attrs else [])
+    # Only the codes the hex data holds: the dictionary's `values` is checked against the
+    # legend's code column, and a class absent from the data has nothing to join to.
+    present = set(dictionary[col].get("values") or [])
     rows = []
     for c in sorted(classes_of(d), key=lambda c: c["value"]):
+        if present and int(c["value"]) not in present:
+            continue
         r = [int(c["value"]), c.get("title") or c["name"], c.get("description"),
              f"#{c['color_hint']}" if c.get("color_hint") else None]
         if attrs:
@@ -122,6 +127,12 @@ def main(coll_path, col, href, out, zip_url=None):
         "created": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "table:columns": [{"name": col, "type": code_type}] + [{"name": n, "type": "string"} for n in names],
     }
+    # A parquet asset with no column list of its own is described by the whole dictionary,
+    # so pin each one to its own columns before the legend's join the dictionary.
+    for k, a in d["assets"].items():
+        if k != key and a.get("type") == "application/x-parquet" and "table:columns" not in a:
+            a["table:columns"] = [{"name": c["name"], "type": c["type"]}
+                                  for c in d["table:columns"] if c["name"] not in LEGEND_COLUMNS]
     for n in names:
         if n not in dictionary:
             t, desc = LEGEND_COLUMNS[n]
