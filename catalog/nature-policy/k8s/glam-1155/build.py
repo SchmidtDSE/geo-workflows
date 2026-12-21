@@ -87,8 +87,8 @@ DESC = {
     "eco_id": "Ecoregion identifier in the WWF terrestrial ecoregions of Olson et al. (2001), combining the realm, "
               "biome and ecoregion numbers, for example 10101. These are not the identifiers of the 2017 ecoregions.",
     "eco_name": "Ecoregion name (Olson et al. 2001).",
-    "species_group": "Species group the factor covers.",
-    "kingdom": "Kingdom the factor covers. Empty where the factor covers a single species group or all species together.",
+    "species_group": "Species group the factor covers: one of the five groups, or in the aggregated tables the kingdom (Animalia, Plantae) or the domain (Eukaryota, all species together).",
+    "kingdom": "Kingdom the factor or its species group belongs to. Empty in the tables for all species together (domain Eukaryota).",
     "habitat_id": "Identifier of the land use class, as used in GLAM's land_use.tif. A value ending in .5 is a merged "
                   "class combining the two classes with the identifiers either side of it.",
     "habitat": "Land use type and intensity, for example Cropland_Intense. Types: cropland, pasture, plantation, "
@@ -97,8 +97,12 @@ DESC = {
     "objectid": "Object identifier of the country in GLAM's country boundaries.",
     "iso3cd": "ISO 3166-1 alpha-3 code of the country.",
     "romnam": "Romanized name of the country.",
-    "m49code": "UN M49 code of the country.",
-    "weighting": "What the globally aggregated factors were weighted by.",
+    "m49code": "UN M49 country code (3 digits), stored as a number without its leading zeros, so 4 is 004, Afghanistan. It names the same country as iso3cd and romnam.",
+    "weighting": "What the ecoregion factors were weighted by when aggregated to the globe: the area of current "
+                 "land use of the class (land_use) or the ecoregion's area (ecoregion_area).",
+    "quality": "Data quality of the globally aggregated factors. Values: original=mostly original estimates, with "
+               "proxies only where there is current land use; proxy=proxies used even where there is no current "
+               "land use.",
     "quality_reg": "Data quality of the regional factors. Values: " + "; ".join(f"{k}={v}" for k, v in QUALITY.items()) + ".",
     "quality_glo": "Data quality of the global factors. Values: " + "; ".join(f"{k}={v}" for k, v in QUALITY.items()) + ".",
 }
@@ -123,7 +127,8 @@ def main(work, out):
     con = duckdb.connect()
     q = lambda s: con.sql(s).fetchall()
 
-    schemas, counts = {}, {}
+    # Pass 1: decode to UTF-8 and detect each table's column types.
+    detected = {}
     for stem in TABLES:
         raw = (W / f"{stem}.csv").read_bytes()
         if not raw.isascii():  # Latin-1 as the record says: such bytes are not also valid UTF-8
@@ -134,9 +139,30 @@ def main(work, out):
                 pass
         utf8 = W / f"{stem}.utf8.csv"
         utf8.write_text(raw.decode("latin-1"), encoding="utf-8")
-        cols = [c for (c,) in q(f"SELECT column_name FROM (DESCRIBE SELECT * FROM read_csv('{utf8}', header=true))")]
-        fnn = ", force_not_null=['realm']" if "realm" in cols else ""
-        rel = f"read_csv('{utf8}', header=true, nullstr='NA'{fnn})"
+        # Types as DuckDB detects them with NA read as missing; then read every column as text and
+        # apply NA -> NULL and the cast to every column but realm, where NA is the Nearctic.
+        # (force_not_null cannot do this: it turns a matched NA into an empty string.)
+        detected[stem] = q(f"SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM "
+                           f"read_csv('{utf8}', header=true, nullstr='NA'))")
+    # One type per column name across the nine tables: a column that is whole numbers in one table
+    # and decimals in another (habitat_id, whose merged classes end in .5) is DOUBLE in all of them.
+    unified = {}
+    for stem in TABLES:
+        for c, t in detected[stem]:
+            u = unified.setdefault(c, t)
+            if u != t:
+                assert {u, t} <= {"BIGINT", "DOUBLE"}, (c, u, t, stem)
+                unified[c] = "DOUBLE"
+
+    # Pass 2: convert.
+    schemas, counts = {}, {}
+    for stem in TABLES:
+        utf8 = W / f"{stem}.utf8.csv"
+        types = [(c, unified[c]) for c, _ in detected[stem]]
+        cols = [c for c, _ in types]
+        sel = ", ".join('"realm"' if c == "realm" else f"CAST(NULLIF(\"{c}\", 'NA') AS {t}) AS \"{c}\""
+                        for c, t in types)
+        rel = f"(SELECT {sel} FROM read_csv('{utf8}', header=true, all_varchar=true))"
         order = ", ".join(f'"{c}"' for c in SORT if c in cols)
         con.sql(f"COPY (SELECT * FROM {rel} ORDER BY {order}) TO '{D / (stem + '.parquet')}' "
                 f"(FORMAT parquet, COMPRESSION zstd)")
@@ -173,13 +199,14 @@ def main(work, out):
         return sorted(vals)
 
     coded = {c: distinct(c) for c in ("realm", "biome", "species_group", "kingdom", "habitat", "weighting",
-                                      "quality_reg", "quality_glo") if c in allcols}
+                                      "quality", "quality_reg", "quality_glo") if c in allcols}
+    assert set(coded["quality"]) <= {"original", "proxy"}, coded["quality"]
+    assert set(coded["weighting"]) <= {"land_use", "ecoregion_area"}, coded["weighting"]
     assert set(coded.get("biome", [])) <= set(BIOMES), coded.get("biome")
     for c in ("quality_reg", "quality_glo"):
         assert set(coded[c]) <= set(QUALITY), (c, coded[c])
     DESC["species_group"] += " Values: " + ", ".join(coded["species_group"]) + "."
     DESC["kingdom"] += " Values: " + ", ".join(coded["kingdom"]) + "."
-    DESC["weighting"] += " Values: " + ", ".join(coded["weighting"]) + "."
 
     dictionary = []
     for c, st in allcols.items():
