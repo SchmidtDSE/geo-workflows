@@ -314,7 +314,7 @@ def main(work, out):
                                 f"one cell, so count(*) counts fixes and count(DISTINCT "
                                 f"\"individual-local-identifier\") counts birds, at any resolution. Fixes are "
                                 f"90 minutes apart, so a count of fixes measures time spent in a cell. The "
-                                f"{nfail:,} failed fixes have no cell and are only in the GeoParquet."),
+                                f"{nfail:,} failed fixes have no location, so they have no hex cell and are only in the GeoParquet."),
                 "roles": ["data"], "h3:native_resolution": 10, "h3:parent_resolutions": [9, 8, 0],
                 "storage:refs": ["nrp"], "table:columns": hex_cols,
                 "created": max(sums[k]["created"] for k in hexfiles),
