@@ -29,7 +29,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 54ca4fe516b4f69b3e0f228f4cef03b6193595d9}
+        - {name: SHA, value: 0c2bdf7bb7c0d3e0807d1328fa07d54183a426b3}
         - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
         - {name: DUCKDB_TEMP, value: /tmp/duck}
         - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
