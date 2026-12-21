@@ -5,7 +5,8 @@ Usage: merge.py MANIFEST.json OUT.parquet
 
 Reads every s3://public-movebank/raw/mdr/<key>/parts/*.parquet written by stage_extract.py over the
 internal endpoint, adds each package's DOI, title, citation and licence from the manifest, and
-writes one parquet sorted by package, animal and time, with plain longitude and latitude columns.
+writes one GeoParquet sorted by package, animal and time, with a point geometry (geom) beside the
+longitude and latitude columns.
 cng-datasets then builds the GeoParquet and hex from it.
 
 Rows whose coordinates are outside -180..180 / -90..90 cannot be placed and are left out; their
@@ -39,6 +40,7 @@ def main(manifest, out):
     con.execute(f"SET memory_limit='{os.environ.get('DUCKDB_MEMORY_LIMIT', '12GB')}'")
     con.execute(f"SET temp_directory='{os.environ.get('DUCKDB_TEMP', '/tmp/duck')}'")
     con.execute("SET preserve_insertion_order=false")
+    con.execute("INSTALL spatial; LOAD spatial")
     if "AWS_ACCESS_KEY_ID" in os.environ:
         con.execute(f"""CREATE SECRET nrp (TYPE s3, KEY_ID '{os.environ["AWS_ACCESS_KEY_ID"]}',
             SECRET '{os.environ["AWS_SECRET_ACCESS_KEY"]}', ENDPOINT 'rook-ceph-rgw-nautiluss3.rook',
@@ -58,7 +60,8 @@ def main(manifest, out):
                coalesce(r.study_name, k.package_title) AS study_name,
                r.individual_local_identifier, r.tag_local_identifier, r.individual_taxon_canonical_name,
                nullif(trim(r.sensor_type, '"'), '') AS sensor_type,
-               r.timestamp, r.location_long, r.location_lat, r.visible, r.event_id, r.source_file
+               r.timestamp, r.location_long, r.location_lat, r.visible, r.event_id, r.source_file,
+               ST_Point(r.location_long, r.location_lat) AS geom
         FROM parts r JOIN packages k USING (package)
         WHERE abs(r.location_long) <= 180 AND abs(r.location_lat) <= 90
         ORDER BY r.package, r.individual_local_identifier, r.timestamp

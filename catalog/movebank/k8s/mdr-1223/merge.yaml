@@ -7,7 +7,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: mdr-merge
+  name: mdr-merge-2
   namespace: geo-workflows
   labels: {k8s-app: mdr-merge}
 spec:
@@ -46,7 +46,7 @@ spec:
           rclone copyto nrp:public-movebank/raw/mdr/manifest.json manifest.json --retries 10
           # Every package must be staged first.
           N=$(python3 -I -c "import json;print(len(json.load(open('manifest.json'))['packages']))")
-          D=$(rclone lsf -R --include '*/_DONE' nrp:public-movebank/raw/mdr | wc -l)
+          D=$(rclone lsf -R --files-only nrp:public-movebank/raw/mdr | grep -c '^[^/]*/_DONE$' || true)
           echo "packages $N, staged $D"; [ "$N" = "$D" ]
           python3 -I merge.py manifest.json /tmp/s/locations.parquet
           rclone copyto /tmp/s/locations.parquet nrp:public-movebank/raw/mdr/locations.parquet --retries 10
