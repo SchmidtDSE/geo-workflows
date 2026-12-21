@@ -1,0 +1,106 @@
+# HAND-ROLLED (#1155): the source is nine plain CSV tables with no geometry, which no cng-datasets
+# step converts, and the generator does not write STAC. This job downloads the nine factor tables
+# of Zenodo record 10114493, checks each against Zenodo's MD5, converts them to UTF-8 parquet
+# (build.py), writes the collection nature-policy/glam-1.0 and adds one child link and one README
+# row to the live public-nature-policy node, runs the publish guard, and uploads. The files are
+# 33 MB and are converted in the pod straight from Zenodo, so nothing is staged under raw/.
+# build.py is fetched from GitHub at a pinned commit; no ConfigMap.
+#
+# With DRY_RUN=1 it uploads nothing and prints the collection between BEGIN/END markers.
+#   kubectl apply -n geo-workflows -f catalog/nature-policy/k8s/glam-1155/publish.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: glam-publish
+  namespace: geo-workflows
+  labels: {k8s-app: glam-publish}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: glam-publish}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 3600
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: a2b5117768b28447e9c9c723e6f1b77b3692e798}
+        - {name: DRY_RUN, value: "0"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=public-nature-policy
+          N=glam-1.0
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/w /tmp/out /tmp/scripts /tmp/stac-guard
+          curl -fsSL "$RAW/catalog/nature-policy/k8s/glam-1155/build.py" -o /tmp/scripts/build.py
+          curl -fsSL "$RAW/catalog/portolan/k8s/agents-md-1057/catalog-agents.md" -o /tmp/scripts/AGENTS.md
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+
+          cd /tmp/w
+          ACCESSED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          # Zenodo serves a file slowly (tens of seconds); fetch the nine in parallel.
+          while read -r f md5; do
+            ( curl -fsSL --retry 5 --retry-delay 10 -o "$f" "https://zenodo.org/api/records/10114493/files/$f/content" \
+              && echo "$md5  $f" | md5sum -c - ) &
+          done <<'LIST'
+          CF.csv 1cb33d6fe2a9bc98290ffbae0aad7a62
+          CF_kingdom.csv 11205fce9d88cb244589e7bd2364d6f2
+          CF_domain.csv ebe3d0bdaa31081a3b76b0cbc67bb4bc
+          CF_country.csv 2d9be5b8f66dd4d024da84ffc0b9889c
+          CF_kingdom_country.csv 371bc241308e702692c828bef8dac1f1
+          CF_domain_country.csv e2a90688e2224e86af079c517cf7d244
+          CF_global.csv 82d58cbc0eacf5def92cfd37b498c353
+          CF_kingdom_global.csv 267fa0d938c859c0861fc161fdff8973
+          CF_domain_global.csv 952e0e8b30dd37632f8840f5dc4745aa
+          LIST
+          fail=0; for j in $(jobs -p); do wait "$j" || fail=1; done; [ "$fail" = 0 ] || { echo "a download or MD5 check failed"; exit 1; }
+          ACCESSED="$ACCESSED" python3 - <<'PY'
+          import glob, hashlib, json, os
+          files = {f: {"size": os.path.getsize(f), "md5": hashlib.md5(open(f, "rb").read()).hexdigest(),
+                       "sha256": hashlib.sha256(open(f, "rb").read()).hexdigest()} for f in sorted(glob.glob("CF*.csv"))}
+          assert len(files) == 9, sorted(files)
+          json.dump({"accessed": os.environ["ACCESSED"], "files": files}, open("provenance.json", "w"), indent=1)
+          PY
+          rclone copyto "nrp:$B/catalog.json" catalog.json $R
+          rclone copyto "nrp:$B/README.md" README.md $R
+
+          python3 /tmp/scripts/build.py /tmp/w /tmp/out
+          find /tmp/out -type f | sort
+          if [ "$DRY_RUN" = 1 ]; then
+            for f in $N/collection.json catalog.json README.md; do echo "BEGIN $f"; cat "/tmp/out/$f"; echo "END $f"; done
+            exit 0
+          fi
+
+          for f in /tmp/out/$N/*.parquet; do rclone copyto "$f" "nrp:$B/$N/$(basename "$f")" $R; done
+          rclone copyto "/tmp/out/$N/README.md" "nrp:$B/$N/README.md" $R
+          rclone copyto /tmp/scripts/AGENTS.md "nrp:$B/$N/AGENTS.md" $R
+          guard_stac "/tmp/out/$N/collection.json" "nrp:$B/$N/collection.json"
+          rclone copyto "/tmp/out/$N/collection.json" "nrp:$B/$N/collection.json" $R
+          # Re-read the node just before writing it, so a link another job added meanwhile is kept.
+          rclone cat "nrp:$B/catalog.json" > /tmp/w/catalog-now.json
+          cmp -s /tmp/w/catalog.json /tmp/w/catalog-now.json || { echo "bucket catalog changed during the run; rerun"; exit 1; }
+          guard_stac /tmp/out/catalog.json "nrp:$B/catalog.json"
+          rclone copyto /tmp/out/catalog.json "nrp:$B/catalog.json" $R
+          rclone copyto /tmp/out/README.md "nrp:$B/README.md" $R
+          rclone lsl "nrp:$B/$N"
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
