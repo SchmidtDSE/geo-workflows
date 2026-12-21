@@ -20,6 +20,7 @@ Handles packages INDEX, INDEX+STRIDE, ... of the manifest (sorted by handle). Fo
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -41,6 +42,18 @@ COMMON = {  # Movebank attribute -> combined-table column
     "visible": "visible",
 }
 WORK = Path(os.environ.get("WORK", "/tmp/mdr"))
+# Movebank exports are comma-separated with double quotes; set the dialect rather than sniff it,
+# because sniffing fails on some large files whose header is fine.
+CSV = "delim=',', quote='\"', escape='\"', all_varchar=true, null_padding=true, strict_mode=false, max_line_size=10000000"
+SPLIT = re.compile(r"(.*?)[-_ ]?(\d+)of(\d+)\.csv$", re.I)
+
+
+def csv_rel(path, names=None):
+    """A split file's later parts (2of6, ...) carry no header line: read them with part 1's names."""
+    if names:
+        cols = ", ".join("'" + c.replace("'", "''") + "'" for c in names)
+        return f"read_csv('{path}', header=false, names=[{cols}], {CSV})"
+    return f"read_csv('{path}', header=true, {CSV})"
 
 
 def sh(*a, **kw):
@@ -74,17 +87,31 @@ def download(f, dest):
     raise RuntimeError(f"could not download {f['name']} with a matching MD5")
 
 
-def csv_columns(con, path):
-    return [c for (c,) in con.execute(
-        f"SELECT column_name FROM (DESCRIBE SELECT * FROM read_csv('{path}', header=true, all_varchar=true, "
-        f"sample_size=-1))").fetchall()]
+def csv_columns(con, path, names=None):
+    return [c for (c,) in con.execute(f"SELECT column_name FROM (DESCRIBE SELECT * FROM {csv_rel(path, names)})").fetchall()]
 
 
-def extract(con, csv, pkg, source, part):
-    """Profile one CSV and write its rows with coordinates to `part`. Returns the profile."""
+def first_line(path):
+    with open(path, "rb") as f:
+        return f.readline(100000).decode("utf-8", "replace")
+
+
+def extract(con, csv, pkg, source, part, headers):
+    """Profile one CSV and write its rows with coordinates to `part`. Returns the profile.
+    `headers` maps a split series to its part-1 columns, for the headerless later parts."""
     prof = {"source": source}
+    names = None
+    m = SPLIT.match(Path(source).name)
+    if m and int(m.group(2)) > 1 and "location-long" not in first_line(csv):
+        names = headers.get(m.group(1).lower())
+        if not names:
+            prof["error"] = "header: split part with no header, and no part 1 seen"
+            return prof
+        prof["header_from_part_1"] = True
     try:
-        cols = csv_columns(con, csv)
+        cols = csv_columns(con, csv, names)
+        if m and int(m.group(2)) == 1:
+            headers[m.group(1).lower()] = cols
     except Exception as e:  # not a readable CSV
         prof["error"] = f"header: {e}"[:500]
         return prof
@@ -93,7 +120,7 @@ def extract(con, csv, pkg, source, part):
         prof["event_table"] = False
         return prof
     prof["event_table"] = True
-    rel = f"read_csv('{csv}', header=true, all_varchar=true, sample_size=-1)"
+    rel = csv_rel(csv, names)
     q = lambda c: f'"{c}"'
     sel = [
         # A package can hold no Movebank study id, or several ("multiple"): then the row's own
@@ -148,7 +175,7 @@ def extract(con, csv, pkg, source, part):
 def do_package(pkg):
     key = pkg["handle"].split("/")[-1]
     base = f"raw/mdr/{key}"
-    if remote_exists(f"{base}/_DONE"):
+    if remote_exists(f"{base}/_DONE") and not os.environ.get("FORCE"):
         print(f"{key}: done already", flush=True)
         return
     t0 = time.time()
@@ -158,14 +185,16 @@ def do_package(pkg):
     con = duckdb.connect()
     con.execute(f"SET memory_limit='{os.environ.get('DUCKDB_MEMORY_LIMIT', '5GB')}'; "
             f"SET temp_directory='{d}/duck'; SET preserve_insertion_order=false")
-    profiles, n = [], 0
-    for f in pkg["files"]:
+    profiles, n, headers = [], 0, {}
+    # Natural order, so a split series' part 1 comes before 10of10.
+    natural = lambda f: [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", f["name"])]
+    for f in sorted(pkg["files"], key=natural):
         local = d / "f"
         download(f, local)
         sh("rclone", "copyto", str(local), f"nrp:{BUCKET}/{base}/files/{f['name']}", *R)
         def run(path, source):
             nonlocal n
-            p = extract(con, path, pkg, source, d / "parts" / f"{n}.parquet")
+            p = extract(con, path, pkg, source, d / "parts" / f"{n}.parquet", headers)
             profiles.append(p)
             n += 1 if "part" in p else 0
 
@@ -180,9 +209,20 @@ def do_package(pkg):
                                 or not m.filename.lower().endswith(".csv")):
                             continue
                         out = d / "m.csv"  # one member at a time, to keep disk use down
-                        with z.open(m) as src, open(out, "wb") as dst:
-                            shutil.copyfileobj(src, dst, 1 << 20)
+                        crc_ok = True
+                        try:
+                            with z.open(m) as src, open(out, "wb") as dst:
+                                shutil.copyfileobj(src, dst, 1 << 20)
+                        except zipfile.BadZipFile:
+                            # The zip's own CRC disagrees though the file matches the repository's
+                            # MD5: the archive is damaged upstream. Read it without the check, and say so.
+                            crc_ok = False
+                            with z.open(m) as src, open(out, "wb") as dst:
+                                src._expected_crc = None
+                                shutil.copyfileobj(src, dst, 1 << 20)
                         run(out, f"{f['name']}/{m.filename}")
+                        if not crc_ok:
+                            profiles[-1]["zip_crc_mismatch"] = True
                         out.unlink()
             except zipfile.BadZipFile as e:
                 profiles.append({"source": f["name"], "error": f"zip: {e}"})
