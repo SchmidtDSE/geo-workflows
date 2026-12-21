@@ -143,6 +143,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -1967,6 +1968,7 @@ class MCPClient:
 
     def __init__(self, endpoint: str = DEFAULT_MCP, token: str | None = None, timeout: int = 300):
         self.endpoint = endpoint
+        self.run_id = uuid.uuid4().hex[:12]  # see query()
         self.token = token or default_token()
         self.timeout = timeout
         self.session_id = None
@@ -2038,10 +2040,16 @@ class MCPClient:
 
     def query(self, sql: str) -> list[dict]:
         """Run SQL via the `query` tool; return rows as a list of dicts (best-effort).
-        Retried once on a transport failure, which is typically transient."""
+        Retried once on a transport failure, which is typically transient.
+
+        The server caches results by exact SQL text for up to an hour (geo-query#619),
+        so a verify run right after a republish would read the previous object. A
+        per-run comment makes every run's SQL text new (geo-query#620 tracks keying
+        the cache on the files instead)."""
         payload = {
             "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-            "params": {"name": "query", "arguments": {"sql_query": sql}},
+            "params": {"name": "query",
+                       "arguments": {"sql_query": f"-- verify-stac run {self.run_id}\n{sql}"}},
         }
         try:
             resp = self._post(payload)
