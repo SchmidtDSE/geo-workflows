@@ -5,7 +5,7 @@ Usage: merge.py MANIFEST.json OUT.parquet
 
 Reads every s3://public-movebank/raw/mdr/<key>/parts/*.parquet written by stage_extract.py over the
 internal endpoint, adds each package's DOI, title, citation and licence from the manifest, and
-writes one GeoParquet sorted by package, animal and time, with a point geometry (geom) beside the
+writes one GeoParquet, grouped by package in file order, with a point geometry (geom) beside the
 longitude and latitude columns.
 cng-datasets then builds the GeoParquet and hex from it.
 
@@ -39,7 +39,9 @@ def main(manifest, out):
     con = duckdb.connect()
     con.execute(f"SET memory_limit='{os.environ.get('DUCKDB_MEMORY_LIMIT', '12GB')}'")
     con.execute(f"SET temp_directory='{os.environ.get('DUCKDB_TEMP', '/tmp/duck')}'")
-    con.execute("SET preserve_insertion_order=false")
+    # No global sort: sorting ~490 million rows with their geometry outgrew a 16 GiB pod. Rows
+    # keep the order of the part files (grouped by package, then in each file's own order).
+    con.execute("SET preserve_insertion_order=true")
     con.execute("INSTALL spatial; LOAD spatial")
     if "AWS_ACCESS_KEY_ID" in os.environ:
         con.execute(f"""CREATE SECRET nrp (TYPE s3, KEY_ID '{os.environ["AWS_ACCESS_KEY_ID"]}',
@@ -64,7 +66,6 @@ def main(manifest, out):
                ST_Point(r.location_long, r.location_lat) AS geom
         FROM parts r JOIN packages k USING (package)
         WHERE abs(r.location_long) <= 180 AND abs(r.location_lat) <= 90
-        ORDER BY r.package, r.individual_local_identifier, r.timestamp
     ) TO '{out}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 1000000)""")
 
     s = con.execute(f"""SELECT count(*), count(DISTINCT package), count(DISTINCT (package, individual_local_identifier)),

@@ -1,13 +1,13 @@
 # HAND-ROLLED (#1223): merges the per-package location parts that stage.yaml wrote into one table,
-# s3://public-movebank/raw/mdr/locations.parquet, sorted by package, animal and time (merge.py).
+# s3://public-movebank/raw/mdr/locations.parquet, grouped by package (merge.py).
 # It is an intermediate under raw/: cng-datasets builds the published GeoParquet and hex from it.
-# ephemeral-storage 150Gi (above the 50Gi default): sorting ~370 million rows spills to disk,
-# and the output (several GB) is written locally before upload.
+# ephemeral-storage 100Gi (above the 50Gi default): the output (tens of GB) is written locally
+# before upload, and DuckDB may spill beside it.
 #   kubectl apply -f merge.yaml   (after stage.yaml has finished)
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: mdr-merge-2
+  name: mdr-merge-3
   namespace: geo-workflows
   labels: {k8s-app: mdr-merge}
 spec:
@@ -53,7 +53,7 @@ spec:
           rclone lsl nrp:public-movebank/raw/mdr/locations.parquet
           echo OK
         resources:
-          requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 150Gi}
-          limits:   {cpu: "4", memory: 16Gi, ephemeral-storage: 150Gi}
+          requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 100Gi}
+          limits:   {cpu: "4", memory: 16Gi, ephemeral-storage: 100Gi}
       volumes:
       - {name: rclone-config, secret: {secretName: rclone-config}}
