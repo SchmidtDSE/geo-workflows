@@ -1,0 +1,59 @@
+# HAND-ROLLED (#1223): merges the per-package location parts that stage.yaml wrote into one table,
+# s3://public-movebank/raw/mdr/locations.parquet, sorted by package, animal and time (merge.py).
+# It is an intermediate under raw/: cng-datasets builds the published GeoParquet and hex from it.
+# ephemeral-storage 150Gi (above the 50Gi default): sorting ~370 million rows spills to disk,
+# and the output (several GB) is written locally before upload.
+#   kubectl apply -f merge.yaml   (after stage.yaml has finished)
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mdr-merge
+  namespace: geo-workflows
+  labels: {k8s-app: mdr-merge}
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 259200
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: mdr-merge}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 21600
+      automountServiceAccountToken: false
+      containers:
+      - name: merge
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: PINNED_SHA}
+        - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
+        - {name: DUCKDB_TEMP, value: /tmp/duck}
+        - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
+        - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          mkdir -p /tmp/s /tmp/duck && cd /tmp/s
+          curl -fsSL -o merge.py "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/catalog/movebank/k8s/mdr-1223/merge.py"
+          rclone copyto nrp:public-movebank/raw/mdr/manifest.json manifest.json --retries 10
+          # Every package must be staged first.
+          N=$(python3 -I -c "import json;print(len(json.load(open('manifest.json'))['packages']))")
+          D=$(rclone lsf -R --include '*/_DONE' nrp:public-movebank/raw/mdr | wc -l)
+          echo "packages $N, staged $D"; [ "$N" = "$D" ]
+          python3 -I merge.py manifest.json /tmp/s/locations.parquet
+          rclone copyto /tmp/s/locations.parquet nrp:public-movebank/raw/mdr/locations.parquet --retries 10
+          rclone lsl nrp:public-movebank/raw/mdr/locations.parquet
+          echo OK
+        resources:
+          requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 150Gi}
+          limits:   {cpu: "4", memory: 16Gi, ephemeral-storage: 150Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
