@@ -38,6 +38,11 @@ a transient blip. Read it as "check again", not as a defect in the collection â€
 "fix" it by making the check advisory, which is exactly how an unverified collection came
 to read as clean (#509).
 
+**The duckdb-geo MCP caches results by exact SQL text for up to an hour** (geo-query#619).
+`verify-stac.py` adds a per-run comment so it always reads the live data, but a query you
+re-run by hand right after republishing a file returns the old answer: change its text (a
+comment will do) before trusting it.
+
 CI runs the same verifier on the PR (`.github/workflows/verify-stac.yml`), deriving the
 collection(s) from the `s3://` paths in the changed `catalog/**` YAMLs. **The gate
 evaluates the produced artifact, not the proposal:** the cluster run lands after the PR
