@@ -1,0 +1,46 @@
+# HAND-ROLLED: cng-datasets has no rollup step (#1081, #1128). The carbon job of
+# catalog/rollups/k8s/rollups-1128/make_jobs.py, rerun after the #1182 rebuild. rollup.py is
+# fetched at a pinned commit instead of a ConfigMap; run-rollup.sh sets COMPLETIONS to the
+# number of h0 partitions the rebuilt layers hold, since an index past the end would fail.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: carbon-1182-rollup-h8
+  namespace: geo-workflows
+  labels: {k8s-app: carbon-1182-rollup-h8}
+spec:
+  completionMode: Indexed
+  completions: COMPLETIONS
+  parallelism: 15
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: 5
+  ttlSecondsAfterFinished: 604800
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: carbon-1182-rollup-h8}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: rollup
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        command: [bash, -c, 'curl -fsSL https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/5cbc008d3564435e6c710e27096125836ac23857/catalog/rollups/k8s/rollups-1128/rollup.py -o /tmp/rollup.py && python3 /tmp/rollup.py carbon']
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        - {name: DUCKDB_MEMORY, value: 6GB}
+        resources:
+          requests: {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
+          limits:   {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}

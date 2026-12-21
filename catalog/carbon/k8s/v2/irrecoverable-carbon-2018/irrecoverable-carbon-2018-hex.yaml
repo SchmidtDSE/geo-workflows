@@ -2,13 +2,15 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: irrecoverable-carbon-2018-hex
+  namespace: geo-workflows
   labels:
     k8s-app: irrecoverable-carbon-2018-hex
 spec:
   completions: 122
   parallelism: 50
   completionMode: Indexed
-  backoffLimit: 0
+  backoffLimitPerIndex: 4
+  maxFailedIndexes: 1
   podFailurePolicy:
     rules:
     - action: Ignore
@@ -20,16 +22,6 @@ spec:
       labels:
         k8s-app: irrecoverable-carbon-2018-hex
     spec:
-      priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: feature.node.kubernetes.io/pci-10de.present
-                operator: NotIn
-                values:
-                - 'true'
       restartPolicy: Never
       containers:
       - name: hex-task
@@ -54,25 +46,55 @@ spec:
           value: 'false'
         - name: AWS_VIRTUAL_HOSTING
           value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
         - name: GDAL_DATA
           value: /usr/share/gdal
-        - name: PROJ_LIB
-          value: /usr/local/share/proj
         - name: PYTHONPATH
           value: /usr/lib/python3/dist-packages
         - name: BUCKET
           value: public-carbon
+        - name: CNG_HEX_WORKERS
+          value: '4'
+        - name: CNG_HEX_CHUNK_SIZE
+          value: '100000'
+        - name: CNG_POD_CPU
+          value: '4'
+        - name: DUCKDB_MEMORY_LIMIT
+          value: 13GiB
+        - name: GDAL_CACHEMAX
+          value: '512'
         command:
         - bash
         - -c
         - |-
           set -e
-          cng-datasets raster --input "s3://public-carbon/v2/cogs/irrecoverable_c_total_2018.tif" --output-parquet s3://public-carbon/irrecoverable-carbon-2018/hex --h0-index ${JOB_COMPLETION_INDEX} --resolution 8 --parent-resolutions 0 --value-column carbon
+
+          cng-datasets raster --input "https://s3-west.nrp-nautilus.io/public-carbon/v2/cogs/irrecoverable_c_total_2018.tif" --output-parquet s3://public-carbon/irrecoverable-carbon-2018/hex/ --h0-index ${JOB_COMPLETION_INDEX} --resolution 9 --parent-resolutions 8,7,6,5,0 --value-column carbon --hex-resampling total --nodata "339999995214436424907732413799364296704" --value-units Mg/ha
         resources:
           requests:
             cpu: '4'
-            memory: 32Gi
-            ephemeral-storage: 250Gi
+            memory: 16Gi
+            ephemeral-storage: 20Gi
           limits:
             cpu: '4'
-            memory: 32Gi
+            memory: 16Gi
+            ephemeral-storage: 20Gi
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: feature.node.kubernetes.io/pci-10de.present
+                operator: NotIn
+                values:
+                - 'true'

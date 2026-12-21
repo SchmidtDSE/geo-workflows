@@ -1,0 +1,54 @@
+# HAND-ROLLED: cng-datasets writes hex partitions but never removes old ones, so a rebuild that
+# now skips nodata-only base cells would leave their stale files in place (#1182). This job
+# deletes one layer's hex/ folder immediately before that layer is rebuilt. Carl approved the
+# deletion on 2026-12-19 (#1182). run-rebuild.sh substitutes LAYER_NAME at apply time.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: carbon-1182-purge-LAYER_NAME
+  namespace: geo-workflows
+  labels: {k8s-app: carbon-1182-purge}
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: carbon-1182-purge}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: purge
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: LAYER, value: LAYER_NAME}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          case "$LAYER" in
+            irrecoverable-carbon-2018|irrecoverable-carbon-2022|irrecoverable-carbon-2023|irrecoverable-carbon-2024|\
+            manageable-carbon-2010|manageable-carbon-2018|manageable-carbon-2024|\
+            vulnerable-carbon-2010|vulnerable-carbon-2018|vulnerable-carbon-2024) ;;
+            *) echo "refusing: $LAYER is not one of the ten #1182 layers" >&2; exit 1 ;;
+          esac
+          echo "before: $(rclone lsf -R --files-only nrp:public-carbon/$LAYER/hex/ | wc -l) files"
+          rclone purge nrp:public-carbon/$LAYER/hex --retries 10 --low-level-retries 20 || true
+          left=$(rclone lsf -R --files-only nrp:public-carbon/$LAYER/hex/ 2>/dev/null | wc -l)
+          echo "after: $left files"
+          [ "$left" -eq 0 ]
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+          limits: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}
