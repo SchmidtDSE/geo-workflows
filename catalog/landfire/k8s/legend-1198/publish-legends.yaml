@@ -25,7 +25,7 @@ spec:
         - -c
         - |
           set -euo pipefail
-          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/SHA
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/570d08d491fa41fc7a588ded17bdcf6de0628bc0
           mkdir -p /work /tmp/stac-guard && cd /work
           curl -fsSL "$RAW/catalog/landfire/k8s/legend-1198/add_legend.py" -o add_legend.py
           curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
