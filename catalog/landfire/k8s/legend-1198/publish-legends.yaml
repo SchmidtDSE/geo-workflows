@@ -1,0 +1,58 @@
+# HAND-ROLLED: adds a legend table and asset to live LANDFIRE collections (#1198);
+# cng-datasets has no step for a lookup table built from STAC classes.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: landfire-legends-1198
+  namespace: geo-workflows
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        resources:
+          requests: {cpu: "1", memory: 2Gi}
+          limits: {cpu: "1", memory: 2Gi}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/SHA
+          mkdir -p /work /tmp/stac-guard && cd /work
+          curl -fsSL "$RAW/catalog/landfire/k8s/legend-1198/add_legend.py" -o add_legend.py
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
+          B=public-landfire
+          PUB=https://s3-west.nrp-nautilus.io/$B
+          LF=https://landfire.gov/data-downloads
+          while read -r n col zip; do
+            N=landfire-$n
+            rclone cat "nrp:$B/$N/collection.json" > live.json
+            cp live.json collection.json
+            python3 add_legend.py collection.json "$col" "$PUB/$N/legend.parquet" legend.parquet $zip
+            python3 /tmp/stac-guard/guard.py collection.json live.json
+            rclone copyto legend.parquet "nrp:$B/$N/legend.parquet"
+            rclone copyto collection.json "nrp:$B/$N/collection.json"
+            echo "OK $N"
+          done <<LIST
+          2016-evt evt $LF/CONUS_LF2016/LF2016_EVT_CONUS.zip
+          2022-evt evt $LF/CONUS_LF2022/LF2022_EVT_CONUS.zip
+          2023-evt evt $LF/CONUS_LF2023/LF2023_EVT_CONUS.zip
+          2024-evt evt $LF/CONUS_LF2024/LF2024_EVT_CONUS.zip
+          2024-vcc vcc
+          2024-fbfm13 fbfm13
+          2024-fbfm40 fbfm40
+          2024-fvc fvc
+          2024-fvh fvh
+          2024-fvt fvt
+          LIST
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}
