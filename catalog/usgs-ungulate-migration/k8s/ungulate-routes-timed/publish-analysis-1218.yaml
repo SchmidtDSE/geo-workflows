@@ -25,7 +25,7 @@ spec:
         - -c
         - |
           set -euo pipefail
-          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/SHA
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/4ab114445e9d7ae3608cc6adbf4e070ce0a9bd22
           D=catalog/usgs-ungulate-migration/k8s/ungulate-routes-timed
           mkdir -p /work /tmp/stac-guard && cd /work
           for f in gen_stac.py analysis_pointer_1218.py; do curl -fsSL "$RAW/$D/$f" -o "$f"; done
