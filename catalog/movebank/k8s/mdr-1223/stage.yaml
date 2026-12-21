@@ -11,6 +11,8 @@
 # ephemeral-storage 60Gi (above the 50Gi default): the largest zip member unpacks to several GB
 # beside its zip, and DuckDB spills to the same disk.
 #   kubectl apply -f stage.yaml   (after setting SHA)
+# To rerun chosen packages, rename the job, set completions to their count and add
+#   {name: INDEXES, value: "<manifest positions>"} to the stage env.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -94,7 +96,10 @@ spec:
           curl -fsSL -o stage_extract.py "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/catalog/movebank/k8s/mdr-1223/stage_extract.py"
           rclone copyto nrp:public-movebank/raw/mdr/manifest.json manifest.json --retries 10
           N=$(python3 -I -c "import json;print(len(json.load(open('manifest.json'))['packages']))")
-          python3 -I stage_extract.py manifest.json "$JOB_COMPLETION_INDEX" "$N"
+          # INDEXES (optional, space-separated manifest positions) reruns just those packages.
+          I=$JOB_COMPLETION_INDEX
+          if [ -n "${INDEXES:-}" ]; then set -- $INDEXES; shift "$I"; I=$1; fi
+          python3 -I stage_extract.py manifest.json "$I" "$N"
         resources:
           requests: {cpu: "1", memory: 6Gi, ephemeral-storage: 60Gi}
           limits:   {cpu: "1", memory: 6Gi, ephemeral-storage: 60Gi}

@@ -96,7 +96,10 @@ def extract(con, csv, pkg, source, part):
     rel = f"read_csv('{csv}', header=true, all_varchar=true, sample_size=-1)"
     q = lambda c: f'"{c}"'
     sel = [
-        f"CAST({int(pkg['study_id'])} AS BIGINT) AS study_id" if pkg["study_id"] else "CAST(NULL AS BIGINT) AS study_id",
+        # A package can hold no Movebank study id, or several ("multiple"): then the row's own
+        # study-name is the only study label, and the package (from the part's path) is the key.
+        f"CAST({int(pkg['study_id'])} AS BIGINT) AS study_id" if pkg["study_id"].isdigit() else "CAST(NULL AS BIGINT) AS study_id",
+        f"{q('study-name')} AS study_name" if "study-name" in cols else "CAST(NULL AS VARCHAR) AS study_name",
         f"'{pkg['doi']}' AS package_doi",
         f"'{source.replace(chr(39), chr(39) * 2)}' AS source_file",
         f"TRY_CAST({q('event-id')} AS BIGINT) AS event_id" if "event-id" in cols else "CAST(NULL AS BIGINT) AS event_id",
