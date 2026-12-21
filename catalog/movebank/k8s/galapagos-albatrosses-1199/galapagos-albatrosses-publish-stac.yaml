@@ -28,7 +28,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 61349585d8abbb326851284ffa3703df21317481}
+        - {name: SHA, value: 69af0d05a26ce8fb6ad2041d2f379caebea8377f}
         - {name: DRY_RUN, value: "0"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
