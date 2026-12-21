@@ -34,7 +34,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 49fe4af63f4d3576971a9834ea0be00cb6837109}
+        - {name: SHA, value: 81d14c6de3625ef7affd22d8dd7947668c81a90a}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         command:
@@ -82,7 +82,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 49fe4af63f4d3576971a9834ea0be00cb6837109}
+        - {name: SHA, value: 81d14c6de3625ef7affd22d8dd7947668c81a90a}
         - {name: DUCKDB_MEMORY_LIMIT, value: 4GB}
         - {name: WORK, value: /tmp/mdr}
         volumeMounts:
