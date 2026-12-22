@@ -2,7 +2,7 @@
 # location GeoParquet, s3://public-movebank/repository-locations.parquet, and writes
 # s3://public-movebank/raw/mdr/tracks.parquet, the input cng-datasets converts and tiles as
 # repository-tracks. cng-datasets has no points-to-tracks step.
-# Opportunistic and resumable: each finished package is copied to raw/mdr/tracks-parts/ and is
+# Opportunistic and resumable: each finished package is copied to raw/mdr/tracks-parts-v2/ and is
 # skipped when a preempted pod restarts.
 # ephemeral-storage 100Gi (above the 50Gi default): the 18 GB source is localized, the parts and
 # the combined output are written beside it, and DuckDB spills there.
@@ -10,7 +10,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: mdr-tracks-5
+  name: mdr-tracks-6
   namespace: geo-workflows
   labels: {k8s-app: mdr-tracks}
 spec:
@@ -32,10 +32,10 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 9e122320e872a8a6fad5cf0c696e1287e65b7cde}
+        - {name: SHA, value: 0bc19fe8597a94e1788373b2a28b84b108a3f7da}
         - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
         - {name: DUCKDB_TEMP, value: /tmp/duck}
-        - {name: PARTS_REMOTE, value: "nrp:public-movebank/raw/mdr/tracks-parts"}
+        - {name: PARTS_REMOTE, value: "nrp:public-movebank/raw/mdr/tracks-parts-v2"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         command:
@@ -51,23 +51,7 @@ spec:
           python3 -I - <<'PY'
           import duckdb
           c = duckdb.connect(); c.execute("LOAD spatial; SET memory_limit='12GB'; SET temp_directory='/tmp/duck'; SET threads=2; SET preserve_insertion_order=false")
-          # Drop pieces with no movement (every fix at one position): make-valid turns them into points (#1223).
-          # One package at a time: the exploded geometries are not held to DuckDB's memory limit.
-          import glob, os
-          os.makedirs('fixed', exist_ok=True); c.execute("SET threads=1")
-          for f in sorted(glob.glob('parts/*.parquet')):
-              if c.execute(f"SELECT count(*) FROM read_parquet('{f}')").fetchone()[0] == 0:
-                  continue
-              t = c.execute(f"SELECT typeof(geom) FROM read_parquet('{f}') LIMIT 1").fetchone()[0]
-              g = "ST_GeomFromWKB(geom)" if t == "BLOB" else "geom"
-              c.execute(f"""COPY (WITH d AS (SELECT *, [g.geom FOR g IN ST_Dump({g})] AS allp FROM read_parquet('{f}'))
-                SELECT * EXCLUDE (allp) REPLACE (
-                  n_locations - coalesce(list_sum([ST_NPoints(p) FOR p IN allp IF ST_Length(p) = 0]), 0) AS n_locations,
-                  len([p FOR p IN allp IF ST_Length(p) > 0]) AS n_pieces,
-                  ST_Multi(ST_Collect([p FOR p IN allp IF ST_Length(p) > 0])) AS geom)
-                FROM d WHERE len([p FOR p IN allp IF ST_Length(p) > 0]) > 0) TO 'fixed/{os.path.basename(f)}' (FORMAT parquet)""")
-          c.execute("SET threads=2")
-          c.execute("COPY (SELECT * FROM read_parquet('fixed/*.parquet')) "
+          c.execute("COPY (SELECT * FROM read_parquet('parts/*.parquet')) "
                     "TO 'tracks.parquet' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 2000)")
           print(c.execute("SELECT count(*) animals, count(DISTINCT package) packages, sum(n_locations) locations, "
                           "sum(n_pieces) pieces, sum(ST_NPoints(geom)) vertices FROM 'tracks.parquet'").fetchall())
