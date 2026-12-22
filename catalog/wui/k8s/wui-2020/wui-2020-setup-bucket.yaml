@@ -2,6 +2,7 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: wui-2020-setup-bucket
+  namespace: geo-workflows
   labels:
     k8s-app: wui-2020-setup-bucket
 spec:
@@ -38,6 +39,8 @@ spec:
           value: 'false'
         - name: AWS_VIRTUAL_HOSTING
           value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
         - name: BUCKET
           value: public-wui
         volumeMounts:
