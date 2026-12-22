@@ -1,11 +1,12 @@
 # HAND-ROLLED: publishes named TiTiler colormaps for categorical COG renders and sets
 # colormap_name on the live collections (#1226); cng-datasets has no such step.
 # ONLY is a space-separated list of collection ids; empty means every categorical render.
+# Run with `kubectl create -n geo-workflows -f` (generateName: each run is a new Job).
 # STAC-PUBLISH-GUARD: scripts/titiler-colormaps.py runs scripts/stac-publish-guard.py on each collection before upload.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: titiler-colormaps-1226
+  generateName: titiler-colormaps-1226-
   namespace: geo-workflows
 spec:
   backoffLimit: 0
@@ -20,7 +21,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         env:
         - {name: RCLONE_REMOTE, value: nrp}
-        - {name: ONLY, value: "landfire/landfire-2016-evt"}
+        - {name: ONLY, value: ""}
         resources:
           requests: {cpu: "1", memory: 2Gi}
           limits: {cpu: "1", memory: 2Gi}
