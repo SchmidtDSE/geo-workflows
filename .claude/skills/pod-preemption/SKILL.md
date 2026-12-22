@@ -242,6 +242,23 @@ looked broken for eleven days.
 Give a remediation job a long TTL, **or** write one line to the issue when you apply it. Either
 makes the audit unnecessary.
 
+**Enforcement (AGENTS.md Hard Boundary 4).** The rule above is checked by
+`scripts/check-job-policy.py` at apply time (hook, `job-configmap.py`, CI) and watched live by
+`scripts/usage-watch.py --follow --enforce`. To run at default priority, probe one pod first,
+read its average use (`kubectl top pod`, or the watch), size the requests so that use is
+40-150% of them, and record it on the pod template:
+
+```yaml
+spec:
+  template:
+    metadata:
+      annotations:
+        geo-workflows/measured-use: "cpu=1.2 mem=1.9Gi"   # probe of chunk 0, 2026-12-22
+```
+
+The probe pod itself runs at `opportunistic`. The 2026-12-22 Movebank hex (192 chunks of
+~20 min, 8Gi requested, 1-2Gi used) should simply have been opportunistic.
+
 ## Checklist before submitting a long job
 
 - [ ] Estimate pod runtime. Under ~1 hour → `opportunistic`. Over ~1 hour → default priority,

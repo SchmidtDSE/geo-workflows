@@ -1,0 +1,32 @@
+name: NRP usage policy
+
+# A recipe must not submit a pod that could put the account outside NRP's usage policy:
+# non-opportunistic pods over 1 CPU or 2 GiB need a measured-use annotation their requests fit
+# (scripts/check-job-policy.py). Ratchets: only the catalog files this PR touches are checked;
+# the Claude Code hook (.claude/hooks/guard-usage-policy.py) checks every apply.
+on:
+  pull_request:
+    paths:
+      - 'catalog/**'
+      - 'scripts/check-job-policy.py'
+      - '.github/workflows/check-job-policy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet pyyaml
+      - name: Check changed recipes against the usage policy
+        run: |
+          git fetch origin "${{ github.base_ref }}"
+          python3 scripts/check-job-policy.py --base "origin/${{ github.base_ref }}"

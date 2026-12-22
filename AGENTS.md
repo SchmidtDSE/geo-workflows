@@ -596,6 +596,26 @@ long run at default priority (omit `priorityClassName`), where NRP's usage polic
 and can be banned. Before submitting anything whose pods run over an hour: **skill
 `pod-preemption`**.
 
+## ⛔ HARD BOUNDARY 4: We never violate NRP's usage policy
+
+Zero pods outside the policy, at any time, on any namespace of the account. This is enforced,
+not advised, because the advice alone failed twice with the same cause: a generated default
+request on default-priority pods that used a fraction of it (#802 on 2026-10-26, the Movebank
+hex on 2026-12-22, which locked the account).
+
+- **Before submitting:** every pod spec passes `scripts/check-job-policy.py`. A pod over 1 CPU or
+  2 GiB passes only at `priorityClassName: opportunistic` (pods under about an hour; pass
+  `--priority-class opportunistic` to `cng-datasets`) or with a `geo-workflows/measured-use`
+  annotation, measured on a probe pod, that its requests fit within 40-150%. The Claude Code
+  hook `.claude/hooks/guard-usage-policy.py` runs it on every `kubectl apply|create|replace -f`
+  and blocks manifests from stdin and `kubectl run`; `scripts/job-configmap.py` runs it too; CI
+  runs it on the recipes a PR touches. Fix a refused manifest; never route around the check.
+- **While anything non-opportunistic runs:** keep `scripts/usage-watch.py --follow --enforce`
+  running (tmux or a background task). It flags a pod from 10 minutes, before NRP's checks
+  start at 30, and suspends the owning Job. Once the account is locked, NRP refuses even the
+  suspend, so the watch has to act first.
+- **If a pod is ever found outside:** stop its job at once, tell Carl, and record the cause.
+
 ## S3 Bucket Layout
 
 ```

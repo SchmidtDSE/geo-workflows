@@ -23,6 +23,7 @@ which takes a second; kubelet retries the mount.
 import argparse
 import json
 import os
+import pathlib
 import subprocess
 import sys
 
@@ -90,6 +91,11 @@ def main():
                     help="default: the Job's metadata.namespace, else geo-workflows")
     ap.add_argument("--dry-run", action="store_true", help="print the ConfigMap, apply nothing")
     args = ap.parse_args()
+
+    policy = pathlib.Path(__file__).with_name("check-job-policy.py")
+    checked = [args.job] + ([args.configmap] if args.configmap else [])
+    if subprocess.run([sys.executable, str(policy), *checked]).returncode != 0:
+        sys.exit("refused: a pod spec could break NRP's usage policy (see above)")
 
     job = job_doc(args.job)
     ns = args.namespace or job["metadata"].get("namespace") or "geo-workflows"
