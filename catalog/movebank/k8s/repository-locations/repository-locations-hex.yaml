@@ -1,3 +1,6 @@
+# DEVIATION from generated output (#1223): priorityClassName opportunistic and 4Gi memory.
+# Chunks run ~20 min; the first run at default priority with the generated 8Gi used 0.7-1.9Gi
+# and broke NRP's usage policy on 2026-12-22 (#1228).
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -22,6 +25,7 @@ spec:
       labels:
         k8s-app: repository-locations-hex
     spec:
+      priorityClassName: opportunistic
       restartPolicy: Never
       containers:
       - name: hex-task
@@ -67,11 +71,11 @@ spec:
         resources:
           requests:
             cpu: '2'
-            memory: 8Gi
+            memory: 4Gi
             ephemeral-storage: 10Gi
           limits:
             cpu: '2'
-            memory: 8Gi
+            memory: 4Gi
             ephemeral-storage: 10Gi
       affinity:
         nodeAffinity:
