@@ -1,4 +1,4 @@
-# DEVIATION from generated output (#1223): none to the spec; the 150Gi ephemeral request
+# DEVIATION from generated output (#1223): priorityClassName opportunistic (NRP usage policy, #1228); none to the spec; the 150Gi ephemeral request
 # (--convert-storage) is deliberate: the 10.4 GB zstd input of 479M points is localized and
 # rewritten with _cng_fid, and DuckDB spills beside it.
 apiVersion: batch/v1
@@ -18,6 +18,7 @@ spec:
       labels:
         k8s-app: repository-locations-convert
     spec:
+      priorityClassName: opportunistic
       restartPolicy: Never
       containers:
       - name: convert-task

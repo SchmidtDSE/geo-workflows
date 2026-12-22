@@ -1,3 +1,5 @@
+# DEVIATION from generated output (#1223): every embedded job is priorityClassName opportunistic and the
+# hex job requests 4Gi, as in the standalone manifests (NRP usage policy, #1228).
 # Auto-generated ConfigMap containing job definitions
 # Generated from: repository-locations-setup-bucket.yaml, repository-locations-convert.yaml, repository-locations-pmtiles.yaml, repository-locations-hex.yaml, repository-locations-repartition.yaml
 # Generation command: cng-datasets workflow --dataset repository-locations --source-url s3://public-movebank/raw/mdr/locations.parquet --bucket public-movebank --namespace geo-workflows --h3-resolution 10 --parent-resolutions 9,8,0 --no-spatial-order --convert-memory 16Gi --convert-storage 150Gi --hex-memory 8Gi --hex-cpu 2 --expect-features 479220141 --chunk-size 2500000 --max-completions 200 --max-parallelism 50 --output-dir out
@@ -31,6 +33,7 @@ data:
           labels:
             k8s-app: repository-locations-checksums
         spec:
+          priorityClassName: opportunistic
           restartPolicy: Never
           containers:
           - name: checksums-task
@@ -97,6 +100,7 @@ data:
           labels:
             k8s-app: repository-locations-convert
         spec:
+          priorityClassName: opportunistic
           restartPolicy: Never
           containers:
           - name: convert-task
@@ -189,6 +193,7 @@ data:
           labels:
             k8s-app: repository-locations-hex
         spec:
+          priorityClassName: opportunistic
           restartPolicy: Never
           containers:
           - name: hex-task
@@ -234,11 +239,11 @@ data:
             resources:
               requests:
                 cpu: '2'
-                memory: 8Gi
+                memory: 4Gi
                 ephemeral-storage: 10Gi
               limits:
                 cpu: '2'
-                memory: 8Gi
+                memory: 4Gi
                 ephemeral-storage: 10Gi
           affinity:
             nodeAffinity:
@@ -267,6 +272,7 @@ data:
           labels:
             k8s-app: repository-locations-pmtiles
         spec:
+          priorityClassName: opportunistic
           restartPolicy: Never
           containers:
           - name: pmtiles-task
@@ -376,6 +382,7 @@ data:
           labels:
             k8s-app: repository-locations-repartition
         spec:
+          priorityClassName: opportunistic
           restartPolicy: Never
           containers:
           - name: repartition-task
@@ -458,6 +465,7 @@ data:
           labels:
             k8s-app: repository-locations-setup-bucket
         spec:
+          priorityClassName: opportunistic
           restartPolicy: Never
           containers:
           - name: setup-bucket-task

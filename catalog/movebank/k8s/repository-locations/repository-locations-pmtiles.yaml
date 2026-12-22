@@ -1,4 +1,4 @@
-# DEVIATION from generated output (#1223): NOT RUN. Point tiles of 479M fixes are not useful;
+# DEVIATION from generated output (#1223): priorityClassName opportunistic (NRP usage policy, #1228); NOT RUN. Point tiles of 479M fixes are not useful;
 # the scope in #1223 calls for per-animal track lines, built by a separate step.
 apiVersion: batch/v1
 kind: Job
@@ -17,6 +17,7 @@ spec:
       labels:
         k8s-app: repository-locations-pmtiles
     spec:
+      priorityClassName: opportunistic
       restartPolicy: Never
       containers:
       - name: pmtiles-task
