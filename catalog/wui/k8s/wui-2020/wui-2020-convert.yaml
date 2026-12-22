@@ -44,7 +44,7 @@ spec:
         - name: BUCKET
           value: public-wui
         - name: DUCKDB_MEMORY_LIMIT
-          value: 13GiB
+          value: 27GiB
         volumeMounts:
         - name: rclone-config
           mountPath: /root/.config/rclone
@@ -63,12 +63,12 @@ spec:
         resources:
           requests:
             cpu: '4'
-            memory: 16Gi
-            ephemeral-storage: 50Gi
+            memory: 32Gi
+            ephemeral-storage: 150Gi
           limits:
             cpu: '4'
-            memory: 16Gi
-            ephemeral-storage: 50Gi
+            memory: 32Gi
+            ephemeral-storage: 150Gi
       volumes:
       - name: rclone-config
         secret:

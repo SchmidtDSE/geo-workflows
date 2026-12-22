@@ -1,6 +1,6 @@
 # Auto-generated ConfigMap containing job definitions
 # Generated from: wui-2020-setup-bucket.yaml, wui-2020-convert.yaml, wui-2020-pmtiles.yaml, wui-2020-hex.yaml, wui-2020-repartition.yaml
-# Generation command: cng-datasets workflow --dataset wui-2020 --source-url s3://public-wui/raw/US_WUI_block_1990_2020_change_v4.gdb --bucket public-wui --layer US_WUI_block_1990_2020_change_v4 --h3-resolution 10 --parent-resolutions 9,8,0 --row-group-size 2000 --hex-memory 16Gi --max-completions 200 --max-parallelism 100 --expect-features 9209091 --namespace geo-workflows --priority-class opportunistic --output-dir catalog/wui/k8s/wui-2020
+# Generation command: cng-datasets workflow --dataset wui-2020 --source-url s3://public-wui/raw/US_WUI_block_1990_2020_change_v4.gdb --bucket public-wui --layer US_WUI_block_1990_2020_change_v4 --h3-resolution 10 --parent-resolutions 9,8,0 --row-group-size 2000 --hex-memory 16Gi --convert-memory 32Gi --convert-storage 150Gi --max-completions 200 --max-parallelism 100 --expect-features 9209091 --namespace geo-workflows --priority-class opportunistic --output-dir catalog/wui/k8s/wui-2020
 #
 # This ConfigMap is equivalent to running:
 #   kubectl create configmap wui-2020-yamls \
@@ -127,7 +127,7 @@ data:
             - name: BUCKET
               value: public-wui
             - name: DUCKDB_MEMORY_LIMIT
-              value: 13GiB
+              value: 27GiB
             volumeMounts:
             - name: rclone-config
               mountPath: /root/.config/rclone
@@ -146,12 +146,12 @@ data:
             resources:
               requests:
                 cpu: '4'
-                memory: 16Gi
-                ephemeral-storage: 50Gi
+                memory: 32Gi
+                ephemeral-storage: 150Gi
               limits:
                 cpu: '4'
-                memory: 16Gi
-                ephemeral-storage: 50Gi
+                memory: 32Gi
+                ephemeral-storage: 150Gi
           volumes:
           - name: rclone-config
             secret:
