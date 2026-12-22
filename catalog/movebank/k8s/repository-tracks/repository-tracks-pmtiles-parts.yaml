@@ -1,5 +1,6 @@
 # DEVIATION from generated output (#1223): renamed -2 because the first run (from a tracks file that still had
-# no-movement pieces) holds the name.
+# no-movement pieces) holds the name. --no-tile-size-limit: one zoom-11 tile of a dense track is 597 KB, over
+# tippecanoe's 500 KB default, and dropping cannot shrink it further (part 2 failed with Error 100).
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -99,7 +100,7 @@ spec:
           ulimit -n 65536 || true
           # -r1 and the drop flags match the single-pod job (#319). -Z: the parts build
           # only the high zooms; the overview pod builds the rest (#83).
-          tippecanoe -o /tmp/$PART.pmtiles -l $DATASET -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force -Z 7 -z 11 /tmp/$PART.geojsonl
+          tippecanoe -o /tmp/$PART.pmtiles -l $DATASET -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force --no-tile-size-limit -Z 7 -z 11 /tmp/$PART.geojsonl
           rclone copyto /tmp/$PART.pmtiles nrp:public-movebank/repository-tracks/pmtiles-parts/$PART.pmtiles
         resources:
           requests:
