@@ -540,6 +540,13 @@ same values the apps pass to titiler:
 
 A categorical COG whose colours are embedded as a colour table needs no entry.
 
+**A categorical render also gets a named colormap (#1226).** A class `colormap` of hundreds of
+entries (LANDFIRE EVT: 856) makes a tile URL too long, so TiTiler on titiler.nrp-nautilus.io
+reads `colormap_name` values it does not know from `s3://public-titiler/colormaps/<name>.json`.
+After publishing a render with an inline `colormap` and `classification:classes` on its band, run
+`catalog/titiler/k8s/colormaps-1226/titiler-colormaps.yaml` with `ONLY` set to the collection id.
+It uploads the colormap and sets `colormap_name`, keeping the inline `colormap` for legends.
+
 `raster-workflow` (cng-datasets 0.16.0 and later) writes `s3://<bucket>/<dataset>.render.json`
 with one render per COG it wrote: the colour table when the COG has one, otherwise `viridis`
 over the 2nd-98th percentile in real units. Add `title` and `assets` to each entry and put it
