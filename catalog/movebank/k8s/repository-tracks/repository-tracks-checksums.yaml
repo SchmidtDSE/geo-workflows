@@ -1,3 +1,4 @@
+# DEVIATION from generated output (#1223): the track lines are not hexed, so repository-tracks/hex/ is left out of the checksums.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -46,7 +47,7 @@ spec:
         - -c
         - |
           set -e
-          cng-datasets checksums s3://public-movebank/repository-tracks.parquet s3://public-movebank/repository-tracks.pmtiles s3://public-movebank/repository-tracks/hex/ --output s3://public-movebank/repository-tracks.checksums.json --workers 8
+          cng-datasets checksums s3://public-movebank/repository-tracks.parquet s3://public-movebank/repository-tracks.pmtiles --output s3://public-movebank/repository-tracks.checksums.json --workers 8
         resources:
           requests:
             cpu: '4'
