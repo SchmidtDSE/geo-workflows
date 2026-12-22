@@ -10,7 +10,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: mdr-tracks-4
+  name: mdr-tracks-5
   namespace: geo-workflows
   labels: {k8s-app: mdr-tracks}
 spec:
@@ -56,7 +56,11 @@ spec:
           import glob, os
           os.makedirs('fixed', exist_ok=True); c.execute("SET threads=1")
           for f in sorted(glob.glob('parts/*.parquet')):
-              c.execute(f"""COPY (WITH d AS (SELECT *, [g.geom FOR g IN ST_Dump(geom)] AS allp FROM read_parquet('{f}'))
+              if c.execute(f"SELECT count(*) FROM read_parquet('{f}')").fetchone()[0] == 0:
+                  continue
+              t = c.execute(f"SELECT typeof(geom) FROM read_parquet('{f}') LIMIT 1").fetchone()[0]
+              g = "ST_GeomFromWKB(geom)" if t == "BLOB" else "geom"
+              c.execute(f"""COPY (WITH d AS (SELECT *, [g.geom FOR g IN ST_Dump({g})] AS allp FROM read_parquet('{f}'))
                 SELECT * EXCLUDE (allp) REPLACE (
                   n_locations - coalesce(list_sum([ST_NPoints(p) FOR p IN allp IF ST_Length(p) = 0]), 0) AS n_locations,
                   len([p FOR p IN allp IF ST_Length(p) > 0]) AS n_pieces,
