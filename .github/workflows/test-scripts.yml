@@ -39,7 +39,7 @@ jobs:
 
       # numpy is required by the catalog/caladapt reduction tests (test_loca2_*).
       - name: Install numpy
-        run: pip install --quiet numpy
+        run: pip install --quiet numpy pyyaml
 
       - name: Run tests
         run: python3 -m unittest discover -s tests -v
