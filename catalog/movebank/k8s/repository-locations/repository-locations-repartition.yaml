@@ -1,15 +1,22 @@
-# DEVIATION from generated output (#1223): priorityClassName opportunistic (single short pod; NRP usage policy, #1228).
+# DEVIATION from generated output (#1223): priorityClassName opportunistic (single short pod; NRP usage policy, #1228),
+# with podFailurePolicy Ignore on DisruptionTarget and backoffLimit 6 so preemption is retried (the first run was
+# preempted twice and exhausted backoffLimit 1), renamed -2 because the failed run holds the name.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-locations-repartition
+  name: repository-locations-repartition-2
   namespace: geo-workflows
   labels:
     k8s-app: repository-locations-repartition
 spec:
   completions: 1
   parallelism: 1
-  backoffLimit: 1
+  backoffLimit: 6
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
   ttlSecondsAfterFinished: 10800
   template:
     metadata:
