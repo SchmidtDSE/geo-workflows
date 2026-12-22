@@ -2,7 +2,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-locations-checksums
+  name: repository-locations-checksums-2
   namespace: geo-workflows
   labels:
     k8s-app: repository-locations-checksums
@@ -48,7 +48,7 @@ spec:
         - -c
         - |
           set -e
-          cng-datasets checksums s3://public-movebank/repository-locations.parquet s3://public-movebank/repository-locations.pmtiles s3://public-movebank/repository-locations/hex/ --output s3://public-movebank/repository-locations.checksums.json --workers 8
+          cng-datasets checksums s3://public-movebank/repository-locations.parquet s3://public-movebank/repository-locations/hex/ --output s3://public-movebank/repository-locations.checksums.json --workers 8
         resources:
           requests:
             cpu: '4'
