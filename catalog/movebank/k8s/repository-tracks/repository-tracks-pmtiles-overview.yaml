@@ -1,14 +1,22 @@
+# DEVIATION from generated output (#1223): generated with --pmtiles-memory 32Gi (the 16Gi overview ran out of memory
+# simplifying 474M vertices; the parts ran at 16Gi), renamed -2 because the failed run holds the name, and
+# podFailurePolicy Ignore on DisruptionTarget with backoffLimit 6 so opportunistic preemption is retried.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-tracks-pmtiles-overview
+  name: repository-tracks-pmtiles-overview-2
   namespace: geo-workflows
   labels:
     k8s-app: repository-tracks-pmtiles-overview
 spec:
   completions: 1
   parallelism: 1
-  backoffLimit: 2
+  backoffLimit: 6
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
   ttlSecondsAfterFinished: 10800
   template:
     metadata:
@@ -48,7 +56,7 @@ spec:
         - name: DATASET
           value: repository-tracks
         - name: DUCKDB_MEMORY_LIMIT
-          value: 13GiB
+          value: 27GiB
         volumeMounts:
         - name: rclone-config
           mountPath: /root/.config/rclone
@@ -84,11 +92,11 @@ spec:
         resources:
           requests:
             cpu: '4'
-            memory: 16Gi
+            memory: 32Gi
             ephemeral-storage: 80Gi
           limits:
             cpu: '4'
-            memory: 16Gi
+            memory: 32Gi
             ephemeral-storage: 80Gi
       volumes:
       - name: rclone-config
