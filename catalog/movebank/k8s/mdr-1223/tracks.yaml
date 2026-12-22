@@ -10,7 +10,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: mdr-tracks
+  name: mdr-tracks-2
   namespace: geo-workflows
   labels: {k8s-app: mdr-tracks}
 spec:
@@ -50,8 +50,8 @@ spec:
           python3 -I tracks.py src.parquet parts
           python3 -I - <<'PY'
           import duckdb
-          c = duckdb.connect(); c.execute("LOAD spatial; SET memory_limit='12GB'; SET temp_directory='/tmp/duck'")
-          c.execute("COPY (SELECT * FROM read_parquet('parts/*.parquet') ORDER BY package, individual_local_identifier) "
+          c = duckdb.connect(); c.execute("LOAD spatial; SET memory_limit='12GB'; SET temp_directory='/tmp/duck'; SET threads=2; SET preserve_insertion_order=false")
+          c.execute("COPY (SELECT * FROM read_parquet('parts/*.parquet')) "
                     "TO 'tracks.parquet' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 2000)")
           print(c.execute("SELECT count(*) animals, count(DISTINCT package) packages, sum(n_locations) locations, "
                           "sum(n_pieces) pieces, sum(ST_NPoints(geom)) vertices FROM 'tracks.parquet'").fetchall())
