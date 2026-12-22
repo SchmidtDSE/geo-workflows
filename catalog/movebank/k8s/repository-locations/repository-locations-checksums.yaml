@@ -1,3 +1,4 @@
+# DEVIATION from generated output (#1223): priorityClassName opportunistic (single short pod; NRP usage policy, #1228).
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -15,6 +16,7 @@ spec:
       labels:
         k8s-app: repository-locations-checksums
     spec:
+      priorityClassName: opportunistic
       restartPolicy: Never
       containers:
       - name: checksums-task
