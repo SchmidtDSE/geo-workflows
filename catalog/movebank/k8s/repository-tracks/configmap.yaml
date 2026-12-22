@@ -1,7 +1,7 @@
 # DEVIATION from generated output (#1223): the hex, plan and repartition steps were removed, because the track lines are not hexed (the point table carries the hex). Do not apply this orchestrator: apply convert, then pmtiles-parts and pmtiles-overview, then pmtiles-merge, then checksums.
 # Auto-generated ConfigMap containing job definitions
 # Generated from: repository-tracks-setup-bucket.yaml, repository-tracks-convert.yaml, repository-tracks-pmtiles.yaml, repository-tracks-hex.yaml, repository-tracks-repartition.yaml
-# Generation command: cng-datasets workflow --dataset repository-tracks --source-url s3://public-movebank/raw/mdr/tracks.parquet --bucket public-movebank --namespace geo-workflows --priority-class opportunistic --convert-memory 16Gi --row-group-size 2000 --pmtiles-chunks 8 --pmtiles-storage 80Gi --pmtiles-memory 16Gi --expect-features 20646 --output-dir out
+# Generation command: cng-datasets workflow --dataset repository-tracks --source-url s3://public-movebank/raw/mdr/tracks.parquet --bucket public-movebank --namespace geo-workflows --priority-class opportunistic --convert-memory 32Gi --no-spatial-order --row-group-size 2000 --pmtiles-chunks 8 --pmtiles-storage 80Gi --pmtiles-memory 16Gi --expect-features 20646 --output-dir out
 #
 # This ConfigMap is equivalent to running:
 #   kubectl create configmap repository-tracks-yamls \
@@ -128,7 +128,7 @@ data:
             - name: BUCKET
               value: public-movebank
             - name: DUCKDB_MEMORY_LIMIT
-              value: 13GiB
+              value: 27GiB
             volumeMounts:
             - name: rclone-config
               mountPath: /root/.config/rclone
@@ -142,15 +142,16 @@ data:
                 s3://public-movebank/raw/mdr/tracks.parquet \
                 s3://public-movebank/repository-tracks.parquet \
                 --row-group-size 2000 \
-                --expect-features 20646
+                --expect-features 20646 \
+                --no-spatial-order
             resources:
               requests:
                 cpu: '4'
-                memory: 16Gi
+                memory: 32Gi
                 ephemeral-storage: 50Gi
               limits:
                 cpu: '4'
-                memory: 16Gi
+                memory: 32Gi
                 ephemeral-storage: 50Gi
           volumes:
           - name: rclone-config

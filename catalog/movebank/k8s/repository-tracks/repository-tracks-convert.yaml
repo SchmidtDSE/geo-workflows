@@ -1,7 +1,8 @@
+# DEVIATION from generated output (#1223): job renamed -convert-2 because the failed first run (16Gi, spatial order) still holds the name.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-tracks-convert
+  name: repository-tracks-convert-2
   namespace: geo-workflows
   labels:
     k8s-app: repository-tracks-convert
@@ -44,7 +45,7 @@ spec:
         - name: BUCKET
           value: public-movebank
         - name: DUCKDB_MEMORY_LIMIT
-          value: 13GiB
+          value: 27GiB
         volumeMounts:
         - name: rclone-config
           mountPath: /root/.config/rclone
@@ -58,15 +59,16 @@ spec:
             s3://public-movebank/raw/mdr/tracks.parquet \
             s3://public-movebank/repository-tracks.parquet \
             --row-group-size 2000 \
-            --expect-features 20646
+            --expect-features 20646 \
+            --no-spatial-order
         resources:
           requests:
             cpu: '4'
-            memory: 16Gi
+            memory: 32Gi
             ephemeral-storage: 50Gi
           limits:
             cpu: '4'
-            memory: 16Gi
+            memory: 32Gi
             ephemeral-storage: 50Gi
       volumes:
       - name: rclone-config
