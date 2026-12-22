@@ -1,0 +1,45 @@
+# HAND-ROLLED: edits the live ungulate-routes collection and README in place (#1224);
+# cng-datasets has no step for a description-only change. Pattern: catalog/bio-oracle/k8s/licence-886/.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ungulate-routes-analysis-1224
+  namespace: geo-workflows
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        resources:
+          requests: {cpu: "1", memory: 1Gi}
+          limits: {cpu: "1", memory: 1Gi}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/9c8e2921b36b93a50c8c7f73710f8155ca90f356
+          D=catalog/usgs-ungulate-migration/k8s/ungulate-routes
+          mkdir -p /work /tmp/stac-guard && cd /work
+          curl -fsSL "$RAW/$D/routes_analysis_1224.py" -o routes_analysis_1224.py
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
+          B=public-usgs-ungulate-migration
+          N=ungulate-routes
+          rclone cat "nrp:$B/$N/collection.json" > live.json
+          cp live.json collection.json
+          rclone cat "nrp:$B/$N/README.md" > README.md
+          python3 routes_analysis_1224.py collection.json README.md
+          python3 /tmp/stac-guard/guard.py collection.json live.json
+          rclone copyto README.md "nrp:$B/$N/README.md"
+          rclone copyto collection.json "nrp:$B/$N/collection.json"
+          echo "OK $N"
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}
