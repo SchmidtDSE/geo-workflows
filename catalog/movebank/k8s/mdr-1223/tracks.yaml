@@ -1,0 +1,66 @@
+# HAND-ROLLED (#1223): builds one track line per animal (tracks.py) from the published combined
+# location GeoParquet, s3://public-movebank/repository-locations.parquet, and writes
+# s3://public-movebank/raw/mdr/tracks.parquet, the input cng-datasets converts and tiles as
+# repository-tracks. cng-datasets has no points-to-tracks step.
+# Opportunistic and resumable: each finished package is copied to raw/mdr/tracks-parts/ and is
+# skipped when a preempted pod restarts.
+# ephemeral-storage 100Gi (above the 50Gi default): the 18 GB source is localized, the parts and
+# the combined output are written beside it, and DuckDB spills there.
+#   kubectl apply -f tracks.yaml   (after the repository-locations convert has finished)
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mdr-tracks
+  namespace: geo-workflows
+  labels: {k8s-app: mdr-tracks}
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 259200
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: mdr-tracks}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 21600
+      automountServiceAccountToken: false
+      containers:
+      - name: tracks
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: 9e122320e872a8a6fad5cf0c696e1287e65b7cde}
+        - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
+        - {name: DUCKDB_TEMP, value: /tmp/duck}
+        - {name: PARTS_REMOTE, value: "nrp:public-movebank/raw/mdr/tracks-parts"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          mkdir -p /tmp/s/parts /tmp/duck && cd /tmp/s
+          curl -fsSL -o tracks.py "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/catalog/movebank/k8s/mdr-1223/tracks.py"
+          rclone copyto nrp:public-movebank/repository-locations.parquet src.parquet --retries 10
+          rclone copy "$PARTS_REMOTE" parts --retries 10 || true
+          python3 -I tracks.py src.parquet parts
+          python3 -I - <<'PY'
+          import duckdb
+          c = duckdb.connect(); c.execute("LOAD spatial; SET memory_limit='12GB'; SET temp_directory='/tmp/duck'")
+          c.execute("COPY (SELECT * FROM read_parquet('parts/*.parquet') ORDER BY package, individual_local_identifier) "
+                    "TO 'tracks.parquet' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 2000)")
+          print(c.execute("SELECT count(*) animals, count(DISTINCT package) packages, sum(n_locations) locations, "
+                          "sum(n_pieces) pieces, sum(ST_NPoints(geom)) vertices FROM 'tracks.parquet'").fetchall())
+          PY
+          rclone copyto tracks.parquet nrp:public-movebank/raw/mdr/tracks.parquet --retries 10
+          rclone lsl nrp:public-movebank/raw/mdr/tracks.parquet
+          echo OK
+        resources:
+          requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 100Gi}
+          limits:   {cpu: "4", memory: 16Gi, ephemeral-storage: 100Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
