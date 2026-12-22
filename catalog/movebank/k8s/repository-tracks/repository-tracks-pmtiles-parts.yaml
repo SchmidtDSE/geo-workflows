@@ -1,7 +1,9 @@
+# DEVIATION from generated output (#1223): renamed -2 because the first run (from a tracks file that still had
+# no-movement pieces) holds the name.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-tracks-pmtiles-parts
+  name: repository-tracks-pmtiles-parts-2
   namespace: geo-workflows
   labels:
     k8s-app: repository-tracks-pmtiles-parts

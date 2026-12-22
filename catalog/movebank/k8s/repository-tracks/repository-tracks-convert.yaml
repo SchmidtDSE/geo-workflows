@@ -1,15 +1,22 @@
-# DEVIATION from generated output (#1223): job renamed -convert-2 because the failed first run (16Gi, spatial order) still holds the name.
+# DEVIATION from generated output (#1223): job renamed -convert-3 because earlier runs hold the names (the first failed at 16Gi with spatial order; -2
+# converted a tracks file that still had no-movement pieces), and podFailurePolicy Ignore on DisruptionTarget
+# with backoffLimit 6 so opportunistic preemption is retried.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-tracks-convert-2
+  name: repository-tracks-convert-3
   namespace: geo-workflows
   labels:
     k8s-app: repository-tracks-convert
 spec:
   completions: 1
   parallelism: 1
-  backoffLimit: 1
+  backoffLimit: 6
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
   ttlSecondsAfterFinished: 10800
   template:
     metadata:

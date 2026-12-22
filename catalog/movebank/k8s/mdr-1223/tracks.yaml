@@ -10,7 +10,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: mdr-tracks-2
+  name: mdr-tracks-3
   namespace: geo-workflows
   labels: {k8s-app: mdr-tracks}
 spec:
@@ -51,7 +51,13 @@ spec:
           python3 -I - <<'PY'
           import duckdb
           c = duckdb.connect(); c.execute("LOAD spatial; SET memory_limit='12GB'; SET temp_directory='/tmp/duck'; SET threads=2; SET preserve_insertion_order=false")
-          c.execute("COPY (SELECT * FROM read_parquet('parts/*.parquet')) "
+          # Drop pieces with no movement (every fix at one position): make-valid turns them into points (#1223).
+          c.execute("""COPY (WITH d AS (SELECT *, [g.geom FOR g IN ST_Dump(geom)] AS allp FROM read_parquet('parts/*.parquet'))
+            SELECT * EXCLUDE (allp) REPLACE (
+              n_locations - coalesce(list_sum([ST_NPoints(p) FOR p IN allp IF ST_Length(p) = 0]), 0) AS n_locations,
+              len([p FOR p IN allp IF ST_Length(p) > 0]) AS n_pieces,
+              ST_Multi(ST_Collect([p FOR p IN allp IF ST_Length(p) > 0])) AS geom)
+            FROM d WHERE len([p FOR p IN allp IF ST_Length(p) > 0]) > 0) """
                     "TO 'tracks.parquet' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 2000)")
           print(c.execute("SELECT count(*) animals, count(DISTINCT package) packages, sum(n_locations) locations, "
                           "sum(n_pieces) pieces, sum(ST_NPoints(geom)) vertices FROM 'tracks.parquet'").fetchall())

@@ -1,10 +1,10 @@
 # DEVIATION from generated output (#1223): generated with --pmtiles-memory 32Gi (the 16Gi overview ran out of memory
-# simplifying 474M vertices; the parts ran at 16Gi), renamed -2 because the failed run holds the name, and
+# simplifying 474M vertices; the parts ran at 16Gi), renamed -3 because earlier runs hold the names, and
 # podFailurePolicy Ignore on DisruptionTarget with backoffLimit 6 so opportunistic preemption is retried.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-tracks-pmtiles-overview-2
+  name: repository-tracks-pmtiles-overview-3
   namespace: geo-workflows
   labels:
     k8s-app: repository-tracks-pmtiles-overview
