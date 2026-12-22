@@ -1,0 +1,61 @@
+# HAND-ROLLED: runs the SchmidtDSE/aoh-star package (a DuckDB build, not a cng-datasets shape) on
+# two land-heavy h0 partitions to size the global build (#1233): memory, time, bytes per row.
+# Writes real partitions of the final output; the fan-out skips partitions already present.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: aoh-2025-trial-4
+  namespace: geo-workflows
+spec:
+  completions: 2
+  parallelism: 2
+  completionMode: Indexed
+  backoffLimitPerIndex: 1
+  maxFailedIndexes: 2
+  ttlSecondsAfterFinished: 172800
+  template:
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      containers:
+      - name: aoh
+        image: ghcr.io/boettiger-lab/datasets:latest
+        workingDir: /scratch
+        env:
+        - {name: H0S, value: "578290339652042751 578325524024131583"}
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        resources:
+          requests: {cpu: "8", memory: 64Gi, ephemeral-storage: 100Gi}
+          limits: {cpu: "8", memory: 64Gi, ephemeral-storage: 100Gi}
+        volumeMounts:
+        - {name: scratch, mountPath: /scratch}
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          pip install -q "git+https://github.com/SchmidtDSE/aoh-star.git@fbb39f3580db3313530b07b2416ff60d45c0d4cb"
+          H0=$(echo $H0S | cut -d' ' -f$((JOB_COMPLETION_INDEX + 1)))
+          echo "h0=$H0 start $(date -u +%FT%TZ)"
+          # aoh-star's own connect() scopes its read secret to 's3://public-', which DuckDB 2.x
+          # matches to nothing; pass a connection with one unscoped secret instead (#1233).
+          python3 - "$H0" <<'PY'
+          import os, sys, duckdb
+          from aoh_star import build
+          con = duckdb.connect()
+          con.execute("INSTALL h3 FROM community; LOAD h3; INSTALL httpfs; LOAD httpfs")
+          con.execute("SET preserve_insertion_order = false; SET threads = 8; SET memory_limit = '50GB'")
+          con.execute("""CREATE SECRET nrp (TYPE s3, KEY_ID ?, SECRET ?, ENDPOINT 'rook-ceph-rgw-nautiluss3.rook',
+                         URL_STYLE 'path', USE_SSL false)""",
+                      [os.environ["AWS_ACCESS_KEY_ID"], os.environ["AWS_SECRET_ACCESS_KEY"]])
+          cats = ("LC", "NT", "VU", "EN", "CR", "DD")
+          build.aoh_partition(int(sys.argv[1]), "s3://public-iucn/aoh-2025/hex", categories=cats, con=con)
+          PY
+          echo "peak memory: $(( $(cat /sys/fs/cgroup/memory.peak) / 1048576 )) MiB; elapsed ${SECONDS}s; scratch $(du -sh /scratch | cut -f1)"
+          echo "h0=$H0 done $(date -u +%FT%TZ)"
+      volumes:
+      - name: scratch
+        emptyDir: {sizeLimit: 100Gi}
