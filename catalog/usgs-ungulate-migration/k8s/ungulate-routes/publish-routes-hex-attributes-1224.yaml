@@ -25,7 +25,7 @@ spec:
         - -c
         - |
           set -euo pipefail
-          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/PIN
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/58f506c0ad9d42afa618ae18e99fb9222cb85a2e
           D=catalog/usgs-ungulate-migration/k8s/ungulate-routes
           mkdir -p /work /tmp/stac-guard && cd /work
           for f in routes_analysis_1224.py routes_hex_attributes_1224.py; do curl -fsSL "$RAW/$D/$f" -o "$f"; done
