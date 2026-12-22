@@ -1,10 +1,10 @@
-# DEVIATION from generated output (#1223): job renamed -convert-3 because earlier runs hold the names (the first failed at 16Gi with spatial order; -2
-# converted a tracks file that still had no-movement pieces), and podFailurePolicy Ignore on DisruptionTarget
+# DEVIATION from generated output (#1223): job renamed -convert-4 because earlier runs hold the names (the first failed at 16Gi with spatial order; -2
+# converted a tracks file that still had no-movement pieces; -3 expected the old 20,646 features), --expect-features 20540 (the tracks file without no-movement animals), and podFailurePolicy Ignore on DisruptionTarget
 # with backoffLimit 6 so opportunistic preemption is retried.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-tracks-convert-3
+  name: repository-tracks-convert-4
   namespace: geo-workflows
   labels:
     k8s-app: repository-tracks-convert
@@ -66,7 +66,7 @@ spec:
             s3://public-movebank/raw/mdr/tracks.parquet \
             s3://public-movebank/repository-tracks.parquet \
             --row-group-size 2000 \
-            --expect-features 20646 \
+            --expect-features 20540 \
             --no-spatial-order
         resources:
           requests:
