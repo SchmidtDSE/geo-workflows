@@ -31,7 +31,7 @@ spec:
         - -c
         - |
           set -euo pipefail
-          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/PIN
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/b0034c2df6dea6969808c7df25eda7b6660b92ea
           mkdir -p /work && cd /work
           for f in titiler-colormaps.py portolan-layout.py stac-publish-guard.py; do
             curl -fsSL "$RAW/scripts/$f" -o "$f"
