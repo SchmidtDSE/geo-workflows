@@ -1,0 +1,124 @@
+# HAND-ROLLED (#1223): the generator does not write STAC. Steps 5-6 for movebank/repository-locations:
+# draws the default track style (cng-datasets style, by sensor) and thumbnail (cng-datasets
+# vector-thumbnail, from a simplified copy of the tracks so the pod stays small), runs gen_stac.py to
+# build the packages table, measure the data and write the collection and README, and adds the
+# collection to the public-movebank bucket node and its README, then uploads them. Scripts are
+# fetched from GitHub at a pinned commit; no ConfigMap. The root catalog is not touched.
+#
+# With DRY_RUN=1 it uploads nothing and prints the collection between BEGIN/END markers, to run
+# scripts/verify-stac.py --no-data on it first.
+#   kubectl apply -n geo-workflows -f catalog/movebank/k8s/repository-locations/repository-locations-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: repository-locations-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: repository-locations-publish-stac}
+spec:
+  backoffLimit: 2
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: repository-locations-publish-stac}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 7200
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: 6d276e95591072e9e14b6245d1b907b7ec6f2cb7}
+        - {name: DRY_RUN, value: "1"}
+        - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=public-movebank
+          DS=repository-locations
+          TR=repository-tracks
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/w /tmp/out /tmp/stac-guard && cd /tmp/w
+          curl -fsSL "$RAW/catalog/movebank/k8s/repository-locations/gen_stac.py" -o gen_stac.py
+          curl -fsSL "$RAW/catalog/portolan/k8s/agents-md-1057/catalog-agents.md" -o AGENTS.md
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+
+          rclone copyto nrp:$B/raw/mdr/manifest.json manifest.json $R
+          rclone copyto nrp:$B/$DS.checksums.json $DS.checksums.json $R
+          rclone copyto nrp:$B/$TR.checksums.json $TR.checksums.json $R
+          rclone copyto nrp:$B/catalog.json catalog.json $R
+          rclone copyto nrp:$B/README.md README.md $R
+
+          # A simplified copy of the tracks (about 1 km) for counting style classes and drawing the
+          # thumbnail; the full file has 474 million vertices.
+          python3 - <<'PY'
+          import os, duckdb
+          c = duckdb.connect()
+          c.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs; SET threads=4")
+          c.execute(f"SET memory_limit='{os.environ['DUCKDB_MEMORY_LIMIT']}'")
+          c.execute(f"""CREATE SECRET nrp (TYPE s3, KEY_ID '{os.environ["AWS_ACCESS_KEY_ID"]}',
+              SECRET '{os.environ["AWS_SECRET_ACCESS_KEY"]}', ENDPOINT 'rook-ceph-rgw-nautiluss3.rook',
+              USE_SSL false, URL_STYLE 'path')""")
+          c.execute("""COPY (SELECT * EXCLUDE (geom, bbox), ST_Simplify(geom, 0.01) AS geom
+                            FROM read_parquet('s3://public-movebank/repository-tracks.parquet'))
+                       TO 'tracks-simple.parquet' (FORMAT parquet, COMPRESSION zstd)""")
+          print(c.execute("SELECT count(*), sum(ST_NPoints(geom)) FROM 'tracks-simple.parquet'").fetchall())
+          PY
+
+          cng-datasets style "https://s3-west.nrp-nautilus.io/$B/$TR.pmtiles" \
+            --parquet tracks-simple.parquet --output style.json \
+            --column sensor_types --kind categorical \
+            --colors '{"gps": "#2166ac", "argos-doppler-shift": "#d6604d", "argos-doppler-shift, gps": "#f4a582", "solar-geolocator": "#1b7837", "radio-transmitter": "#762a83"}' \
+            --labels '{"gps": "GPS", "argos-doppler-shift": "Argos satellite", "argos-doppler-shift, gps": "Argos and GPS", "solar-geolocator": "Light-level geolocator", "radio-transmitter": "Radio telemetry"}' \
+            --title "Movebank animal tracks" --label "tracking sensor" \
+            --why "The sensor decides how far apart and how precise the fixes are, so it tells a reader how to read a line: GPS tracks follow the animal closely, while Argos and geolocator tracks join fixes that can be tens to hundreds of kilometres off." \
+            --tooltip individual_local_identifier,individual_taxon_canonical_name,study_name,first_timestamp,last_timestamp,n_locations
+          cng-datasets vector-thumbnail --style style.json --parquet tracks-simple.parquet --output thumbnail.png
+          rm tracks-simple.parquet
+
+          python3 gen_stac.py /tmp/w /tmp/out
+          find /tmp/out -type f | sort
+          if [ "$DRY_RUN" = 1 ]; then
+            for f in $DS/collection.json catalog.json README.md $DS/README.md $DS/styles/$TR-sensor.json; do
+              echo "BEGIN $f"; cat "/tmp/out/$f"; echo "END $f"
+            done
+            echo "BEGIN thumbnail.png.b64"; base64 -w0 /tmp/out/$DS/thumbnail.png; echo; echo "END thumbnail.png.b64"
+            exit 0
+          fi
+
+          O=/tmp/out
+          rclone copyto $O/$DS/packages.parquet "nrp:$B/$DS/packages.parquet" $R
+          rclone copyto $O/$DS/styles/$TR-sensor.json "nrp:$B/$DS/styles/$TR-sensor.json" $R
+          rclone copyto $O/$DS/thumbnail.png "nrp:$B/$DS/thumbnail.png" $R
+          rclone copyto $O/$DS/README.md "nrp:$B/$DS/README.md" $R
+          rclone copyto AGENTS.md "nrp:$B/$DS/AGENTS.md" $R
+          guard_stac $O/$DS/collection.json "nrp:$B/$DS/collection.json"
+          rclone copyto $O/$DS/collection.json "nrp:$B/$DS/collection.json" $R
+          rclone copyto $O/README.md "nrp:$B/README.md" $R
+          guard_stac $O/catalog.json "nrp:$B/catalog.json"
+          rclone copyto $O/catalog.json "nrp:$B/catalog.json" $R
+          echo OK
+        resources:
+          requests: {cpu: '4', memory: 16Gi, ephemeral-storage: 20Gi}
+          limits:   {cpu: '4', memory: 16Gi, ephemeral-storage: 20Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
