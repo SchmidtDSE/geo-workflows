@@ -3,9 +3,13 @@
 # which cng-datasets cannot target for one step. Same commands as repository-tracks-pmtiles-overview.yaml,
 # reading the public NRP parquet over HTTPS and writing to cirrus's public handoff bucket; the NRP job
 # repository-tracks-pmtiles-overview-copy.yaml then copies it into place (#1223).
+# Simplification is plain ST_Simplify in DuckDB, not `cng-datasets pmtiles-chunk --simplify`: that uses
+# ST_SimplifyPreserveTopology, which ran 15 hours on three threads over the ~3.5M-vertex tracks without
+# finishing; ST_Simplify does the whole file (474M -> 28.7M vertices, none empty) in about a minute.
+# Topology is irrelevant for tracks drawn at zoom 0-6.
 # Submit: armadactl -c cirrus submit armada-cirrus-pmtiles-overview.yaml
 queue: cboettig
-jobSetId: movebank-mdr-1223-overview
+jobSetId: movebank-mdr-1223-overview-2
 jobs:
 - namespace: armada-jobs
   priority: 1
@@ -40,7 +44,16 @@ jobs:
         trap 'rclone copy /work/run.log rustfs:armada-cboettig/$P/logs/overview-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
         echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
         curl -fL --retry 5 -o /work/tracks.parquet https://s3-west.nrp-nautilus.io/public-movebank/repository-tracks.parquet
-        cng-datasets pmtiles-chunk --input /work/tracks.parquet --output /work/overview.parquet --simplify 0.0006866455078125
+        python3 - <<'PY'
+        import duckdb, time
+        t = time.time()
+        con = duckdb.connect()
+        con.execute("SET temp_directory='/work/duck'; SET memory_limit='27GiB'; INSTALL spatial; LOAD spatial")
+        n = con.execute("""COPY (SELECT * REPLACE (ST_Simplify(geom, 0.0006866455078125) AS geom)
+                         FROM read_parquet('/work/tracks.parquet'))
+                         TO '/work/overview.parquet' (FORMAT parquet, ROW_GROUP_SIZE 2000)""").fetchone()[0]
+        print(f"simplified {n} tracks in {time.time()-t:.0f}s")
+        PY
         rm /work/tracks.parquet
         export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
         ulimit -n 65536 || true
