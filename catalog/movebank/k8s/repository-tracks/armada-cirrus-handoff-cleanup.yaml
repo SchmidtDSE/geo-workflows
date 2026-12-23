@@ -8,6 +8,8 @@ jobs:
   priority: 1
   podSpec:
     restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/arch: amd64
     containers:
     - name: main
       image: ghcr.io/boettiger-lab/datasets@sha256:f898b47ed68042f3f7de98d2ad338a615f6691e5218a2c4d7315cb9c817e5f4a
