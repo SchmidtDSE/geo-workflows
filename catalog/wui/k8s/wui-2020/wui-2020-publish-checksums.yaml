@@ -1,0 +1,45 @@
+# HAND-ROLLED: refreshes file:size and file:checksum on the live wui collection
+# (public-wui/collection.json) from wui-2020.checksums.json after the #1234 rebuild
+# rewrote wui-2020.parquet and wui-2020.pmtiles. Edits the live file in place, through
+# the publish guard; the generator has no STAC publish step.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wui-2020-publish-checksums
+  namespace: geo-workflows
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:0.22.1
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          SHA=a1e5bc7f1c2764a8860064b55ce75ca89ed62999
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/stac-guard
+          curl -fsSL $RAW/scripts/stac-publish-guard.py -o /tmp/stac-guard/guard.py
+          curl -fsSL $RAW/catalog/wui/k8s/wui-2020/refresh_checksums.py -o /tmp/refresh.py
+          rclone cat nrp:public-wui/collection.json > /tmp/stac-guard/live.json
+          rclone cat nrp:public-wui/wui-2020.checksums.json > /tmp/sums.json
+          cp /tmp/stac-guard/live.json /tmp/collection.json
+          python3 /tmp/refresh.py /tmp/collection.json /tmp/sums.json https://s3-west.nrp-nautilus.io/public-wui/
+          python3 /tmp/stac-guard/guard.py /tmp/collection.json /tmp/stac-guard/live.json
+          rclone copyto /tmp/collection.json nrp:public-wui/collection.json
+          echo published
+        resources:
+          requests: {cpu: "1", memory: 1Gi}
+          limits: {cpu: "1", memory: 1Gi}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
