@@ -1,0 +1,80 @@
+# HAND-ROLLED (#1190): cng-datasets has no step for a source behind a login. ENCORE's download needs
+# a free account, so Carl downloaded the two zips by hand (December 2026). This job creates the new
+# bucket (the generated setup-bucket step, run first because the bucket is new), waits for the zips
+# to be copied into the pod, checks their sha256 against the values recorded on #1190, and stages:
+#   s3://public-encore/raw/encore/ENCORE_data.zip, ENCORE_archive_data.zip
+#   s3://public-encore/raw/encore/provenance.json    size and sha256 recomputed from the staged objects
+# Copying a local file into a helper pod is NRP's documented route for local data (never a ConfigMap).
+#
+#   kubectl apply -n geo-workflows -f catalog/encore/k8s/knowledge-base-1190/stage.yaml
+#   POD=$(kubectl -n geo-workflows get pod -l job-name=encore-kb-stage -o name | head -1)
+#   kubectl -n geo-workflows wait --for=condition=Ready $POD --timeout=10m
+#   kubectl -n geo-workflows cp ~/tmp/encore/ENCORE_data.zip ${POD#pod/}:/in/ENCORE_data.zip
+#   kubectl -n geo-workflows cp ~/tmp/encore/ENCORE_archive_data.zip ${POD#pod/}:/in/ENCORE_archive_data.zip
+#   kubectl -n geo-workflows exec ${POD#pod/} -- touch /in/READY
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: encore-kb-stage
+  namespace: geo-workflows
+  labels: {k8s-app: encore-kb-stage}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: encore-kb-stage}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 2400
+      automountServiceAccountToken: false
+      containers:
+      - name: stage
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: BUCKET, value: public-encore}
+        - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
+        - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_PUBLIC_ENDPOINT, value: s3-west.nrp-nautilus.io}
+        - {name: AWS_HTTPS, value: 'false'}
+        - {name: AWS_VIRTUAL_HOSTING, value: 'FALSE'}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        - {name: in, mountPath: /in}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          cng-datasets storage setup-bucket --bucket "$BUCKET" --remote nrp --verify
+          echo "waiting for the zips in /in (touch /in/READY when copied)"
+          timeout 1800 bash -c 'until [ -f /in/READY ]; do sleep 10; done'
+          cd /in
+          sha256sum -c - <<'SUMS'
+          27e5916cefa6abe494ea7dfebc38943008a705a75033eadbfa606e893b35a6bb  ENCORE_data.zip
+          521344560ee1ddf399cf2264f78bf07412900e529e5b0967349123cd9183c9b1  ENCORE_archive_data.zip
+          SUMS
+          for z in ENCORE_data.zip ENCORE_archive_data.zip; do
+            rclone copyto "$z" "nrp:$BUCKET/raw/encore/$z" --retries 10 --low-level-retries 20
+          done
+          python3 - <<'PY'
+          import hashlib, json, subprocess
+          out = {}
+          for n in ("ENCORE_data.zip", "ENCORE_archive_data.zip"):
+              b = subprocess.run(["rclone", "cat", f"nrp:public-encore/raw/encore/{n}"],
+                                 check=True, capture_output=True).stdout
+              out[n] = {"name": n, "bytes": len(b), "sha256": hashlib.sha256(b).hexdigest()}
+          json.dump(out, open("/tmp/provenance.json", "w"), indent=1)
+          print(json.dumps(out, indent=1))
+          PY
+          rclone copyto /tmp/provenance.json "nrp:$BUCKET/raw/encore/provenance.json"
+          rclone lsl "nrp:$BUCKET/raw/encore"
+          echo OK
+        resources:
+          requests: {cpu: 500m, memory: 1Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: 500m, memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
+      - {name: in, emptyDir: {sizeLimit: 200Mi}}

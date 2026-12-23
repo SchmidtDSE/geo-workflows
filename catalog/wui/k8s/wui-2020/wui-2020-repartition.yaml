@@ -2,6 +2,7 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: wui-2020-repartition
+  namespace: geo-workflows
   labels:
     k8s-app: wui-2020-repartition
 spec:
@@ -38,10 +39,14 @@ spec:
           value: 'false'
         - name: AWS_VIRTUAL_HOSTING
           value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
         - name: TMPDIR
           value: /tmp
         - name: BUCKET
           value: public-wui
+        - name: CNG_POD_CPU
+          value: '4'
         volumeMounts:
         - name: rclone-config
           mountPath: /root/.config/rclone
@@ -51,15 +56,15 @@ spec:
         - -c
         - |
           set -e
-          cng-datasets repartition --chunks-dir s3://public-wui/wui-2020/chunks --output-dir s3://public-wui/wui-2020/hex --source-parquet s3://public-wui/wui-2020.parquet --cleanup --memory-limit 100GiB
+          cng-datasets repartition --chunks-dir s3://public-wui/wui-2020/chunks --output-dir s3://public-wui/wui-2020/hex --source-parquet s3://public-wui/wui-2020.parquet --cleanup --memory-limit 27GiB
         resources:
           requests:
-            cpu: '8'
-            memory: 120Gi
+            cpu: '4'
+            memory: 32Gi
             ephemeral-storage: 50Gi
           limits:
-            cpu: '8'
-            memory: 120Gi
+            cpu: '4'
+            memory: 32Gi
             ephemeral-storage: 50Gi
       volumes:
       - name: rclone-config

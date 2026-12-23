@@ -16,6 +16,36 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 BASE = "https://s3-west.nrp-nautilus.io/public-usgs-ungulate-migration"
+
+# What the file is for, and where analysis goes instead (#1218). analysis_pointer_1218.py
+# patches the live collections and READMEs with the same text.
+ANALYSIS_PARAGRAPH = (
+    "This file is for display in GLEN's trajectory animation, which reads it with `id_field: \"track_id\"`; "
+    "`cycle: \"year\"` plays every year on one seasonal clock. "
+    "It is served gzip-compressed (Content-Encoding: gzip): browsers decompress it on download, and so does `curl --compressed`. "
+    "Its per-point times are interpolated for the animation, not GPS fix times, so they do not suit analysis, and SQL should not read this file. "
+    "For analysis, such as finding what each route passes through in another layer, use the routes hex index, "
+    "`s3://public-usgs-ungulate-migration/ungulate-routes/hex/h0=*/data_0.parquet`: one row for each route and each H3 resolution 10 cell it passes through, "
+    "joined to other hex layers on `h10` (or a parent) and `h0`. "
+    "Route attributes such as species, herd and dates come from the routes collection's flat parquet, joined on `_cng_fid`."
+)
+ASSET_DESCRIPTION = (
+    "One LineString per track, with an interpolated time for each vertex in `timestamps`, "
+    "for display in GLEN's trajectory animation. Served gzip-compressed. "
+    "For analysis use the routes hex index instead."
+)
+DUCKDB_SECTION = """For analysis, read the routes hex index, not this file. One row for each route and
+H3 resolution 10 cell it passes through; route attributes join on `_cng_fid`:
+
+```sql
+CREATE SECRET (TYPE s3, ENDPOINT 's3-west.nrp-nautilus.io', URL_STYLE 'path');
+SELECT r.species, COUNT(DISTINCT h._cng_fid) AS routes, COUNT(DISTINCT h.h10) AS cells
+FROM read_parquet('s3://public-usgs-ungulate-migration/ungulate-routes/hex/h0=*/data_0.parquet') h
+JOIN read_parquet('s3://public-usgs-ungulate-migration/ungulate-routes.parquet') r USING (_cng_fid)
+GROUP BY r.species;
+```
+
+"""
 LICENSE_URL = "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits"
 LANDING = "https://www.usgs.gov/centers/fort-collins-science-center/science/ungulate-migrations-western-united-states"
 
@@ -73,9 +103,7 @@ def main(stats_path, gz_path, routes_path, out_dir):
         "Lines were simplified to a tolerance of about 150 m. "
         f"Of {stats['routes_read']:,} {name} routes, {stats['skipped']['no_dates']:,} without usable dates and "
         f"{stats['skipped']['duration']} lasting under half a day or over 150 days were left out.\n\n"
-        "The file is served gzip-compressed (Content-Encoding: gzip). Browsers decompress it on download, and so does `curl --compressed`. "
-        "GLEN's trajectory animation reads it with `id_field: \"track_id\"`, and `cycle: \"year\"` plays every year on one seasonal clock. "
-        "For analysis of the routes themselves, use the routes collection's GeoParquet."
+        + ANALYSIS_PARAGRAPH
     )
 
     collection = {
@@ -118,7 +146,7 @@ def main(stats_path, gz_path, routes_path, out_dir):
                 "href": href,
                 "type": "application/geo+json",
                 "title": "Timed migration tracks",
-                "description": "One LineString per track, with a time for each vertex in `timestamps`. Served gzip-compressed.",
+                "description": ASSET_DESCRIPTION,
                 "roles": ["data"],
                 "created": now,
                 "file:size": len(blob),
@@ -163,13 +191,7 @@ map.addLayer({{ id: 'tracks', type: 'line', source: 'tracks',
 
 ## DuckDB
 
-```sql
-INSTALL spatial; LOAD spatial;
-SELECT species, count(*) AS tracks
-FROM ST_Read('/vsigzip//vsicurl/{href}')
-GROUP BY species;
-```
-
+{DUCKDB_SECTION}
 ## Source and licence
 
 Derived from the USGS ungulate migration routes collection ({BASE}/ungulate-routes/collection.json), compiled from *Ungulate Migrations of the Western United States*, Volumes 1 to 6 (Kauffman et al., U.S. Geological Survey). U.S. Government works are in the public domain.

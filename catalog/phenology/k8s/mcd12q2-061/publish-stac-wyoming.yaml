@@ -1,0 +1,120 @@
+# HAND-ROLLED: the generator does not write STAC (#1186). Publishes the nine
+# phenology/mcd12q2-061/<layer> collections with a README, AGENTS.md and TiTiler thumbnail each,
+# the product catalog phenology/mcd12q2-061, the new public-phenology bucket catalog, and a child
+# link for the bucket on the root catalog. gen_stac.py, the guard and the catalog AGENTS.md are
+# fetched at a pinned commit (no ConfigMap). File sizes and checksums come from
+# `cng-datasets checksums` over each layer's prefix; provenance (granule URLs, sizes, SHA-256,
+# access times) from the manifests extract-wyoming.yaml left under raw/mcd12q2-061/manifest/, so
+# run this before the raw is deleted. The root is patched, not rewritten: the gate asserts every
+# existing root field and link survives and at most one link is added.
+# Run after every hex-wyoming*/ workflow has completed:
+#   kubectl apply -n geo-workflows -f catalog/phenology/k8s/mcd12q2-061/publish-stac-wyoming.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mcd12q2-061-publish-stac-wyoming
+  namespace: geo-workflows
+  labels: {k8s-app: mcd12q2-061-publish-stac-wyoming}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: mcd12q2-061-publish-stac-wyoming}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 2400
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: PYTHONPATH, value: /usr/lib/python3/dist-packages}
+        - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
+        - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_HTTPS, value: 'false'}
+        - {name: AWS_VIRTUAL_HOSTING, value: 'FALSE'}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          SHA=c56983b0270f34c6241ca3d7ebe4263361d5e61c
+          GH=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          B=public-phenology; P=mcd12q2-061
+          LAYERS="greenup midgreenup maturity peak senescence midgreendown dormancy qa-overall numcycles"
+          mkdir -p /work/sums /tmp/stac-guard && cd /work
+          curl -fsSL $GH/scripts/stac-publish-guard.py -o /tmp/stac-guard/guard.py
+          curl -fsSL $GH/catalog/phenology/k8s/mcd12q2-061/gen_stac.py -o gen_stac.py
+          curl -fsSL $GH/catalog/portolan/k8s/agents-md-1057/catalog-agents.md -o AGENTS.md
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+
+          for l in $LAYERS; do
+            cng-datasets checksums s3://$B/$P/$l/ --output sums/$l.json
+          done
+          rclone copy nrp:$B/raw/$P/manifest/ manifest/ $R
+          rclone copyto nrp:public-data/stac/catalog.json root.json $R
+          python3 gen_stac.py sums manifest root.json out
+
+          for l in $LAYERS; do
+            url=$(python3 -c "import json;print(json.load(open('out/thumbs.json'))['$l'])")
+            curl -fsS --retry 3 --max-time 300 -o out/$P/$l/thumbnail.png "$url"
+          done
+          python3 - <<'PY'
+          import hashlib, json, os
+          P = "mcd12q2-061"
+          for l in json.load(open("out/thumbs.json")):
+              p = f"out/{P}/{l}/thumbnail.png"
+              assert open(p, "rb").read(8) == b"\x89PNG\r\n\x1a\n" and os.path.getsize(p) > 5000, (p, os.path.getsize(p))
+              f = f"out/{P}/{l}/collection.json"; d = json.load(open(f))
+              which = "the median" if f"{l}-median-cog" in d["assets"] else "the 2025"
+              d["assets"]["thumbnail"] = {
+                  "href": f"https://s3-west.nrp-nautilus.io/public-phenology/{P}/{l}/thumbnail.png",
+                  "type": "image/png", "roles": ["thumbnail"], "title": "Thumbnail",
+                  "description": f"Preview of {which} map, drawn with the collection's render.",
+                  "file:size": os.path.getsize(p),
+                  "file:checksum": "1220" + hashlib.sha256(open(p, "rb").read()).hexdigest()}
+              json.dump(d, open(f, "w"), indent=2, ensure_ascii=False)
+          old = json.load(open("root.json")); new = json.load(open("out/root.json"))
+          assert {k: v for k, v in old.items() if k != "links"} == \
+                 {k: v for k, v in new.items() if k != "links"}, "root fields changed"
+          assert new["links"][:len(old["links"])] == old["links"], "existing root links changed"
+          assert len(new["links"]) - len(old["links"]) in (0, 1), "more than one link added"
+          print("gate OK:", len(old["links"]), "->", len(new["links"]), "root links")
+          PY
+          find out -type f | sort
+
+          for l in $LAYERS; do
+            rclone copyto out/$P/$l/thumbnail.png nrp:$B/$P/$l/thumbnail.png $R
+            rclone copyto out/$P/$l/README.md nrp:$B/$P/$l/README.md $R
+            rclone copyto AGENTS.md nrp:$B/$P/$l/AGENTS.md $R
+            guard_stac out/$P/$l/collection.json nrp:$B/$P/$l/collection.json
+            rclone copyto out/$P/$l/collection.json nrp:$B/$P/$l/collection.json $R
+          done
+          rclone copyto out/$P/README.md nrp:$B/$P/README.md $R
+          rclone copyto AGENTS.md nrp:$B/$P/AGENTS.md $R
+          guard_stac out/$P/catalog.json nrp:$B/$P/catalog.json
+          rclone copyto out/$P/catalog.json nrp:$B/$P/catalog.json $R
+          rclone copyto out/README.md nrp:$B/README.md $R
+          rclone copyto AGENTS.md nrp:$B/AGENTS.md $R
+          guard_stac out/catalog.json nrp:$B/catalog.json
+          rclone copyto out/catalog.json nrp:$B/catalog.json $R
+          rclone copyto out/root.json nrp:public-data/stac/catalog.json $R
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 1Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

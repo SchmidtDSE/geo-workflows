@@ -1,0 +1,47 @@
+# HAND-ROLLED: edits the live IUCN range and taxonomy collections and READMEs in place (#1229);
+# cng-datasets has no step for a description-only change. Pattern: catalog/bio-oracle/k8s/licence-886/.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: iucn-aoh-star-recipe-1229
+  namespace: geo-workflows
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        resources:
+          requests: {cpu: "1", memory: 1Gi}
+          limits: {cpu: "1", memory: 1Gi}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/c439d45b37d03294173e90913531314630d89e37
+          D=catalog/iucn/k8s/aoh-star-recipe-1229
+          mkdir -p /work /tmp/stac-guard && cd /work
+          curl -fsSL "$RAW/$D/aoh_star_recipe.py" -o aoh_star_recipe.py
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
+          B=public-iucn
+          for pair in ranges:iucn-ranges-2025 taxonomy:taxonomy; do
+            K=${pair%%:*}; N=${pair#*:}
+            rclone cat "nrp:$B/$N/collection.json" > live.json
+            cp live.json collection.json
+            rclone cat "nrp:$B/$N/README.md" > README.md
+            python3 aoh_star_recipe.py "$K" collection.json README.md
+            python3 /tmp/stac-guard/guard.py collection.json live.json
+            rclone copyto README.md "nrp:$B/$N/README.md"
+            rclone copyto collection.json "nrp:$B/$N/collection.json"
+            echo "OK $N"
+          done
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}

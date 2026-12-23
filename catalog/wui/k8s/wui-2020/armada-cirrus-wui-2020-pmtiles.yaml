@@ -1,0 +1,68 @@
+# HAND-ROLLED: PMTiles for wui-2020 on cirrus Armada (#1234). The generated
+# wui-2020-pmtiles.yaml runs one pod for hours; on NRP it was preempted twice at
+# opportunistic, and default priority needs a measured use we do not have. The
+# generator cannot target cirrus's scratch volume or public-armada output (datasets#373).
+# The tippecanoe flags are those of the generated wui-2020-pmtiles.yaml.
+#
+# Reads the published GeoParquet anonymously from NRP, writes the PMTiles to
+# public-armada/cboettig/wui-2020/ (public, no NRP key on cirrus); the NRP job
+# wui-2020-pmtiles-pull.yaml then copies it into public-wui.
+# Submit: armadactl -c cirrus submit catalog/wui/k8s/wui-2020/armada-cirrus-wui-2020-pmtiles.yaml
+queue: cboettig
+jobSetId: wui-2020-pmtiles-1234
+jobs:
+- namespace: armada-jobs
+  priorityClassName: armada-default
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: pmtiles
+      image: ghcr.io/boettiger-lab/datasets@sha256:f898b47ed68042f3f7de98d2ad338a615f6691e5218a2c4d7315cb9c817e5f4a
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: DATASET
+        value: wui-2020
+      - name: TMPDIR
+        value: /work
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      command:
+      - bash
+      - -c
+      - |
+        set -euo pipefail
+        OUT=rustfs:armada-cboettig/wui-2020-pmtiles-1234
+        exec > >(tee /work/log.txt) 2>&1
+        trap 'rclone copyto /work/log.txt $OUT/log.txt || true' EXIT
+        echo "node=$NODE_NAME $(grep -m1 'model name' /proc/cpuinfo)"; date -u
+        cd /work
+        curl -fsSL --retry 5 -o $DATASET.parquet \
+          https://s3-west.nrp-nautilus.io/public-wui/$DATASET.parquet
+        ls -l $DATASET.parquet; date -u
+        ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq $DATASET.geojsonl $DATASET.parquet
+        rm $DATASET.parquet; ls -l $DATASET.geojsonl; date -u
+        export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+        ulimit -n 65536 || true
+        tippecanoe -o $DATASET.pmtiles -t /work -l $DATASET -r1 --coalesce-densest-as-needed --drop-densest-as-needed -z 13 --force $DATASET.geojsonl
+        ls -l $DATASET.pmtiles; date -u
+        rclone copy $DATASET.pmtiles rustfs:public-armada/cboettig/wui-2020/
+        echo done; date -u
+      resources:
+        requests: {cpu: "16", memory: 32Gi, ephemeral-storage: 1Gi}
+        limits: {cpu: "16", memory: 32Gi, ephemeral-storage: 1Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 200Gi}}

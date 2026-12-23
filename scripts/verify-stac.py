@@ -143,6 +143,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -993,6 +994,50 @@ def check_pmtiles_link(doc: dict) -> list[Finding]:
             out.append(Finding(HARD, "pmtiles-link-without-asset",
                                f"pmtiles link '{l.get('href')}' matches no PMTiles asset; keep "
                                f"the asset alongside the link, the deployed apps read it."))
+    return out
+
+
+def check_region_keys(doc: dict) -> list[Finding]:
+    """Region keys (#1193): a PMTiles asset may name the property that identifies one
+    feature (`table:primary_key`) and its hex counterpart (`glen:hex: {asset, key}`), so
+    glen can use the layer as a region with no app config. Optional, but when present the
+    names must resolve: a wrong one silently gives an empty region. Reads the resolved doc."""
+    out = []
+    assets = doc.get("assets", {}) or {}
+    cols = lambda a: {c.get("name") for c in a.get("table:columns", []) or [] if isinstance(c, dict)}
+    for key, a in assets.items():
+        pk, gh = a.get("table:primary_key"), a.get("glen:hex")
+        if pk is not None:
+            if not isinstance(pk, str) or not pk:
+                out.append(Finding(HARD, "primary-key-malformed",
+                                   f"asset '{key}': table:primary_key must be one column name."))
+            elif cols(a) and pk not in cols(a):
+                out.append(Finding(HARD, "primary-key-not-a-column",
+                                   f"asset '{key}': table:primary_key '{pk}' is not one of its columns."))
+        if gh is None:
+            continue
+        if not is_pmtiles(a):
+            out.append(Finding(HARD, "glen-hex-not-on-pmtiles",
+                               f"asset '{key}': glen:hex belongs on a PMTiles asset."))
+        if not pk:
+            out.append(Finding(HARD, "glen-hex-without-primary-key",
+                               f"asset '{key}': glen:hex needs table:primary_key, the tile "
+                               f"property whose value is looked up in the hex key column."))
+        if not (isinstance(gh, dict) and isinstance(gh.get("asset"), str)
+                and isinstance(gh.get("key"), str)):
+            out.append(Finding(HARD, "glen-hex-malformed",
+                               f"asset '{key}': glen:hex must be {{\"asset\": <hex asset key>, "
+                               f"\"key\": <column>}}."))
+            continue
+        hex_asset = assets.get(gh["asset"])
+        if hex_asset is None or not is_hex_asset(gh["asset"], hex_asset):
+            out.append(Finding(HARD, "glen-hex-asset-missing",
+                               f"asset '{key}': glen:hex names '{gh['asset']}', which is not a "
+                               f"hex asset in this collection."))
+        elif gh["key"] not in cols(hex_asset):
+            out.append(Finding(HARD, "glen-hex-key-not-a-column",
+                               f"asset '{key}': glen:hex key '{gh['key']}' is not a column of "
+                               f"'{gh['asset']}'."))
     return out
 
 
@@ -1878,6 +1923,7 @@ STATIC_CHECKS = [
     check_table_columns_placement,
     check_parquet_columns_shape,
     check_pmtiles_link,
+    check_region_keys,
     check_thumbnail,
     check_citation,
     check_portolan_metadata,
@@ -1922,6 +1968,7 @@ class MCPClient:
 
     def __init__(self, endpoint: str = DEFAULT_MCP, token: str | None = None, timeout: int = 300):
         self.endpoint = endpoint
+        self.run_id = uuid.uuid4().hex[:12]  # see query()
         self.token = token or default_token()
         self.timeout = timeout
         self.session_id = None
@@ -1993,10 +2040,16 @@ class MCPClient:
 
     def query(self, sql: str) -> list[dict]:
         """Run SQL via the `query` tool; return rows as a list of dicts (best-effort).
-        Retried once on a transport failure, which is typically transient."""
+        Retried once on a transport failure, which is typically transient.
+
+        The server caches results by exact SQL text for up to an hour (geo-query#619),
+        so a verify run right after a republish would read the previous object. A
+        per-run comment makes every run's SQL text new (geo-query#620 tracks keying
+        the cache on the files instead)."""
         payload = {
             "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-            "params": {"name": "query", "arguments": {"sql_query": sql}},
+            "params": {"name": "query",
+                       "arguments": {"sql_query": f"-- verify-stac run {self.run_id}\n{sql}"}},
         }
         try:
             resp = self._post(payload)

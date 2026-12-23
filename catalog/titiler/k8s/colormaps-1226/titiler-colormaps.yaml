@@ -1,0 +1,44 @@
+# HAND-ROLLED: publishes named TiTiler colormaps for categorical COG renders and sets
+# colormap_name on the live collections (#1226); cng-datasets has no such step.
+# ONLY is a space-separated list of collection ids; empty means every categorical render.
+# Run with `kubectl create -n geo-workflows -f` (generateName: each run is a new Job).
+# STAC-PUBLISH-GUARD: scripts/titiler-colormaps.py runs scripts/stac-publish-guard.py on each collection before upload.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: titiler-colormaps-1226-
+  namespace: geo-workflows
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 3000
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        env:
+        - {name: RCLONE_REMOTE, value: nrp}
+        - {name: ONLY, value: ""}
+        resources:
+          requests: {cpu: "1", memory: 2Gi}
+          limits: {cpu: "1", memory: 2Gi}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/b0034c2df6dea6969808c7df25eda7b6660b92ea
+          mkdir -p /work && cd /work
+          for f in titiler-colormaps.py portolan-layout.py stac-publish-guard.py; do
+            curl -fsSL "$RAW/scripts/$f" -o "$f"
+          done
+          OPTS=""; for c in $ONLY; do OPTS="$OPTS --only $c"; done
+          python3 titiler-colormaps.py stac-publish-guard.py $OPTS
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}

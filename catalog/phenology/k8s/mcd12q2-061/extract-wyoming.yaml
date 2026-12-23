@@ -1,0 +1,62 @@
+# HAND-ROLLED: the generator cannot read HDF4 subdatasets behind an Earthdata login, or convert
+# MCD12Q2's days-since-1970 to a day of year with a QA mask (#1186). extract_tiles.py, fetched at a
+# pinned commit, writes per-tile GeoTIFFs under raw/ and the provenance manifest; the HDF is read in
+# the pod and not staged, as 2.2 TB of raw would be. Wyoming tiles h09v04 and h10v04, 2001-2025.
+# Run the setup-bucket job first (new bucket):
+#   kubectl apply -n geo-workflows -f catalog/phenology/k8s/mcd12q2-061/hex-wyoming/greenup/mcd12q2-061-greenup-setup-bucket.yaml
+#   kubectl apply -n geo-workflows -f catalog/phenology/k8s/mcd12q2-061/extract-wyoming.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mcd12q2-061-extract-wyoming
+  namespace: geo-workflows
+  labels: {k8s-app: mcd12q2-061-extract-wyoming}
+spec:
+  completions: 50
+  parallelism: 10
+  completionMode: Indexed
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: 0
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  ttlSecondsAfterFinished: 21600
+  template:
+    metadata: {labels: {k8s-app: mcd12q2-061-extract-wyoming}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: run
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: PYTHONPATH, value: /usr/lib/python3/dist-packages}
+        - {name: GDAL_DATA, value: /usr/share/gdal}
+        - {name: YEARS, value: '2001-2025'}
+        - {name: TILES, value: 'h09v04,h10v04'}
+        - {name: TILES_PER_POD, value: '1'}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/04344da2f5230ee823a97d55d79a5aecc2f89553/catalog/phenology/k8s/mcd12q2-061/extract_tiles.py -o /tmp/run.py
+          python3 /tmp/run.py
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        - {name: earthdata, mountPath: /root/.netrc, subPath: .netrc, readOnly: true}
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 4Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 4Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
+      - {name: earthdata, secret: {secretName: earthdata, defaultMode: 0600}}

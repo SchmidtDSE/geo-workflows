@@ -6,6 +6,7 @@ wait on Armada's own job-set state, resubmit failed jobs, and stop on what is st
     scripts/armada-run.py <recipe-dir> -c cirrus --from hex                 # a step + its dependants
     scripts/armada-run.py <recipe-dir> -c cirrus --only checksums           # one step
     scripts/armada-run.py <recipe-dir> --dry-run                            # print the plan
+    scripts/armada-run.py <recipe-dir> -c main --per-job 12                 # 12 short jobs per pod
 
 Why it exists (#1104): Armada has no DAG (by design, datasets#39), so steps were submitted by
 hand; completion was judged from pods, which Armada deletes minutes after they finish; a
@@ -18,8 +19,21 @@ What it relies on:
     stream. That, not `kubectl get pods`, decides whether a step finished.
   * Every run gets its own job-set suffix (`<jobSetId>-<run-id>`), so a rerun never mixes its
     events with an earlier attempt's.
-  * Large job files are cut into submits of --batch jobs (default 500) and all submitted at
-    once: Armada paces them by free capacity, which in #1104 beat any client-side window.
+  * Jobs are fed to Armada through a window: at most --max-in-flight (default 200) of a step's
+    jobs are submitted and unfinished at any moment, and the next batch goes in as earlier ones
+    end. Submitting everything at once and letting Armada pace it (the #1104 design) is what
+    flooded NRP: its queues run with Armada's default settings, so nothing paces small pods,
+    and on 2026-12-16 23k jobs submitted in two minutes became pods whose etcd churn stopped
+    the control plane for an hour (datasets#393). NRP asked for at most ~200 pods at once and
+    jobs of 10+ minutes.
+  * --per-job K bundles K consecutive jobs into one pod that runs their commands in turn (same
+    pod size, K times the runtime, 1/K the pods). A bundle runs every command even when one
+    fails, then exits non-zero, and a failed bundle is retried whole. A step that would submit
+    more than --max-jobs pods (default 1000) is refused: bundle it, or raise the limit
+    knowingly. Generator-side fix: datasets#393.
+  * The window needs this process alive while a step is being fed. If it dies, what was
+    submitted runs to completion and nothing more is submitted: it fails safe, never floods.
+    Rerunning the step resubmits all of it, so for chunked hex resume with a gap-fill instead.
   * Failed jobs are matched back to their spec by the job id `armadactl submit` prints, in
     order, and resubmitted up to --retries times. Indexed hex jobs past the planner's chunk
     count just exit, so submitting the generator's full count is safe.
@@ -27,7 +41,7 @@ What it relies on:
 It never mints, mounts or deletes credentials, and never submits a setup-bucket step unless the
 recipe contains one (private recipes delete it). Needs armadactl (logged in) and PyYAML.
 """
-import argparse, concurrent.futures as cf, copy, datetime as dt, glob, os, re, subprocess, sys, tempfile, time
+import argparse, concurrent.futures as cf, copy, datetime as dt, glob, math, os, re, shlex, subprocess, sys, tempfile, threading, time
 import yaml
 
 # Dependency order. Steps in one stage run concurrently; a stage starts when its `after` steps
@@ -98,12 +112,12 @@ def armadactl(ctx, *args, timeout=None):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
 
-def submit(ctx, doc, jobs, jobset, batch, tmpdir):
+def submit(ctx, doc, jobs, jobset, batch, tmpdir, tag=0):
     """Submit `jobs` under `jobset` in files of `batch`; return [(job_id, spec)] in order."""
     out = []
     for i in range(0, len(jobs), batch):
         part = jobs[i:i + batch]
-        path = os.path.join(tmpdir, f"{jobset}-{i // batch:04d}.yaml")
+        path = os.path.join(tmpdir, f"{jobset}-{tag + i:06d}.yaml")
         with open(path, "w") as fh:
             yaml.safe_dump({**{k: v for k, v in doc.items() if k != "jobs"}, "jobSetId": jobset, "jobs": part},
                            fh, sort_keys=False)
@@ -137,6 +151,88 @@ def watch(ctx, queue, jobset, expected):
         time.sleep(15)  # watch dropped, or events still arriving: reattach
 
 
+class Tracker:
+    """Follow one job set's event stream in the background and count jobs that have ended.
+    Counting from submitted - ended (not from the stream's Queued/Running fields) means a
+    stream that lags the submit can only overstate what is in flight, never understate it."""
+
+    def __init__(self, ctx, queue, jobset):
+        self.cmd = ["armadactl"] + (["-c", ctx] if ctx else []) + ["watch", queue, jobset]
+        self.ended, self.proc, self.stopped = 0, None, False
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def _run(self):
+        while not self.stopped:
+            self.proc = subprocess.Popen(self.cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            for line in self.proc.stdout:
+                m = SUMMARY.search(line)
+                if m:
+                    self.ended = max(self.ended, sum(map(int, m.groups()[4:])))
+            self.proc.wait()
+            time.sleep(15)  # stream dropped: reattach (it replays the set from the start)
+
+    def stop(self):
+        self.stopped = True
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+
+
+def argv(job):
+    c = job["podSpec"]["containers"][0]
+    return list(c.get("command") or []) + list(c.get("args") or [])
+
+
+def bundle(jobs, k, step):
+    """Merge each run of k consecutive jobs into one job that runs their commands in turn.
+    Only jobs that differ in nothing but their first container's command/args can share a pod."""
+    if k <= 1:
+        return jobs
+
+    def shape(j):
+        j = copy.deepcopy(j)
+        c = j["podSpec"]["containers"][0]
+        c.pop("command", None); c.pop("args", None)
+        return j
+
+    ref = shape(jobs[0])
+    if any(shape(j) != ref for j in jobs[1:]):
+        sys.exit(f"armada-run: [{step}] jobs differ in more than their command; cannot bundle with --per-job")
+    out = []
+    for i in range(0, len(jobs), k):
+        part = jobs[i:i + k]
+        script = "rc=0\n" + "".join(
+            f"echo '== job {i + n + 1} of {len(jobs)}'\n"
+            f"{shlex.join(argv(j))} || {{ echo 'job {i + n + 1} failed' >&2; rc=1; }}\n"
+            for n, j in enumerate(part)) + "exit $rc\n"
+        j = copy.deepcopy(part[0])
+        c = j["podSpec"]["containers"][0]
+        c.pop("args", None)
+        c["command"] = ["bash", "-c", script]
+        out.append(j)
+    return out
+
+
+def feed(a, doc, jobs, queue, jobset, tmpdir, step, fh):
+    """Submit `jobs` so that no more than a.max_in_flight are unfinished at once."""
+    if a.max_in_flight >= len(jobs):
+        return submit(a.context, doc, jobs, jobset, a.batch, tmpdir)
+    tracker, out, last = Tracker(a.context, queue, jobset), [], 0.0
+    try:
+        while len(out) < len(jobs):
+            room = a.max_in_flight - (len(out) - tracker.ended)
+            if room > 0:
+                part = jobs[len(out):len(out) + min(room, a.batch)]
+                out += submit(a.context, doc, part, jobset, a.batch, tmpdir, tag=len(out))
+            elif time.time() - last > 600:
+                log(f"[{step}] {len(out)}/{len(jobs)} submitted, {tracker.ended} ended", fh)
+                last = time.time()
+            time.sleep(15)
+    finally:
+        tracker.stop()
+    return out
+
+
 def load_step(paths):
     """One job-set doc for a step, joining the jobs of a step split across files."""
     docs = [yaml.safe_load(open(p)) for p in paths]
@@ -146,11 +242,11 @@ def load_step(paths):
 def run_step(step, paths, a, run_id, fh, tmpdir):
     doc = load_step(paths)
     queue, base = doc["queue"], doc["jobSetId"]
-    pending = [copy.deepcopy(j) for j in doc["jobs"]]
+    pending = bundle([copy.deepcopy(j) for j in doc["jobs"]], a.per_job, step)
     for attempt in range(a.retries + 1):
         jobset = f"{base}-{run_id}" + (f"-r{attempt}" if attempt else "")
-        log(f"[{step}] submitting {len(pending)} job(s) as {jobset}", fh)
-        submitted = submit(a.context, doc, pending, jobset, a.batch, tmpdir)
+        log(f"[{step}] feeding {len(pending)} job(s) as {jobset}, at most {a.max_in_flight} in flight", fh)
+        submitted = feed(a, doc, pending, queue, jobset, tmpdir, step, fh)
         counts, failed_ids, tail = watch(a.context, queue, jobset, len(submitted))
         log(f"[{step}] {jobset}: {counts}", fh)
         if counts["cancelled"]:
@@ -181,6 +277,13 @@ def main():
     ap.add_argument("--retries", type=int, default=2, help="resubmit failed jobs this many times (default 2)")
     ap.add_argument("--max-retry-jobs", type=int, default=50,
                     help="stop instead of retrying when more jobs than this fail in one pass (default 50)")
+    ap.add_argument("--max-in-flight", type=int, default=200,
+                    help="most jobs of one step submitted and unfinished at once (default 200)")
+    ap.add_argument("--per-job", type=int, default=1,
+                    help="bundle this many consecutive jobs into each pod, run in turn (default 1)")
+    ap.add_argument("--max-jobs", type=int, default=1000,
+                    help="refuse a step that would submit more pods than this (default 1000); "
+                         "aim for pods of 10+ minutes with --per-job")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
@@ -202,10 +305,18 @@ def main():
     done = set(steps) - set(order)  # steps skipped by --from/--only count as finished
 
     run_id = dt.datetime.now().strftime("%m%d%H%M%S")
+    too_many = []
     for s in order:
         jobs = len(load_step(steps[s])["jobs"])
+        pods = math.ceil(jobs / max(a.per_job, 1))
         files = ", ".join(os.path.basename(p) for p in steps[s])
-        print(f"  {s:18s} {jobs:6d} job(s)  after: {', '.join(d for d in after[s] if d in order) or '-'}  ({files})")
+        print(f"  {s:18s} {jobs:6d} job(s) -> {pods:6d} pod(s)  after: {', '.join(d for d in after[s] if d in order) or '-'}  ({files})")
+        if pods > a.max_jobs:
+            too_many.append(f"{s} ({pods} pods)")
+    if too_many:
+        sys.exit(f"armada-run: {', '.join(too_many)} over --max-jobs {a.max_jobs}. Thousands of short pods "
+                 "overload NRP's control plane (datasets#393): bundle with --per-job so each pod runs 10+ "
+                 "minutes, or raise --max-jobs if the pods are already long.")
     if a.dry_run:
         return
     logpath = os.path.join(a.recipe, f".armada-run-{run_id}.log")

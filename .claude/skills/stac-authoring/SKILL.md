@@ -38,6 +38,11 @@ a transient blip. Read it as "check again", not as a defect in the collection â€
 "fix" it by making the check advisory, which is exactly how an unverified collection came
 to read as clean (#509).
 
+**The duckdb-geo MCP caches results by exact SQL text for up to an hour** (geo-query#619).
+`verify-stac.py` adds a per-run comment so it always reads the live data, but a query you
+re-run by hand right after republishing a file returns the old answer: change its text (a
+comment will do) before trusting it.
+
 CI runs the same verifier on the PR (`.github/workflows/verify-stac.yml`), deriving the
 collection(s) from the `s3://` paths in the changed `catalog/**` YAMLs. **The gate
 evaluates the produced artifact, not the proposal:** the cluster run lands after the PR
@@ -534,6 +539,13 @@ same values the apps pass to titiler:
 ```
 
 A categorical COG whose colours are embedded as a colour table needs no entry.
+
+**A categorical render also gets a named colormap (#1226).** A class `colormap` of hundreds of
+entries (LANDFIRE EVT: 856) makes a tile URL too long, so TiTiler on titiler.nrp-nautilus.io
+reads `colormap_name` values it does not know from `s3://public-titiler/colormaps/<name>.json`.
+After publishing a render with an inline `colormap` and `classification:classes` on its band, run
+`catalog/titiler/k8s/colormaps-1226/titiler-colormaps.yaml` with `ONLY` set to the collection id.
+It uploads the colormap and sets `colormap_name`, keeping the inline `colormap` for legends.
 
 `raster-workflow` (cng-datasets 0.16.0 and later) writes `s3://<bucket>/<dataset>.render.json`
 with one render per COG it wrote: the colour table when the COG has one, otherwise `viridis`
