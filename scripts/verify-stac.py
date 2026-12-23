@@ -215,9 +215,12 @@ def targets_from_yaml(text: str) -> set[tuple[str, str]]:
                       # of a collection, not a collection itself; the collection is
                       # derived from the dataset's hex/parquet path elsewhere in the YAML
         # cng-datasets 0.19+ also writes `<dataset>.checksums.json` and the hex plan
-        # `<dataset>/_hex_plan.parquet`, and its merge step `<dataset>.usage.json` (#1159);
-        # all belong to the dataset's collection.
-        rest = re.sub(r"\.(checksums|usage)\.json$", "", rest)
+        # `<dataset>/_hex_plan.parquet`, its merge step `<dataset>.usage.json` (#1159),
+        # per-year merges `<dataset>.year=$YEAR.usage.json` and its render step
+        # `<dataset>.render.json` (#1180); all belong to the dataset's collection. A
+        # dataset name has no dot, so the dataset ends at the first one.
+        rest = re.sub(r"(^|/)([^/.]+)\.(?:[^/]*\.)?(checksums|usage|render)\.json$",
+                      r"\1\2", rest)
         rest = re.sub(r"\.(parquet|pmtiles|gpkg|geojson)$", "", rest)
         for marker in ("/hex/", "/hex", "/chunks/", "/chunks", "/temp_versions", "/_hex_plan"):
             i = rest.find(marker)
