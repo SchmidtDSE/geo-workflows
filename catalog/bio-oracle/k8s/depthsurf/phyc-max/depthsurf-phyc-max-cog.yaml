@@ -1,0 +1,54 @@
+# HAND-ROLLED: the generator does not read NetCDF (datasets#172); netcdf_to_cog.py from #53 does,
+# with its orientation probe. Builds TASKS entry phyc-max (index 18) from the staged raw and
+# publishes s3://public-bio-oracle/depthsurf/phyc-max/phyc-max-cog.tif, which the generated hex
+# job reads. The script is fetched from GitHub at a pinned commit; no ConfigMap.
+#   kubectl apply -n geo-workflows -f catalog/bio-oracle/k8s/depthsurf/phyc-max/depthsurf-phyc-max-cog.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: depthsurf-phyc-max-cog
+  namespace: geo-workflows
+  labels: {k8s-app: depthsurf-phyc-max-cog}
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: depthsurf-phyc-max-cog}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 3600
+      automountServiceAccountToken: false
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - {key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}
+      containers:
+      - name: cog
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: 3433e980212712f8689d74b9eeefdf5d8f0acc13}
+        - {name: PYTHONPATH, value: /usr/lib/python3/dist-packages}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 5 --low-level-retries 20 --retries-sleep 10s"
+          mkdir -p /tmp/raw /tmp/cog /tmp/s
+          curl -fsSL "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/catalog/bio-oracle/scripts/netcdf_to_cog.py" -o /tmp/s/netcdf_to_cog.py
+          rclone copyto nrp:public-bio-oracle/raw/depthsurf/phyc-max/phyc_max_baseline_2000_2020_depthsurf.nc \
+            /tmp/raw/phyc_max_baseline_2000_2020_depthsurf.nc $R
+          python3 /tmp/s/netcdf_to_cog.py --name phyc-max --raw-dir /tmp/raw --out-dir /tmp/cog
+          rclone copyto /tmp/cog/phyc-max-cog.tif nrp:public-bio-oracle/depthsurf/phyc-max/phyc-max-cog.tif $R
+          echo "published depthsurf/phyc-max/phyc-max-cog.tif"
+        resources:
+          requests: {cpu: '2', memory: 16Gi, ephemeral-storage: 4Gi}
+          limits:   {cpu: '2', memory: 16Gi, ephemeral-storage: 4Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
