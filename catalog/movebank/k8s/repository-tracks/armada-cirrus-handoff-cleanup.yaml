@@ -1,0 +1,26 @@
+# HAND-ROLLED: removes the overview handoff copy from cirrus's public-armada bucket once
+# repository-tracks-pmtiles-overview-copy has put it on NRP; only the queue's key can delete there (#1223).
+# Submit: armadactl -c cirrus submit armada-cirrus-handoff-cleanup.yaml
+queue: cboettig
+jobSetId: movebank-mdr-1223-handoff-cleanup
+jobs:
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:f898b47ed68042f3f7de98d2ad338a615f6691e5218a2c4d7315cb9c817e5f4a
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        rclone delete rustfs:public-armada/cboettig/movebank-mdr-1223/
+        rclone lsf -R rustfs:public-armada/cboettig/movebank-mdr-1223/ || true
+      resources:
+        requests: {cpu: "1", memory: 1Gi}
+        limits: {cpu: "1", memory: 1Gi}
