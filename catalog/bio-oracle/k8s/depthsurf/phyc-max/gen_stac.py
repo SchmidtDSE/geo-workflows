@@ -120,11 +120,11 @@ def build(work, out, lo, hi):
 
     con = duckdb.connect()
     hexg = str(W / "hex" / "h0=*" / "data_0.parquet")
-    cols = con.sql(f"SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM "
+    cols = con.execute(f"SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM "
                    f"read_parquet('{hexg}', hive_partitioning=false))").fetchall()
     assert sorted(c for c, _ in cols) == sorted([COL, *H_COLS]), cols
     types = {c: STAC_TYPE[t] for c, t in cols}
-    nrows, ncells, vmin, vmax, vmean, nnan = con.sql(
+    nrows, ncells, vmin, vmax, vmean, nnan = con.execute(
         f"SELECT count(*), count(DISTINCT h6), min({COL}), max({COL}), avg({COL}), "
         f"count(*) FILTER (WHERE isnan({COL})) FROM read_parquet('{hexg}', hive_partitioning=false)").fetchone()
     assert nrows == ncells, (nrows, ncells)
