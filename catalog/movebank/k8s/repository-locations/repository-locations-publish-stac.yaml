@@ -1,6 +1,4 @@
 # HAND-ROLLED (#1223): the generator does not write STAC. Steps 5-6 for movebank/repository-locations:
-# Renamed -2 after the first run ran out of memory: the simplify step now spills to disk on 2 threads, and the
-# thumbnail draws a 5 km copy holding only sensor_types, in a 24Gi pod (#1223).
 # draws the default track style (cng-datasets style, by sensor) and thumbnail (cng-datasets
 # vector-thumbnail, from a simplified copy of the tracks so the pod stays small), runs gen_stac.py to
 # build the packages table, measure the data and write the collection and README, and adds the
@@ -10,6 +8,8 @@
 # With DRY_RUN=1 it uploads nothing and prints the collection between BEGIN/END markers, to run
 # scripts/verify-stac.py --no-data on it first.
 #   kubectl apply -n geo-workflows -f catalog/movebank/k8s/repository-locations/repository-locations-publish-stac.yaml
+# Renamed -2 after the first run ran out of memory: the simplify step now spills to disk on 2 threads, and the
+# thumbnail draws a 5 km copy holding only sensor_types, in a 24Gi pod (#1223).
 apiVersion: batch/v1
 kind: Job
 metadata:
