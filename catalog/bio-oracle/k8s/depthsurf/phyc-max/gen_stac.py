@@ -69,14 +69,12 @@ NO_H8 = (
     "h3_cell_to_parent, rather than expecting an h8 column here."
 )
 
+# Identical to the depth-mean Bio-ORACLE collections' text. No area formula: STAC must not inline
+# one (verify-stac area-recipe-inlined; consumers take it from the h3-guide).
 REDUCER = (
-    "Every value is an area-weighted mean of the source pixels falling inside the cell. Combining "
-    "cells means averaging again, weighted by cell area, not adding:\n\n"
-    "```sql\n"
-    "-- correct: the area-weighted mean over a set of cells\n"
-    f"SELECT SUM({COL} * h3_cell_area(h6, 'km^2')) / SUM(h3_cell_area(h6, 'km^2')) FROM …\n"
-    f"-- wrong: SUM({COL}) adds concentrations and has no physical meaning\n"
-    "```"
+    "Every value is an area-weighted mean of the source pixels falling inside the cell, so the "
+    "columns are already averages. Combining cells means averaging again, weighted by cell area, "
+    "not adding. There is no meaningful catalog-wide SUM of this column."
 )
 
 STATISTIC = (
@@ -178,6 +176,7 @@ def build(work, out, lo, hi):
             "https://stac-extensions.github.io/file/v2.1.0/schema.json",
             "https://schemas.portolan-sdi.org/incubating/partition/v1.0.0/schema.json",
             "https://stac-extensions.github.io/storage/v2.0.0/schema.json",
+            "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
         ],
         "id": f"bio-oracle/{PATH}",
         "title": TITLE,
@@ -278,12 +277,9 @@ def build(work, out, lo, hi):
 DuckDB, reading the hex partitions over S3 (anonymous, path-style):
 
 ```sql
-INSTALL httpfs; LOAD httpfs; INSTALL h3 FROM community; LOAD h3;
+INSTALL httpfs; LOAD httpfs;
 CREATE SECRET nrp (TYPE s3, ENDPOINT 's3-west.nrp-nautilus.io', URL_STYLE 'path');
--- area-weighted mean surface maximum over one resolution-0 cell
-SELECT SUM({COL} * h3_cell_area(h6, 'km^2')) / SUM(h3_cell_area(h6, 'km^2')) AS {COL}
-FROM read_parquet('s3://{BUCKET}/{PATH}/hex/h0=*/data_0.parquet', hive_partitioning = true)
-WHERE h0 = 577199624117288959;
+SELECT * FROM read_parquet('s3://{BUCKET}/{PATH}/hex/h0=*/data_0.parquet', hive_partitioning = true) LIMIT 10;
 ```
 
 The COG is a raster, so it has no vector tile layer (no MapLibre `source-layer`). Draw it as a
