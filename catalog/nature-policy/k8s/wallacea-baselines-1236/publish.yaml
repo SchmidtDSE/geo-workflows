@@ -1,0 +1,92 @@
+# HAND-ROLLED (#1236): the source is one plain parquet table with no geometry, published by nature-policy at a
+# pinned commit of SchmidtDSE/nature-policy; no cng-datasets step copies a table, and the generator does not
+# write STAC. This job downloads it, checks its sha256, copies it unchanged to public-nature-policy, writes the
+# collection nature-policy/wallacea-baselines (build.py) and adds one child link and one README row to the live
+# node, runs the publish guard, and uploads. The file is 790 KB, so nothing is staged under raw/.
+# build.py is fetched from GitHub at a pinned commit; no ConfigMap.
+#
+# With DRY_RUN=1 it uploads nothing and prints the collection between BEGIN/END markers.
+#   kubectl apply -n geo-workflows -f catalog/nature-policy/k8s/wallacea-baselines-1236/publish.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wallacea-baselines-publish
+  namespace: geo-workflows
+  labels: {k8s-app: wallacea-baselines-publish}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: wallacea-baselines-publish}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 1800
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: PINNED_SHA}
+        - {name: SRC_COMMIT, value: 4f6cabcfad159ca9e0cd2cd003db4ff9d725ddb1}
+        - {name: SRC_SHA256, value: 7be31d8b73e01bd1e5c62954c27c4642b98bc8d59e84eab841772444b9c8594d}
+        - {name: DRY_RUN, value: "1"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=public-nature-policy
+          N=wallacea-baselines
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/w /tmp/out /tmp/scripts /tmp/stac-guard
+          curl -fsSL "$RAW/catalog/nature-policy/k8s/wallacea-baselines-1236/build.py" -o /tmp/scripts/build.py
+          curl -fsSL "$RAW/catalog/portolan/k8s/agents-md-1057/catalog-agents.md" -o /tmp/scripts/AGENTS.md
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+
+          cd /tmp/w
+          ACCESSED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          URL=https://raw.githubusercontent.com/SchmidtDSE/nature-policy/$SRC_COMMIT/data/wallacea-baselines/baselines.parquet
+          curl -fsSL --retry 5 -o baselines.parquet "$URL"
+          echo "$SRC_SHA256  baselines.parquet" | sha256sum -c -
+          cat > provenance.json <<JSON
+          {"commit": "$SRC_COMMIT", "url": "$URL",
+           "page": "https://github.com/SchmidtDSE/nature-policy/blob/$SRC_COMMIT/data/wallacea-baselines/baselines.parquet",
+           "size": $(stat -c %s baselines.parquet), "sha256": "$SRC_SHA256", "accessed": "$ACCESSED"}
+          JSON
+          rclone copyto "nrp:$B/catalog.json" catalog.json $R
+          rclone copyto "nrp:$B/README.md" README.md $R
+
+          python3 /tmp/scripts/build.py /tmp/w /tmp/out
+          find /tmp/out -type f | sort
+          if [ "$DRY_RUN" = 1 ]; then
+            for f in $N/collection.json $N/README.md catalog.json README.md; do echo "BEGIN $f"; cat "/tmp/out/$f"; echo "END $f"; done
+            exit 0
+          fi
+
+          rclone copyto "/tmp/out/$N/baselines.parquet" "nrp:$B/$N/baselines.parquet" $R
+          rclone copyto "/tmp/out/$N/README.md" "nrp:$B/$N/README.md" $R
+          rclone copyto /tmp/scripts/AGENTS.md "nrp:$B/$N/AGENTS.md" $R
+          guard_stac "/tmp/out/$N/collection.json" "nrp:$B/$N/collection.json"
+          rclone copyto "/tmp/out/$N/collection.json" "nrp:$B/$N/collection.json" $R
+          # Re-read the node just before writing it, so a link another job added meanwhile is kept.
+          rclone cat "nrp:$B/catalog.json" > /tmp/w/catalog-now.json
+          cmp -s /tmp/w/catalog.json /tmp/w/catalog-now.json || { echo "bucket catalog changed during the run; rerun"; exit 1; }
+          guard_stac /tmp/out/catalog.json "nrp:$B/catalog.json"
+          rclone copyto /tmp/out/catalog.json "nrp:$B/catalog.json" $R
+          rclone copyto /tmp/out/README.md "nrp:$B/README.md" $R
+          rclone lsl "nrp:$B/$N"
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
