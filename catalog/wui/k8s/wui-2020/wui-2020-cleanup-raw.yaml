@@ -1,0 +1,34 @@
+# HAND-ROLLED: removes the staged raw GDB once the wui-2020 rebuild is published and
+# verified (#1234; AGENTS.md Step 1b). The generator has no cleanup step for raw/.
+# Upstream stays at the USFS Research Data Archive, linked from the collection.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wui-2020-cleanup-raw
+  namespace: geo-workflows
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 10800
+  template:
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      containers:
+      - name: cleanup
+        image: rclone/rclone:1.69
+        command:
+        - sh
+        - -c
+        - |
+          set -e
+          rclone purge -v nrp:public-wui/raw/US_WUI_block_1990_2020_change_v4.gdb
+          echo "remaining under raw/:"; rclone lsl nrp:public-wui/raw/ || true
+        resources:
+          requests: {cpu: 500m, memory: 512Mi}
+          limits: {cpu: 500m, memory: 512Mi}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /config/rclone, readOnly: true}
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
