@@ -1,5 +1,5 @@
 # Auto-generated ConfigMap for raster workflow
-# Generation command: cng-datasets raster-workflow --dataset depthsurf/phyc-max --source-url s3://public-bio-oracle/depthsurf/phyc-max/phyc-max-cog.tif --bucket public-bio-oracle --namespace geo-workflows --h3-resolution 6 --parent-resolutions 5,0 --value-column phyc_max --hex-resampling mean --hex-memory 32Gi --max-parallelism 61 --output-dir /tmp/out
+# Generation command: cng-datasets raster-workflow --dataset depthsurf/phyc-max --source-url s3://public-bio-oracle/depthsurf/phyc-max/phyc-max-cog.tif --bucket public-bio-oracle --namespace geo-workflows --h3-resolution 6 --parent-resolutions 5,0 --value-column phyc_max --hex-resampling mean --hex-memory 32Gi --max-parallelism 61 --priority-class opportunistic --output-dir /tmp/out
 apiVersion: v1
 data:
   depthsurf-phyc-max-checksums.yaml: |
@@ -59,6 +59,7 @@ data:
               limits:
                 cpu: '4'
                 memory: 2Gi
+          priorityClassName: opportunistic
           affinity:
             nodeAffinity:
               requiredDuringSchedulingIgnoredDuringExecution:
@@ -159,6 +160,7 @@ data:
           - name: rclone-config
             secret:
               secretName: rclone-config
+          priorityClassName: opportunistic
           affinity:
             nodeAffinity:
               requiredDuringSchedulingIgnoredDuringExecution:
@@ -241,6 +243,7 @@ data:
           - name: rclone-config
             secret:
               secretName: rclone-config
+          priorityClassName: opportunistic
           affinity:
             nodeAffinity:
               requiredDuringSchedulingIgnoredDuringExecution:
