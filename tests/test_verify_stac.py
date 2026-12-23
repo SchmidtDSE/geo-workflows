@@ -772,6 +772,19 @@ class TargetsFromYaml(unittest.TestCase):
             ("public-landfire", "landfire-2016-cc"),
         })
 
+    def test_render_and_per_year_usage_belong_to_the_dataset(self):
+        # raster render step and per-year merge usage files (#1180)
+        text = (
+            "--output s3://public-human-modification/ghm-v3/change/aa.render.json\n"
+            "--usage-out s3://public-human-modification/ghm-v3/change/aa.year=$YEAR.usage.json\n"
+            "--output s3://public-human-modification/ghm-v3/change/aa/hex/year=$YEAR\n"
+            "--output s3://public-landfire/landfire-2016-cc.render.json\n"
+        )
+        self.assertEqual(vs.targets_from_yaml(text), {
+            ("public-human-modification", "ghm-v3/change/aa"),
+            ("public-landfire", "landfire-2016-cc"),
+        })
+
 
 
 class AssetNotUnderRaw(unittest.TestCase):
