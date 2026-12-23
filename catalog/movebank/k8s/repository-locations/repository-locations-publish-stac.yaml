@@ -1,4 +1,6 @@
 # HAND-ROLLED (#1223): the generator does not write STAC. Steps 5-6 for movebank/repository-locations:
+# Renamed -2 after the first run ran out of memory: the simplify step now spills to disk on 2 threads, and the
+# thumbnail draws a 5 km copy holding only sensor_types, in a 24Gi pod (#1223).
 # draws the default track style (cng-datasets style, by sensor) and thumbnail (cng-datasets
 # vector-thumbnail, from a simplified copy of the tracks so the pod stays small), runs gen_stac.py to
 # build the packages table, measure the data and write the collection and README, and adds the
@@ -11,7 +13,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-locations-publish-stac
+  name: repository-locations-publish-stac-2
   namespace: geo-workflows
   labels: {k8s-app: repository-locations-publish-stac}
 spec:
@@ -73,7 +75,7 @@ spec:
           python3 - <<'PY'
           import os, duckdb
           c = duckdb.connect()
-          c.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs; SET threads=4")
+          c.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs; SET threads=2; SET preserve_insertion_order=false; SET temp_directory='/tmp/duck'")
           c.execute(f"SET memory_limit='{os.environ['DUCKDB_MEMORY_LIMIT']}'")
           c.execute(f"""CREATE SECRET nrp (TYPE s3, KEY_ID '{os.environ["AWS_ACCESS_KEY_ID"]}',
               SECRET '{os.environ["AWS_SECRET_ACCESS_KEY"]}', ENDPOINT 'rook-ceph-rgw-nautiluss3.rook',
@@ -82,6 +84,10 @@ spec:
                             FROM read_parquet('s3://public-movebank/repository-tracks.parquet'))
                        TO 'tracks-simple.parquet' (FORMAT parquet, COMPRESSION zstd)""")
           print(c.execute("SELECT count(*), sum(ST_NPoints(geom)) FROM 'tracks-simple.parquet'").fetchall())
+          # The thumbnail needs only the styled column, at about 5 km.
+          c.execute("""COPY (SELECT sensor_types, ST_Simplify(geom, 0.05) AS geom FROM 'tracks-simple.parquet')
+                       TO 'tracks-thumb.parquet' (FORMAT parquet)""")
+          print(c.execute("SELECT count(*), sum(ST_NPoints(geom)) FROM 'tracks-thumb.parquet'").fetchall())
           PY
 
           cng-datasets style "https://s3-west.nrp-nautilus.io/$B/$TR.pmtiles" \
@@ -92,8 +98,8 @@ spec:
             --title "Movebank animal tracks" --label "tracking sensor" \
             --why "The sensor decides how far apart and how precise the fixes are, so it tells a reader how to read a line: GPS tracks follow the animal closely, while Argos and geolocator tracks join fixes that can be tens to hundreds of kilometres off." \
             --tooltip individual_local_identifier,individual_taxon_canonical_name,study_name,first_timestamp,last_timestamp,n_locations
-          cng-datasets vector-thumbnail --style style.json --parquet tracks-simple.parquet --output thumbnail.png
-          rm tracks-simple.parquet
+          cng-datasets vector-thumbnail --style style.json --parquet tracks-thumb.parquet --output thumbnail.png
+          rm tracks-simple.parquet tracks-thumb.parquet
 
           python3 gen_stac.py /tmp/w /tmp/out
           find /tmp/out -type f | sort
@@ -118,7 +124,7 @@ spec:
           rclone copyto $O/catalog.json "nrp:$B/catalog.json" $R
           echo OK
         resources:
-          requests: {cpu: '4', memory: 16Gi, ephemeral-storage: 20Gi}
-          limits:   {cpu: '4', memory: 16Gi, ephemeral-storage: 20Gi}
+          requests: {cpu: '4', memory: 24Gi, ephemeral-storage: 20Gi}
+          limits:   {cpu: '4', memory: 24Gi, ephemeral-storage: 20Gi}
       volumes:
       - {name: rclone-config, secret: {secretName: rclone-config}}
