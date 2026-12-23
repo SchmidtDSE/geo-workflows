@@ -1,11 +1,12 @@
 # HAND-ROLLED: copies the wui-2020 PMTiles built on cirrus
 # (armada-cirrus-wui-2020-pmtiles.yaml) from public-armada into public-wui (#1234).
 # The cirrus side is read anonymously, so no cirrus key goes on NRP. The generator
-# has no step for this (datasets#373).
+# has no step for this (datasets#373). Upload concurrency is cut to 4: at the
+# remote's 16 x 64Mi the copy was OOM-killed at 1Gi.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: wui-2020-pmtiles-pull
+  name: wui-2020-pmtiles-pull-2
   namespace: geo-workflows
 spec:
   backoffLimit: 2
@@ -22,13 +23,13 @@ spec:
         - -c
         - |
           set -e
-          rclone copy -v \
+          rclone copy -v --s3-upload-concurrency 4 --buffer-size 16M \
             ":s3,provider=Other,endpoint='https://s3.carlboettiger.info':public-armada/cboettig/wui-2020" \
             nrp:public-wui/ --include wui-2020.pmtiles
           rclone lsl nrp:public-wui/wui-2020.pmtiles
         resources:
-          requests: {cpu: "1", memory: 1Gi}
-          limits: {cpu: "1", memory: 1Gi}
+          requests: {cpu: "1", memory: 2Gi}
+          limits: {cpu: "1", memory: 2Gi}
         volumeMounts:
         - {name: rclone-config, mountPath: /config/rclone, readOnly: true}
       volumes:
