@@ -1,0 +1,27 @@
+# HAND-ROLLED: removes the PMTiles hand-off copy in public-armada once
+# wui-2020-pmtiles-pull.yaml has copied it into public-wui and its checksum is
+# published (#1234). The generator does not target cirrus (datasets#373).
+# Submit: armadactl -c cirrus submit catalog/wui/k8s/wui-2020/armada-cirrus-wui-2020-cleanup.yaml
+queue: cboettig
+jobSetId: wui-2020-cleanup-1234
+jobs:
+- namespace: armada-jobs
+  priorityClassName: armada-default
+  podSpec:
+    restartPolicy: Never
+    containers:
+    - name: cleanup
+      image: rclone/rclone:1.69
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      command:
+      - sh
+      - -c
+      - |
+        set -e
+        rclone deletefile -v rustfs:public-armada/cboettig/wui-2020/wui-2020.pmtiles
+        echo "remaining:"; rclone lsl rustfs:public-armada/cboettig/wui-2020/ || true
+      resources:
+        requests: {cpu: 500m, memory: 1Gi}
+        limits: {cpu: 500m, memory: 1Gi}
