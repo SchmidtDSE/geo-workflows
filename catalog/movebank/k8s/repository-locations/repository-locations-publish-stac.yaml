@@ -9,11 +9,13 @@
 # scripts/verify-stac.py --no-data on it first.
 #   kubectl apply -n geo-workflows -f catalog/movebank/k8s/repository-locations/repository-locations-publish-stac.yaml
 # Renamed -2 after the first run ran out of memory: the simplify step now spills to disk on 2 threads, and the
-# thumbnail draws a 5 km copy holding only sensor_types, in a 24Gi pod (#1223).
+# thumbnail draws a 5 km copy holding only sensor_types, in a 24Gi pod (#1223). Renamed -3: -2's
+# `cng-datasets vector-thumbnail` still ran past 24Gi, because it buffers every line into a polygon;
+# draw_thumbnail.py rasterizes the lines directly with the style's colours.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-locations-publish-stac-2
+  name: repository-locations-publish-stac-3
   namespace: geo-workflows
   labels: {k8s-app: repository-locations-publish-stac}
 spec:
@@ -36,7 +38,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 6d276e95591072e9e14b6245d1b907b7ec6f2cb7}
+        - {name: SHA, value: 442dd22b75c327e46be48bc7719d50f6f320c38a}
         - {name: DRY_RUN, value: "1"}
         - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
         - name: AWS_ACCESS_KEY_ID
@@ -57,6 +59,7 @@ spec:
           RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
           mkdir -p /tmp/w /tmp/out /tmp/stac-guard && cd /tmp/w
           curl -fsSL "$RAW/catalog/movebank/k8s/repository-locations/gen_stac.py" -o gen_stac.py
+          curl -fsSL "$RAW/catalog/movebank/k8s/repository-locations/draw_thumbnail.py" -o draw_thumbnail.py
           curl -fsSL "$RAW/catalog/portolan/k8s/agents-md-1057/catalog-agents.md" -o AGENTS.md
           curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
           guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
@@ -98,7 +101,7 @@ spec:
             --title "Movebank animal tracks" --label "tracking sensor" \
             --why "The sensor decides how far apart and how precise the fixes are, so it tells a reader how to read a line: GPS tracks follow the animal closely, while Argos and geolocator tracks join fixes that can be tens to hundreds of kilometres off." \
             --tooltip individual_local_identifier,individual_taxon_canonical_name,study_name,first_timestamp,last_timestamp,n_locations
-          cng-datasets vector-thumbnail --style style.json --parquet tracks-thumb.parquet --output thumbnail.png
+          python3 draw_thumbnail.py style.json tracks-thumb.parquet thumbnail.png
           rm tracks-simple.parquet tracks-thumb.parquet
 
           python3 gen_stac.py /tmp/w /tmp/out
