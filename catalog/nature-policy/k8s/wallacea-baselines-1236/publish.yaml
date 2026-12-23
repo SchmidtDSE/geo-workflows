@@ -10,7 +10,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: wallacea-baselines-publish
+  name: wallacea-baselines-publish-2
   namespace: geo-workflows
   labels: {k8s-app: wallacea-baselines-publish}
 spec:
@@ -31,7 +31,7 @@ spec:
         - {name: SHA, value: d42d2a2f9bc8cd6f9ffa04add888661a203e2deb}
         - {name: SRC_COMMIT, value: 4f6cabcfad159ca9e0cd2cd003db4ff9d725ddb1}
         - {name: SRC_SHA256, value: 7be31d8b73e01bd1e5c62954c27c4642b98bc8d59e84eab841772444b9c8594d}
-        - {name: DRY_RUN, value: "1"}
+        - {name: DRY_RUN, value: "0"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         command:
