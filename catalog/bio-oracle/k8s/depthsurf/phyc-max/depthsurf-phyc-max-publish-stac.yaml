@@ -1,0 +1,87 @@
+# HAND-ROLLED (#798): the generator does not write STAC. Steps 5-6 for bio-oracle/depthsurf/phyc-max:
+# measures the render's rescale from the COG, draws the thumbnail with TiTiler, runs gen_stac.py to
+# write the collection, its README and the bucket node and README with one child added, then uploads
+# them through the publish guard. Scripts are fetched from GitHub at a pinned commit; no ConfigMap.
+#
+# With DRY_RUN=1 it uploads nothing and prints the collection between BEGIN/END markers, to run
+# scripts/verify-stac.py --no-data on it first.
+#   kubectl apply -n geo-workflows -f catalog/bio-oracle/k8s/depthsurf/phyc-max/depthsurf-phyc-max-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: depthsurf-phyc-max-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: depthsurf-phyc-max-publish-stac}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: depthsurf-phyc-max-publish-stac}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 1800
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: PINNED_SHA}
+        - {name: DRY_RUN, value: "0"}
+        - {name: PYTHONPATH, value: /usr/lib/python3/dist-packages}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=public-bio-oracle; P=depthsurf/phyc-max; N=phyc-max
+          PUB=https://s3-west.nrp-nautilus.io/$B
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/w /tmp/out /tmp/stac-guard && cd /tmp/w
+          curl -fsSL "$RAW/catalog/bio-oracle/k8s/depthsurf/phyc-max/gen_stac.py" -o gen_stac.py
+          curl -fsSL "$RAW/catalog/portolan/k8s/agents-md-1057/catalog-agents.md" -o AGENTS.md
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+
+          rclone copyto "nrp:$B/$P/$N-cog.tif" "$N-cog.tif" $R
+          rclone copyto "nrp:$B/$P.checksums.json" "$N.checksums.json" $R
+          rclone copyto "nrp:$B/raw/$P/provenance.json" provenance.json $R
+          rclone copy "nrp:$B/$P/hex" hex $R
+          rclone copyto "nrp:$B/catalog.json" catalog.json $R
+          rclone copyto "nrp:$B/README.md" README.md $R
+
+          RS=$(python3 gen_stac.py rescale /tmp/w); LO=${RS%,*}; HI=${RS#*,}
+          echo "render rescale $LO..$HI"
+          curl -fsSL -o thumbnail.png \
+            "https://titiler.nrp-nautilus.io/cog/preview.png?url=$PUB/$P/$N-cog.tif&colormap_name=ylgn&rescale=$LO,$HI&max_size=512"
+          python3 -c "import sys; d=open('thumbnail.png','rb').read(8); sys.exit(d != b'\x89PNG\r\n\x1a\n')"
+
+          python3 gen_stac.py build /tmp/w /tmp/out "$LO" "$HI"
+          find /tmp/out -type f | sort
+          if [ "$DRY_RUN" = 1 ]; then
+            for f in $P/collection.json catalog.json; do echo "BEGIN $f"; cat "/tmp/out/$f"; echo "END $f"; done
+            exit 0
+          fi
+
+          O=/tmp/out
+          rclone copyto $O/$P/thumbnail.png "nrp:$B/$P/thumbnail.png" $R
+          rclone copyto $O/$P/README.md "nrp:$B/$P/README.md" $R
+          rclone copyto AGENTS.md "nrp:$B/$P/AGENTS.md" $R
+          guard_stac $O/$P/collection.json "nrp:$B/$P/collection.json"
+          rclone copyto $O/$P/collection.json "nrp:$B/$P/collection.json" $R
+          rclone copyto $O/README.md "nrp:$B/README.md" $R
+          guard_stac $O/catalog.json "nrp:$B/catalog.json"
+          rclone copyto $O/catalog.json "nrp:$B/catalog.json" $R
+          echo OK
+        resources:
+          requests: {cpu: '2', memory: 4Gi, ephemeral-storage: 4Gi}
+          limits:   {cpu: '2', memory: 4Gi, ephemeral-storage: 4Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

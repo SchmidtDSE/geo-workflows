@@ -1,4 +1,5 @@
 # Bio-ORACLE v3.0: 16 raw NetCDF layers -> 18 WGS84 float32 COGs (data-workflows #53).
+# TASKS index 18 (phyc-max, #798) is built by depthsurf/phyc-max/depthsurf-phyc-max-cog.yaml, not here.
 # 18 not 16: current direction (swd_mean) and terrain aspect are compass bearings, each
 # emitted as a sin and a cos component so the h6 `mean` reduce is valid across the 0/360 wrap.
 # Set COMPLETION_OFFSET/completions to run a subset; index N maps to TASKS[N] in the script.
