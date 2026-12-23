@@ -50,12 +50,14 @@ CITATION_V1 = ("Tyberghein, L., Verbruggen, H., Pauly, K., Troupin, C., Mineur, 
                "modelling. Global Ecology and Biogeography, 21, 272-281. "
                "https://doi.org/10.1111/j.1466-8238.2011.00656.x")
 
-# Shared H3 column text, identical to the depth-mean Bio-ORACLE collections.
+# Shared H3 column text, identical to the depth-mean Bio-ORACLE collections. Types are read from
+# the data: this build writes h0 as uint64 and the value as double, where #53's wrote int64 and float32.
 H_COLS = {
-    "h6": ("uint64", "H3 cell ID at resolution 6 (native resolution; one row per cell)."),
-    "h5": ("uint64", "H3 cell ID at resolution 5, for joining against coarser datasets."),
-    "h0": ("int64", "H3 cell ID at resolution 0, used as the partition key for hive-partitioned reads."),
+    "h6": "H3 cell ID at resolution 6 (native resolution; one row per cell).",
+    "h5": "H3 cell ID at resolution 5, for joining against coarser datasets.",
+    "h0": "H3 cell ID at resolution 0, used as the partition key for hive-partitioned reads.",
 }
+STAC_TYPE = {"DOUBLE": "float64", "FLOAT": "float32", "UBIGINT": "uint64", "BIGINT": "int64"}
 
 NO_H8 = (
     "This dataset has no h8 column, and that is deliberate rather than a defect. The Bio-ORACLE "
@@ -120,7 +122,8 @@ def build(work, out, lo, hi):
     hexg = str(W / "hex" / "h0=*" / "data_0.parquet")
     cols = con.sql(f"SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM "
                    f"read_parquet('{hexg}', hive_partitioning=false))").fetchall()
-    assert [c for c, _ in cols] == [COL, "h6", "h5", "h0"], cols
+    assert sorted(c for c, _ in cols) == sorted([COL, *H_COLS]), cols
+    types = {c: STAC_TYPE[t] for c, t in cols}
     nrows, ncells, vmin, vmax, vmean, nnan = con.sql(
         f"SELECT count(*), count(DISTINCT h6), min({COL}), max({COL}), avg({COL}), "
         f"count(*) FILTER (WHERE isnan({COL})) FROM read_parquet('{hexg}', hive_partitioning=false)").fetchone()
@@ -201,11 +204,11 @@ def build(work, out, lo, hi):
         "updated": max([hex_created] + [s["created"] for s in sums.values()]),
         "renders": {NAME: {"title": "Surface Productivity (maximum)", "assets": [f"{NAME}-cog"],
                            "colormap_name": "ylgn", "rescale": [[lo, hi]]}},
-        "table:columns": [{"name": COL, "type": "float32", "description": col_desc}]
-                         + [{"name": k, "type": t, "description": d} for k, (t, d) in H_COLS.items()],
+        "table:columns": [{"name": COL, "type": types[COL], "description": col_desc}]
+                         + [{"name": k, "type": types[k], "description": d} for k, d in H_COLS.items()],
         "partition:scheme": "hive",
         "partition:strategy": "h3",
-        "partition:keys": [{"name": "h0", "type": "int64", "description": "H3 resolution-0 cell id"}],
+        "partition:keys": [{"name": "h0", "type": types["h0"], "description": "H3 resolution-0 cell id"}],
         "partition:glob": f"s3://{BUCKET}/{PATH}/hex/h0=*/data_0.parquet",
         "partition:file_count": len(hexfiles),
         "storage:schemes": {"nrp": {"type": "custom-s3", "platform": "https://s3-west.nrp-nautilus.io",
@@ -233,8 +236,7 @@ def build(work, out, lo, hi):
                 "description": hex_desc,
                 "h3:native_resolution": 6, "h3:parent_resolutions": [5, 0],
                 "storage:refs": ["nrp"],
-                "table:columns": [{"name": COL, "type": "float32"}]
-                                 + [{"name": k, "type": t} for k, (t, _) in H_COLS.items()],
+                "table:columns": [{"name": c, "type": types[c]} for c, _ in cols],
                 "created": hex_created,
             },
             f"{NAME}-cog": {
