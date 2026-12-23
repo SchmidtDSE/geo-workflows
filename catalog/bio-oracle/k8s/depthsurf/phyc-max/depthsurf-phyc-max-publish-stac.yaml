@@ -27,7 +27,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 3433e980212712f8689d74b9eeefdf5d8f0acc13}
+        - {name: SHA, value: 2c6e55d4dbe19752785e1efda3532771af1ecc3a}
         - {name: DRY_RUN, value: "0"}
         - {name: PYTHONPATH, value: /usr/lib/python3/dist-packages}
         volumeMounts:
