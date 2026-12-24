@@ -1,0 +1,130 @@
+# HAND-ROLLED: stage-raw download is not something cng-datasets generates (Step 1b, #1178).
+# Stages the 71 gHM v3 300 m COGs from Zenodo 14449495 (1990-2020 change series; upstream
+# ships no 2015 PO layer) and 14502573 (2022 static) to s3://public-human-modification/raw/ghm-v3/,
+# verifying each file's md5 against the Zenodo record before upload.
+# Index i stages line i of FILES (record key md5 bytes).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ghm-v3-stage-raw
+  namespace: geo-workflows
+spec:
+  completionMode: Indexed
+  completions: 71
+  parallelism: 12
+  backoffLimitPerIndex: 8
+  maxFailedIndexes: 10
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: feature.node.kubernetes.io/pci-10de.present
+                operator: NotIn
+                values: ["true"]
+      containers:
+      - name: stage
+        image: ghcr.io/boettiger-lab/datasets:latest
+        resources:
+          requests: {memory: 1Gi, cpu: "1", ephemeral-storage: 12Gi}
+          limits: {memory: 1Gi, cpu: "1", ephemeral-storage: 12Gi}
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          FILES='
+          14449495 HMv20240801_1990c_AA.tif c0062e42cacc017d74eb564a9738aacb 9419963515
+          14449495 HMv20240801_1990c_AG.tif ca0cd6daca84b41fc3a520a3e7034cc1 3086048985
+          14449495 HMv20240801_1990c_BU.tif 6fbe49c4479df6c6f7a472f11636e773 446271493
+          14449495 HMv20240801_1990c_EX.tif 059a9095c5a221a6c78bcbcfff33b5dd 111766128
+          14449495 HMv20240801_1990c_FR.tif 5e677c9265b6699edd84e1442e7a7683 90047729
+          14449495 HMv20240801_1990c_HI.tif c669695926dce608a718a63c9e8605c4 6309826885
+          14449495 HMv20240801_1990c_NS.tif fe3bb6f26aaea9c4e355bb0d6d7980ba 79231858
+          14449495 HMv20240801_1990c_PO.tif 4eb0229f9367f8c12ebad5a8b8690282 9376984835
+          14449495 HMv20240801_1990c_TI.tif b398f4b8a0656f27c6b776ddfe00988f 332092950
+          14449495 HMv20240801_1995c_AA.tif a4de37fac993955681d5342cab9d5abe 9425139971
+          14449495 HMv20240801_1995c_AG.tif 63674a8576a808601308cc427475fe5d 3026036638
+          14449495 HMv20240801_1995c_BU.tif 6395d96d064b99b457d8062151e4e471 462248046
+          14449495 HMv20240801_1995c_EX.tif 8f7e61fe07679d1e0e80e30666de480d 111766126
+          14449495 HMv20240801_1995c_FR.tif ae11dfd6b70d9a76a8bc6cbe276b913b 90047730
+          14449495 HMv20240801_1995c_HI.tif 4f50850586ec55b083208f04a0b4b45a 6319031521
+          14449495 HMv20240801_1995c_NS.tif 4e5686784cebea90468efc1de1882a0c 79639603
+          14449495 HMv20240801_1995c_PO.tif 1047eca1e78c4ba33d588baff067fc1e 9386784620
+          14449495 HMv20240801_1995c_TI.tif 20ff039dc6d59c4bf62694040b895452 356585926
+          14449495 HMv20240801_2000c_AA.tif f9b68bc9e4943063389c3de708c1d3fb 9483121863
+          14449495 HMv20240801_2000c_AG.tif fb3952f8cd8919eb53ea5f8ba1a9f6ab 3018878177
+          14449495 HMv20240801_2000c_BU.tif ed293553f05d747bb2deefb86ee3b1d1 474563640
+          14449495 HMv20240801_2000c_EX.tif 8c8312d5382905637b23dd29d9e12375 111766130
+          14449495 HMv20240801_2000c_FR.tif cb8c3c4cf66376be88612ffd8770091f 90047718
+          14449495 HMv20240801_2000c_HI.tif 5d80eea2d19b0cce954603a352f6c53b 6332251226
+          14449495 HMv20240801_2000c_NS.tif 2f54ce41233e9547d68e601e872ffd81 79926580
+          14449495 HMv20240801_2000c_PO.tif 24871024c76f30da7301d00d3e6902f7 9451677201
+          14449495 HMv20240801_2000c_TI.tif b6cc4a142d8fe66e767361dd3b7c970f 374468178
+          14449495 HMv20240801_2005c_AA.tif d58f015826018abb0d53ec23642a39da 9494472587
+          14449495 HMv20240801_2005c_AG.tif 0bd17f29a4a6fe49811c2d78663b00cf 3055910859
+          14449495 HMv20240801_2005c_BU.tif 2d08aa8f239e9e96808fa5919cbf1aa4 495415776
+          14449495 HMv20240801_2005c_EX.tif 8464c3cb56aa30430b41c5bc41f0bd76 111822666
+          14449495 HMv20240801_2005c_FR.tif 1817ed06e24f5bd0ac31fb9c975f6154 124684542
+          14449495 HMv20240801_2005c_HI.tif 3b8a9316ee566899ac599ad28022c0c6 6339248753
+          14449495 HMv20240801_2005c_NS.tif 42df669926253913fce79439fcbb5101 80173969
+          14449495 HMv20240801_2005c_PO.tif 240224700689c05e7965e781b1e1f143 9461051770
+          14449495 HMv20240801_2005c_TI.tif c741dbc34240d739be8dd625a71b5753 379484009
+          14449495 HMv20240801_2010c_AA.tif afb6d3f231f82cb815b62a67254fcb3d 9498188999
+          14449495 HMv20240801_2010c_AG.tif db089909ac056c43f48289128a2d0269 3058386390
+          14449495 HMv20240801_2010c_BU.tif efa0209e3ba6a223a450bd2bdd325bef 513952975
+          14449495 HMv20240801_2010c_EX.tif 729fc3a59f34f09c8fd2ac0fccd0a507 111882106
+          14449495 HMv20240801_2010c_FR.tif 0f4099787b23e9f8869f62e582f6a740 161541849
+          14449495 HMv20240801_2010c_HI.tif 476b7f9c4063f27681630a636e46669b 6350845248
+          14449495 HMv20240801_2010c_NS.tif 85a4550f08e8b4aa9b36b10c6890d7ce 80447652
+          14449495 HMv20240801_2010c_PO.tif 726e30fee2b99158dd5bee479cf3532a 9462946267
+          14449495 HMv20240801_2010c_TI.tif e204a8f44f1476bd2c2ed32d4d9caabb 394706033
+          14449495 HMv20240801_2015c_AA.tif 57591b61b5d5c359cf2ebad615ce8e6d 9497743277
+          14449495 HMv20240801_2015c_AG.tif aa4b67dfa629d204c552712dad69fa3f 2764234663
+          14449495 HMv20240801_2015c_BU.tif ee425e26f257edfaf6e7fbf99b6dad9d 536364145
+          14449495 HMv20240801_2015c_EX.tif 3ffefa8ef4bc4a545baf53ac697c4a0b 112685531
+          14449495 HMv20240801_2015c_FR.tif d5ce8ddd0260ed8b5794804cf297d527 205376217
+          14449495 HMv20240801_2015c_HI.tif b1264415de341ee3f87fa7addc1c0e65 6356652886
+          14449495 HMv20240801_2015c_NS.tif 37e72f25bfc6901044f088b7f54d485b 80597887
+          14449495 HMv20240801_2015c_TI.tif fcb80b43e4137b3d7cc4cd46f939aca4 394279426
+          14449495 HMv20240801_2020c_AA.tif faa86714ef11b1f2a481324b141522ff 9499541292
+          14449495 HMv20240801_2020c_AG.tif 979310d7b82386f40c8ac6b3a184b993 2769878516
+          14449495 HMv20240801_2020c_BU.tif 441011af9c4d0a3075a427f63c097acc 541784104
+          14449495 HMv20240801_2020c_EX.tif bdc8b9856287dfebac4af0e96af00ed4 113247837
+          14449495 HMv20240801_2020c_FR.tif cabbcf7cfc6e114d74e6aa9d943f0831 252843670
+          14449495 HMv20240801_2020c_HI.tif 9a1fe21a721102a226097f73cc1d09ed 6371534244
+          14449495 HMv20240801_2020c_NS.tif eeae4b154c5411405a38b4b3c9e9912f 80624929
+          14449495 HMv20240801_2020c_PO.tif f4a3cb17e6b2099872cab20f9fe41e26 9467003356
+          14449495 HMv20240801_2020c_TI.tif 4a5d7882ad1a0a1602f0b28a67e980af 395074923
+          14502573 HMv20240801_2022s_AA_300.tif 41719a65898c22b5ab74529b2c1052f2 9281883763
+          14502573 HMv20240801_2022s_AG_300.tif a11cd6781e836a4300b781d133e99c49 3187656282
+          14502573 HMv20240801_2022s_BU_300.tif 395858e230f82aeb3b912c7503923478 713405256
+          14502573 HMv20240801_2022s_EX_300.tif ca09a76998988ca35548688aa82b90da 139156609
+          14502573 HMv20240801_2022s_FR_300.tif dd75266f488cae41152f1cbb29d5d65d 253178416
+          14502573 HMv20240801_2022s_HI_300.tif cc1318ed64cf6f3b978faffa0b90b4af 6367191664
+          14502573 HMv20240801_2022s_NS_300.tif 1b59b5d3e61f45328469182395170dea 82890130
+          14502573 HMv20240801_2022s_PO_300.tif 7074bdb7489d328077152958d08a4f8c 8510579461
+          14502573 HMv20240801_2022s_TI_300.tif a3ad786908fda7c5425419b41423f774 1055084692
+          '
+          read -r REC KEY MD5 BYTES <<< "$(echo "$FILES" | grep . | sed -n "$((JOB_COMPLETION_INDEX+1))p")"
+          DEST="nrp:public-human-modification/raw/ghm-v3/$KEY"
+          if [ "$(rclone size --json "$DEST" 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["bytes"])' 2>/dev/null)" = "$BYTES" ]; then
+            echo "already staged: $KEY"; exit 0; fi
+          cd /tmp
+          curl -fL --retry 8 --retry-all-errors -s -S -o "$KEY" "https://zenodo.org/records/$REC/files/$KEY?download=1"
+          echo "$MD5  $KEY" | md5sum -c -
+          rclone copyto "$KEY" "$DEST" --s3-no-check-bucket
+          echo "staged $KEY ($BYTES bytes, md5 $MD5)"
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config

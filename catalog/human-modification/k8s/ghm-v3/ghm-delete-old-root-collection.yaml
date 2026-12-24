@@ -1,0 +1,39 @@
+# HAND-ROLLED: one-off cleanup, not a generator step (#1178). The 2016 collection moved to
+# ghm/collection.json and the bucket node is catalog.json; the old root collection.json is unlinked.
+# Carl approved deleting it (2026-12-18); apps reading it (ccgp) migrate to ghm/collection.json.
+# The root stac-collection.json is a backport copy that apps such as coasts still read; it is kept.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ghm-delete-old-root-collection
+  namespace: geo-workflows
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 10800
+  template:
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      containers:
+      - name: delete
+        image: ghcr.io/boettiger-lab/datasets:latest
+        resources:
+          requests: {memory: 256Mi, cpu: "1", ephemeral-storage: 1Gi}
+          limits: {memory: 256Mi, cpu: "1", ephemeral-storage: 1Gi}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          B=nrp:public-human-modification
+          # The replacement must be live, and the root catalog must no longer link the old file.
+          rclone cat $B/ghm/collection.json | python3 -c 'import json,sys; assert json.load(sys.stdin)["id"]=="human-modification/ghm"'
+          ! rclone cat nrp:public-data/stac/catalog.json | grep -q 'public-human-modification/collection.json'
+          rclone deletefile $B/collection.json
+          ! rclone lsf $B/collection.json | grep -q .
+          echo deleted
+      volumes:
+      - name: rclone-config
+        secret: {secretName: rclone-config}

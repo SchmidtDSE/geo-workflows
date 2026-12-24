@@ -1,0 +1,105 @@
+# HAND-ROLLED: the generator does not write STAC (Steps 5-6, #1178). Follows the generate-in-job
+# pattern of catalog/ncp/k8s/invest-peru-2019/invest-peru-2019-publish-stac.yaml.
+#
+# Publishes the Global Human Modification v3 tree and promotes the bucket (Carl, 2026-12-16):
+#   catalog.json (replaces collection.json as the bucket node) -> ghm/ (the 2016 collection, moved)
+#   + ghm-v3/{change,static}/<code>/
+# Scripts come from GitHub at the commit in GW_SHA, never from a ConfigMap (AGENTS.md).
+#   sed "s/@SHA@/$(git rev-parse HEAD)/" ghm-v3-publish-stac.yaml | kubectl apply -f -
+#
+# Order: leaves, then the catalogs that link them, then the moved 2016 collection (with a README
+# generated from it), then the bucket node, then the NRP root's child
+# link.
+# Thumbnails are drawn afterwards with scripts/thumbnail.py (TiTiler), because cng-datasets
+# cog-render crashes on NaN pixels (boettiger-lab/datasets#392).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ghm-v3-publish-stac
+  namespace: geo-workflows
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        env:
+        - {name: GW_SHA, value: "@SHA@"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=public-human-modification
+          GH=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$GW_SHA
+          D=catalog/human-modification/k8s/ghm-v3
+          mkdir -p /w && cd /w
+          for f in $D/gen_stac.py $D/measured.json scripts/stac-publish-guard.py scripts/thumbnail.py \
+                   catalog/portolan/k8s/agents-md-1057/catalog-agents.md; do
+            curl -fsSL "$GH/$f" -o "$(basename $f)"
+          done
+          guard() {  # guard <new.json> <nrp:path>
+            rclone cat "$2" > live.json 2>/dev/null || : > live.json
+            python3 stac-publish-guard.py "$1" live.json
+          }
+          put() {  # put <key>: guard if JSON, then upload out/<bucket>/<key>
+            local src=out/$B/$1
+            case "$1" in *.json) guard "$src" nrp:$B/$1 ;; esac
+            rclone copyto "$src" nrp:$B/$1 $R
+          }
+
+          python3 gen_stac.py --out out --measured measured.json
+          find out -type f | sort
+
+          # 1. The 18 leaves and the v3 catalogs, each with its README and AGENTS.md.
+          for d in $(cd out/$B && find ghm-v3 -name collection.json -o -name catalog.json | sort -r); do
+            dir=$(dirname $d)
+            put $d; put $dir/README.md
+            rclone copyto catalog-agents.md nrp:$B/$dir/AGENTS.md $R
+          done
+
+          # 2. The 2016 collection moves to ghm/: README and AGENTS.md first, then the collection.
+          #    Its README is generated from the collection: the original sat at the bucket root
+          #    and was replaced by the bucket README in the first publish.
+          put ghm/README.md
+          rclone copyto catalog-agents.md nrp:$B/ghm/AGENTS.md $R
+          put ghm/collection.json
+
+          # 3. The bucket node, then the NRP root's link to it.
+          put catalog.json; put README.md
+          rclone copyto catalog-agents.md nrp:$B/AGENTS.md $R
+          guard out/public-data/stac/catalog.json nrp:public-data/stac/catalog.json
+          rclone copyto out/public-data/stac/catalog.json nrp:public-data/stac/catalog.json $R
+
+          # 4. The 2016 collection is live at ghm/. The old root collection.json is left in place,
+          #    unlinked, because the ccgp app still reads it; it is removed separately once ccgp
+          #    points at ghm/collection.json.
+          rclone cat nrp:$B/ghm/collection.json | python3 -c 'import json,sys; assert json.load(sys.stdin)["id"]=="human-modification/ghm"'
+
+          # 5. Thumbnails, drawn from each leaf's newest render through TiTiler.
+          for d in $(cd out/$B && find ghm-v3 -name collection.json | sort); do
+            python3 thumbnail.py "https://s3-west.nrp-nautilus.io/$B/$d" --out thumbs --fresh
+            dir=$(dirname $d)
+            rclone copyto thumbs/$B/$dir/thumbnail.png nrp:$B/$dir/thumbnail.png $R
+            guard thumbs/$B/$d nrp:$B/$d
+            rclone copyto thumbs/$B/$d nrp:$B/$d $R
+          done
+          echo OK
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
