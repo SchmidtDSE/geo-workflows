@@ -1,0 +1,76 @@
+# DEVIATION from generated output (#1223): do not apply the orchestrator; it would run the
+# point PMTiles step. Apply convert, then hex, then repartition, then checksums by hand.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: repository-locations-workflow
+  namespace: geo-workflows
+spec:
+  template:
+    spec:
+      containers:
+      - args:
+        - "\nset -e\n\nwait_job() {\n  local job=\"$1\" ns=\"$2\" timeout=\"$3\" waited=0\
+          \ state\n  echo \"Waiting for $job (up to ${timeout}s)...\"\n  while :;\
+          \ do\n    state=$(kubectl get job \"$job\" -n \"$ns\" -o jsonpath='{.status.conditions[?(@.status==\"\
+          True\")].type}')\n    case \" $state \" in\n      *\" Complete \"*) echo\
+          \ \"\u2713 $job complete\"; return 0 ;;\n      *\" Failed \"*)\n       \
+          \ echo \"\u2717 $job failed, so the workflow stops here:\"\n        kubectl\
+          \ get job \"$job\" -n \"$ns\" -o jsonpath='{range .status.conditions[*]}\
+          \  {.type}: {.reason} {.message}{\"\\n\"}{end}'\n        echo \"  Inspect\
+          \ it with: kubectl logs job/$job -n $ns\"\n        exit 1 ;;\n    esac\n\
+          \    if [ \"$waited\" -ge \"$timeout\" ]; then\n      echo \"\u2717 $job\
+          \ did not finish within ${timeout}s\"\n      exit 1\n    fi\n    sleep 30\n\
+          \    waited=$((waited + 30))\n  done\n}\n\necho \"Starting repository-locations\
+          \ workflow...\"\n\n# Step 0: Setup bucket with public access and CORS (absent\
+          \ for a private\n# bucket, #373)\n# Step lines stay unindented: tests and\
+          \ readers find steps by `^wait_job`.\nif [ -f /yamls/repository-locations-setup-bucket.yaml\
+          \ ]; then\necho \"Step 0: Setting up bucket...\"\nkubectl apply -f /yamls/repository-locations-setup-bucket.yaml\
+          \ -n geo-workflows\n\necho \"Waiting for bucket setup to complete...\"\n\
+          wait_job repository-locations-setup-bucket geo-workflows 600\nelse\necho\
+          \ \"Step 0: Private bucket, no setup step\"\nfi\n\n# Step 1: Convert to\
+          \ optimized GeoParquet (needed by both pmtiles and hex jobs)\necho \"Step\
+          \ 1: Converting to optimized GeoParquet...\"\nkubectl apply -f /yamls/repository-locations-convert.yaml\
+          \ -n geo-workflows\n\necho \"Waiting for GeoParquet conversion to complete...\"\
+          \nwait_job repository-locations-convert geo-workflows 3600\n\n# Step 2:\
+          \ Run pmtiles and hex tiling in parallel (both use the converted geoparquet)\n\
+          echo \"Step 2: H3 hexagonal tiling and PMTiles generation (parallel)...\"\
+          \nkubectl apply -f /yamls/repository-locations-pmtiles.yaml -n geo-workflows\n\
+          kubectl apply -f /yamls/repository-locations-hex.yaml -n geo-workflows\n\
+          \necho \"Waiting for hex tiling to complete (PMTiles continues in background)...\"\
+          \necho \"Timeout set to 48 hours (172800s)...\"\nwait_job repository-locations-hex\
+          \ geo-workflows 172800\n\necho \"Step 3: Repartitioning by h0...\"\nkubectl\
+          \ apply -f /yamls/repository-locations-repartition.yaml -n geo-workflows\n\
+          \necho \"Waiting for repartition to complete...\"\nwait_job repository-locations-repartition\
+          \ geo-workflows 3600\n\necho \"Step 4: Waiting for PMTiles...\"\nwait_job\
+          \ repository-locations-pmtiles geo-workflows 172800\n\necho \"Step 5: Sizes\
+          \ and checksums of the outputs...\"\nkubectl apply -f /yamls/repository-locations-checksums.yaml\
+          \ -n geo-workflows\nwait_job repository-locations-checksums geo-workflows\
+          \ 14400\n\necho \"\u2713 Workflow complete!\"\necho \"\"\necho \"Clean up\
+          \ with:\"\necho \"  kubectl delete jobs repository-locations-setup-bucket\
+          \ repository-locations-convert repository-locations-pmtiles repository-locations-hex\
+          \ repository-locations-repartition repository-locations-checksums repository-locations-workflow\
+          \ -n geo-workflows --ignore-not-found\"\necho \"  kubectl delete configmap\
+          \ repository-locations-yamls -n geo-workflows\"\n"
+        command:
+        - bash
+        - -c
+        image: bitnami/kubectl:latest
+        name: workflow
+        resources:
+          limits:
+            cpu: 500m
+            memory: 512Mi
+          requests:
+            cpu: 500m
+            memory: 512Mi
+        volumeMounts:
+        - mountPath: /yamls
+          name: yamls
+      restartPolicy: OnFailure
+      serviceAccountName: cng-datasets-workflow
+      volumes:
+      - configMap:
+          name: repository-locations-yamls
+        name: yamls
+  ttlSecondsAfterFinished: 10800

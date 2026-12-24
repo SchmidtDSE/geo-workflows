@@ -1,0 +1,826 @@
+# DEVIATION from generated output (#1223): the hex, plan and repartition steps were removed, because the track lines are not hexed (the point table carries the hex). Do not apply this orchestrator: apply convert, then pmtiles-parts and pmtiles-overview, then pmtiles-merge, then checksums.
+# DEVIATION from generated output (#1223): --expect-features 20540, not the 20646 in the generation command: the rebuilt tracks file leaves out the 106 animals that never moved.
+# Auto-generated ConfigMap containing job definitions
+# Generated from: repository-tracks-setup-bucket.yaml, repository-tracks-convert.yaml, repository-tracks-pmtiles.yaml, repository-tracks-hex.yaml, repository-tracks-repartition.yaml
+# Generation command: cng-datasets workflow --dataset repository-tracks --source-url s3://public-movebank/raw/mdr/tracks.parquet --bucket public-movebank --namespace geo-workflows --priority-class opportunistic --convert-memory 32Gi --no-spatial-order --row-group-size 2000 --pmtiles-chunks 8 --pmtiles-storage 80Gi --pmtiles-memory 16Gi --expect-features 20540 --output-dir out
+#
+# This ConfigMap is equivalent to running:
+#   kubectl create configmap repository-tracks-yamls \
+#     --from-file=repository-tracks-setup-bucket.yaml \
+#     --from-file=repository-tracks-convert.yaml \
+#     --from-file=repository-tracks-pmtiles.yaml \
+#     --from-file=repository-tracks-hex.yaml \
+#     --from-file=repository-tracks-repartition.yaml
+#
+# To update: regenerate workflow with cng-datasets and re-apply with kubectl apply -f configmap.yaml
+apiVersion: v1
+data:
+  repository-tracks-checksums.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: repository-tracks-checksums
+      namespace: geo-workflows
+      labels:
+        k8s-app: repository-tracks-checksums
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: repository-tracks-checksums
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: checksums-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              cng-datasets checksums s3://public-movebank/repository-tracks.parquet s3://public-movebank/repository-tracks.pmtiles s3://public-movebank/repository-tracks/hex/ --output s3://public-movebank/repository-tracks.checksums.json --workers 8
+            resources:
+              requests:
+                cpu: '4'
+                memory: 2Gi
+              limits:
+                cpu: '4'
+                memory: 2Gi
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  repository-tracks-convert.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: repository-tracks-convert
+      namespace: geo-workflows
+      labels:
+        k8s-app: repository-tracks-convert
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: repository-tracks-convert
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: convert-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: BUCKET
+              value: public-movebank
+            - name: DUCKDB_MEMORY_LIMIT
+              value: 27GiB
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              cng-convert-to-parquet \
+                s3://public-movebank/raw/mdr/tracks.parquet \
+                s3://public-movebank/repository-tracks.parquet \
+                --row-group-size 2000 \
+                --expect-features 20540 \
+                --no-spatial-order
+            resources:
+              requests:
+                cpu: '4'
+                memory: 32Gi
+                ephemeral-storage: 50Gi
+              limits:
+                cpu: '4'
+                memory: 32Gi
+                ephemeral-storage: 50Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  repository-tracks-hex.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: repository-tracks-hex
+      namespace: geo-workflows
+      labels:
+        k8s-app: repository-tracks-hex
+    spec:
+      completions: 200
+      parallelism: 50
+      completionMode: Indexed
+      backoffLimitPerIndex: 2
+      maxFailedIndexes: 1
+      podFailurePolicy:
+        rules:
+        - action: Ignore
+          onPodConditions:
+          - type: DisruptionTarget
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: repository-tracks-hex
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: hex-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: TMPDIR
+              value: /tmp
+            - name: BUCKET
+              value: public-movebank
+            - name: DATASET
+              value: repository-tracks
+            - name: DUCKDB_MEMORY_LIMIT
+              value: 6963MiB
+            - name: CNG_POD_CPU
+              value: '4'
+            command:
+            - bash
+            - -c
+            - |-
+              set -e
+              cng-datasets vector --input s3://public-movebank/repository-tracks.parquet --output s3://public-movebank/repository-tracks/chunks --chunk-id ${JOB_COMPLETION_INDEX} --chunk-size 1000 --intermediate-chunk-size 10 --resolution 8 --parent-resolutions 9,8,0 --plan s3://public-movebank/repository-tracks/_hex_plan.parquet
+            resources:
+              requests:
+                cpu: '4'
+                memory: 8Gi
+                ephemeral-storage: 10Gi
+              limits:
+                cpu: '4'
+                memory: 8Gi
+                ephemeral-storage: 10Gi
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  repository-tracks-plan.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: repository-tracks-plan
+      namespace: geo-workflows
+      labels:
+        k8s-app: repository-tracks-plan
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: repository-tracks-plan
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: plan-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: BUCKET
+              value: public-movebank
+            command:
+            - bash
+            - -c
+            - |-
+              set -e
+              cng-datasets vector-plan --input s3://public-movebank/repository-tracks.parquet --output s3://public-movebank/repository-tracks/_hex_plan.parquet --resolution 8 --cells-per-chunk 5000000 --max-chunks 200
+            terminationMessagePolicy: File
+            resources:
+              requests:
+                cpu: '2'
+                memory: 8Gi
+              limits:
+                cpu: '2'
+                memory: 8Gi
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  repository-tracks-pmtiles-merge.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: repository-tracks-pmtiles-merge
+      namespace: geo-workflows
+      labels:
+        k8s-app: repository-tracks-pmtiles-merge
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: repository-tracks-pmtiles-merge
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: pmtiles-merge
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: TMPDIR
+              value: /tmp
+            - name: BUCKET
+              value: public-movebank
+            - name: DATASET
+              value: repository-tracks
+            - name: DUCKDB_MEMORY_LIMIT
+              value: 13GiB
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - "set -eo pipefail\nmkdir -p /tmp/parts\nrclone copy nrp:public-movebank/repository-tracks/pmtiles-parts/\
+              \ /tmp/parts/\n# Every index must have left its tiles or an .empty marker,\
+              \ and the overview\n# must be there; a merge of what happens to be present\
+              \ would publish a map\n# with holes (#83).\n# Only indexes 0..7 are joined,\
+              \ so leftovers of an earlier run cut\n# into a different number of parts\
+              \ cannot slip in.\nMISSING=0\nPARTS=\"\"\nfor i in $(seq 0 7); do\n  P=/tmp/parts/part-$(printf\
+              \ %05d $i)\n  if [ -f $P.pmtiles ]; then PARTS=\"$PARTS $P.pmtiles\"\n \
+              \ elif [ ! -f $P.empty ]; then echo \"\u2717 missing part $i\"; MISSING=$((MISSING\
+              \ + 1)); fi\ndone\nif [ ! -f /tmp/parts/overview.pmtiles ]; then echo \"\
+              \u2717 missing overview\"; MISSING=$((MISSING + 1)); fi\nif [ \"$MISSING\"\
+              \ -gt 0 ]; then echo \"\u2717 $MISSING of 9 PMTiles inputs missing; not\
+              \ merging.\"; exit 1; fi\n# -pk keeps a merged tile over 500 KB. Without\
+              \ it tile-join drops the tile,\n# features and all, and still exits 0 (#83).\n\
+              tile-join -pk --force -o /tmp/$DATASET.pmtiles /tmp/parts/overview.pmtiles\
+              \ $PARTS\ncng-datasets pmtiles-check /tmp/$DATASET.pmtiles\nrclone copy\
+              \ /tmp/$DATASET.pmtiles nrp:public-movebank/\nrclone purge nrp:public-movebank/repository-tracks/pmtiles-parts\n"
+            resources:
+              requests:
+                cpu: '4'
+                memory: 16Gi
+                ephemeral-storage: 80Gi
+              limits:
+                cpu: '4'
+                memory: 16Gi
+                ephemeral-storage: 80Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  repository-tracks-pmtiles-overview.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: repository-tracks-pmtiles-overview
+      namespace: geo-workflows
+      labels:
+        k8s-app: repository-tracks-pmtiles-overview
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: repository-tracks-pmtiles-overview
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: pmtiles-overview
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: TMPDIR
+              value: /tmp
+            - name: BUCKET
+              value: public-movebank
+            - name: DATASET
+              value: repository-tracks
+            - name: DUCKDB_MEMORY_LIMIT
+              value: 13GiB
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -eo pipefail
+              # The whole dataset, simplified to half a pixel at z6, so the
+              # overview's input and tippecanoe's temporary files stay small (#83).
+              cng-datasets pmtiles-chunk --input s3://public-movebank/repository-tracks.parquet --output /tmp/overview.parquet --simplify 0.0006866455078125
+              # TIPPECANOE_MAX_THREADS must be a power of 2; Kubernetes nodes can expose
+              # non-power-of-2 logical CPU counts which triggers an internal assertion
+              # failure "N shards not a power of 2" (felt/tippecanoe#216).
+              # Size from the pod's cgroup CPU quota, not os.cpu_count() (the node's cores),
+              # round down to a power of 2, and cap at 128: at 256+ threads tippecanoe caps
+              # its shards at 745, not a power of 2, and aborts anyway (issue #273).
+              # Must be `export`ed: tippecanoe is a child process and reads this from the
+              # environment, not the shell. A plain assignment is invisible to it, so it
+              # falls back to the raw (non-power-of-2) CPU count and crashes (issue #77).
+              export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+
+              # Raise the soft open-file limit before tippecanoe (issue #154). It opens many
+              # temp files (per-thread x per-tile shards); on high-core nodes os.cpu_count()
+              # reports the node's full core count, so the thread/shard count blows past the
+              # container's default soft nofile limit (often 1024) and aborts with
+              # "Too many open files". `|| true` keeps going if the limit can't be raised.
+              ulimit -n 65536 || true
+              ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /vsistdout/ /tmp/overview.parquet \
+                | tippecanoe -o /tmp/overview.pmtiles -l $DATASET -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force -z 6
+              rclone copyto /tmp/overview.pmtiles nrp:public-movebank/repository-tracks/pmtiles-parts/overview.pmtiles
+            resources:
+              requests:
+                cpu: '4'
+                memory: 16Gi
+                ephemeral-storage: 80Gi
+              limits:
+                cpu: '4'
+                memory: 16Gi
+                ephemeral-storage: 80Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  repository-tracks-pmtiles-parts.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: repository-tracks-pmtiles-parts
+      namespace: geo-workflows
+      labels:
+        k8s-app: repository-tracks-pmtiles-parts
+    spec:
+      completions: 8
+      parallelism: 8
+      completionMode: Indexed
+      backoffLimitPerIndex: 2
+      maxFailedIndexes: 1
+      podFailurePolicy:
+        rules:
+        - action: Ignore
+          onPodConditions:
+          - type: DisruptionTarget
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: repository-tracks-pmtiles-parts
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: pmtiles-part
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: TMPDIR
+              value: /tmp
+            - name: BUCKET
+              value: public-movebank
+            - name: DATASET
+              value: repository-tracks
+            - name: DUCKDB_MEMORY_LIMIT
+              value: 13GiB
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -eo pipefail
+              PART=part-$(printf %05d $JOB_COMPLETION_INDEX)
+              # Leave no stale marker from an earlier attempt of this index.
+              rclone deletefile nrp:public-movebank/repository-tracks/pmtiles-parts/$PART.empty 2>/dev/null || true
+              cng-datasets pmtiles-chunk --input s3://public-movebank/repository-tracks.parquet --output /tmp/$PART.parquet \
+                --chunks 8 --index $JOB_COMPLETION_INDEX
+              if [ ! -f /tmp/$PART.parquet ]; then
+                # More chunks than rows: record that this index ran and had nothing to tile.
+                touch /tmp/$PART.empty
+                rclone copyto /tmp/$PART.empty nrp:public-movebank/repository-tracks/pmtiles-parts/$PART.empty
+                exit 0
+              fi
+              ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /tmp/$PART.geojsonl /tmp/$PART.parquet
+              rm /tmp/$PART.parquet
+              # TIPPECANOE_MAX_THREADS must be a power of 2; Kubernetes nodes can expose
+              # non-power-of-2 logical CPU counts which triggers an internal assertion
+              # failure "N shards not a power of 2" (felt/tippecanoe#216).
+              # Size from the pod's cgroup CPU quota, not os.cpu_count() (the node's cores),
+              # round down to a power of 2, and cap at 128: at 256+ threads tippecanoe caps
+              # its shards at 745, not a power of 2, and aborts anyway (issue #273).
+              # Must be `export`ed: tippecanoe is a child process and reads this from the
+              # environment, not the shell. A plain assignment is invisible to it, so it
+              # falls back to the raw (non-power-of-2) CPU count and crashes (issue #77).
+              export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+
+              # Raise the soft open-file limit before tippecanoe (issue #154). It opens many
+              # temp files (per-thread x per-tile shards); on high-core nodes os.cpu_count()
+              # reports the node's full core count, so the thread/shard count blows past the
+              # container's default soft nofile limit (often 1024) and aborts with
+              # "Too many open files". `|| true` keeps going if the limit can't be raised.
+              ulimit -n 65536 || true
+              # -r1 and the drop flags match the single-pod job (#319). -Z: the parts build
+              # only the high zooms; the overview pod builds the rest (#83).
+              tippecanoe -o /tmp/$PART.pmtiles -l $DATASET -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force -Z 7 -z 11 /tmp/$PART.geojsonl
+              rclone copyto /tmp/$PART.pmtiles nrp:public-movebank/repository-tracks/pmtiles-parts/$PART.pmtiles
+            resources:
+              requests:
+                cpu: '4'
+                memory: 16Gi
+                ephemeral-storage: 80Gi
+              limits:
+                cpu: '4'
+                memory: 16Gi
+                ephemeral-storage: 80Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  repository-tracks-repartition.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: repository-tracks-repartition
+      namespace: geo-workflows
+      labels:
+        k8s-app: repository-tracks-repartition
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: repository-tracks-repartition
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: repartition-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: TMPDIR
+              value: /tmp
+            - name: BUCKET
+              value: public-movebank
+            - name: CNG_POD_CPU
+              value: '4'
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              cng-datasets repartition --chunks-dir s3://public-movebank/repository-tracks/chunks --output-dir s3://public-movebank/repository-tracks/hex --source-parquet s3://public-movebank/repository-tracks.parquet --cleanup --memory-limit 27GiB
+            resources:
+              requests:
+                cpu: '4'
+                memory: 32Gi
+                ephemeral-storage: 50Gi
+              limits:
+                cpu: '4'
+                memory: 32Gi
+                ephemeral-storage: 50Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+  repository-tracks-setup-bucket.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: repository-tracks-setup-bucket
+      namespace: geo-workflows
+      labels:
+        k8s-app: repository-tracks-setup-bucket
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: repository-tracks-setup-bucket
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: setup-bucket-task
+            image: ghcr.io/boettiger-lab/datasets:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: BUCKET
+              value: public-movebank
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              echo "Setting up bucket with public access and CORS..."
+              cng-datasets storage setup-bucket \
+                --bucket "${BUCKET}" \
+                --remote nrp \
+                --verify
+
+              echo "Bucket setup complete!"
+            resources:
+              requests:
+                cpu: '1'
+                memory: 2Gi
+              limits:
+                cpu: '1'
+                memory: 2Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
+kind: ConfigMap
+metadata:
+  name: repository-tracks-yamls
+  namespace: geo-workflows

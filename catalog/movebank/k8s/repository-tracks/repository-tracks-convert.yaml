@@ -1,0 +1,93 @@
+# DEVIATION from generated output (#1223): job renamed -convert-4 because earlier runs hold the names (the first failed at 16Gi with spatial order; -2
+# converted a tracks file that still had no-movement pieces; -3 expected the old 20,646 features), --expect-features 20540 (the tracks file without no-movement animals), and podFailurePolicy Ignore on DisruptionTarget
+# with backoffLimit 6 so opportunistic preemption is retried.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: repository-tracks-convert-4
+  namespace: geo-workflows
+  labels:
+    k8s-app: repository-tracks-convert
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 6
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata:
+      labels:
+        k8s-app: repository-tracks-convert
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: convert-task
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: BUCKET
+          value: public-movebank
+        - name: DUCKDB_MEMORY_LIMIT
+          value: 27GiB
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -e
+          cng-convert-to-parquet \
+            s3://public-movebank/raw/mdr/tracks.parquet \
+            s3://public-movebank/repository-tracks.parquet \
+            --row-group-size 2000 \
+            --expect-features 20540 \
+            --no-spatial-order
+        resources:
+          requests:
+            cpu: '4'
+            memory: 32Gi
+            ephemeral-storage: 50Gi
+          limits:
+            cpu: '4'
+            memory: 32Gi
+            ephemeral-storage: 50Gi
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
+      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: feature.node.kubernetes.io/pci-10de.present
+                operator: NotIn
+                values:
+                - 'true'

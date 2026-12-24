@@ -1,0 +1,107 @@
+# HAND-ROLLED (#1223): cng-datasets has no step that fetches from the Movebank Data Repository or
+# reads a multi-file, multi-sensor Movebank package. Two jobs, applied in order:
+#   1. mdr-manifest: snapshots the repository's package and file list (manifest.py) to
+#      s3://public-movebank/raw/mdr/manifest.json. Its time is the access date.
+#   2. mdr-stage: one index per package (449 on 2026-12-21; set completions to the manifest's count).
+#      stage_extract.py stages every file unchanged, MD5-checked, under raw/mdr/<key>/files/,
+#      writes its location rows with the common columns to raw/mdr/<key>/parts/*.parquet and a
+#      profile.json, then _DONE. A rerun skips packages with _DONE.
+# Scripts are fetched from GitHub at SHA. Priority is opportunistic: most packages take minutes,
+# and a preempted package simply starts again (backoffLimitPerIndex).
+# ephemeral-storage 60Gi (above the 50Gi default): the largest zip member unpacks to several GB
+# beside its zip, and DuckDB spills to the same disk.
+#   kubectl apply -f stage.yaml   (after setting SHA)
+# To rerun chosen packages, rename the job, set completions to their count and add
+#   {name: INDEXES, value: "<manifest positions>"} to the stage env.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mdr-manifest
+  namespace: geo-workflows
+  labels: {k8s-app: mdr-manifest}
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: mdr-manifest}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 3600
+      automountServiceAccountToken: false
+      containers:
+      - name: manifest
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: 81d14c6de3625ef7affd22d8dd7947668c81a90a}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          mkdir -p /tmp/s /tmp/o && cd /tmp/o
+          curl -fsSL -o /tmp/s/manifest.py "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/catalog/movebank/k8s/mdr-1223/manifest.py"
+          python3 -I /tmp/s/manifest.py manifest.json
+          rclone copyto manifest.json nrp:public-movebank/raw/mdr/manifest.json --retries 10
+          echo OK
+        resources:
+          requests: {cpu: 500m, memory: 1Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: 500m, memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mdr-stage
+  namespace: geo-workflows
+  labels: {k8s-app: mdr-stage}
+spec:
+  completionMode: Indexed
+  completions: 449
+  parallelism: 20
+  backoffLimitPerIndex: 4
+  maxFailedIndexes: 60
+  ttlSecondsAfterFinished: 259200
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: mdr-stage}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 21600
+      automountServiceAccountToken: false
+      containers:
+      - name: stage
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: 81d14c6de3625ef7affd22d8dd7947668c81a90a}
+        - {name: DUCKDB_MEMORY_LIMIT, value: 4GB}
+        - {name: WORK, value: /tmp/mdr}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          mkdir -p /tmp/s && cd /tmp/s
+          curl -fsSL -o stage_extract.py "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/catalog/movebank/k8s/mdr-1223/stage_extract.py"
+          rclone copyto nrp:public-movebank/raw/mdr/manifest.json manifest.json --retries 10
+          N=$(python3 -I -c "import json;print(len(json.load(open('manifest.json'))['packages']))")
+          # INDEXES (optional, space-separated manifest positions) reruns just those packages.
+          I=$JOB_COMPLETION_INDEX
+          if [ -n "${INDEXES:-}" ]; then set -- $INDEXES; shift "$I"; I=$1; fi
+          python3 -I stage_extract.py manifest.json "$I" "$N"
+        resources:
+          requests: {cpu: "1", memory: 6Gi, ephemeral-storage: 60Gi}
+          limits:   {cpu: "1", memory: 6Gi, ephemeral-storage: 60Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
