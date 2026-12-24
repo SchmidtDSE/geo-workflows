@@ -11,11 +11,12 @@
 # Renamed -2 after the first run ran out of memory: the simplify step now spills to disk on 2 threads, and the
 # thumbnail draws a 5 km copy holding only sensor_types, in a 24Gi pod (#1223). Renamed -3: -2's
 # `cng-datasets vector-thumbnail` still ran past 24Gi, because it buffers every line into a polygon;
-# draw_thumbnail.py rasterizes the lines directly with the style's colours.
+# draw_thumbnail.py rasterizes the lines directly with the style's colours. -4: it reads the style's
+# case-wrapped match.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-locations-publish-stac-3
+  name: repository-locations-publish-stac-4
   namespace: geo-workflows
   labels: {k8s-app: repository-locations-publish-stac}
 spec:
@@ -38,7 +39,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 442dd22b75c327e46be48bc7719d50f6f320c38a}
+        - {name: SHA, value: 9a11da02e97414d825b4ea319745a0335090e819}
         - {name: DRY_RUN, value: "1"}
         - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
         - name: AWS_ACCESS_KEY_ID
