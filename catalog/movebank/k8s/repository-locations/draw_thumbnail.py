@@ -58,6 +58,7 @@ def main(style_path, parquet, out):
     classes = [("other", f"{column} NOT IN ({', '.join(repr(v) for v in named)})", other),
                ("no data", f"{column} IS NULL", nodata or other)]
     classes += [(v, f"{column} = {v!r}", c) for v, c in pairs]
+    masks = []
     for name, where, colour in classes:
         fgb = f"/tmp/thumb-{len(classes)}-{classes.index((name, where, colour))}.parquet"
         clip = f"ST_CollectionExtract(ST_Intersection(geom, ST_MakeEnvelope(-180, -{LAT}, 180, {LAT})), 2)"
@@ -66,7 +67,11 @@ def main(style_path, parquet, out):
         mem = gdal.GetDriverByName("MEM").Create("", W, H, 1, gdal.GDT_Byte)
         mem.SetGeoTransform(gt)
         gdal.Rasterize(mem, fgb, burnValues=[1], allTouched=True)
-        mask = mem.GetRasterBand(1).ReadAsArray().astype(bool)
+        masks.append((name, colour, mem.GetRasterBand(1).ReadAsArray().astype(bool)))
+    # Grey classes go underneath; the named classes are painted from the largest footprint to the
+    # smallest, so a few far-reaching tracks (light-level geolocators) do not hide the precise ones.
+    named_masks = sorted(masks[2:], key=lambda m: -int(m[2].sum()))
+    for name, colour, mask in masks[:2] + named_masks:
         canvas[mask] = hex_rgb(colour)
         print(f"{name}: {int(mask.sum())} pixels in {colour}")
     png = gdal.GetDriverByName("MEM").Create("", W, H, 3, gdal.GDT_Byte)
