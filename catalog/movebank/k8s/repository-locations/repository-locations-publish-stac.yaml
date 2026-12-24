@@ -14,10 +14,11 @@
 # draw_thumbnail.py rasterizes the lines directly with the style's colours. -4: it reads the style's
 # case-wrapped match. -5: a stated location count of "10,623" stopped gen_stac.py.
 # -6: the thumbnail paints the largest classes first, so solar-geolocator tracks no longer cover the rest.
+# -7: the publish, DRY_RUN 0, after -6 checked out.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-locations-publish-stac-6
+  name: repository-locations-publish-stac-7
   namespace: geo-workflows
   labels: {k8s-app: repository-locations-publish-stac}
 spec:
@@ -41,7 +42,7 @@ spec:
         imagePullPolicy: Always
         env:
         - {name: SHA, value: 2a99a10e08ebe133b4f037c69bfc15d3fcab62eb}
-        - {name: DRY_RUN, value: "1"}
+        - {name: DRY_RUN, value: "0"}
         - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
         - name: AWS_ACCESS_KEY_ID
           valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
