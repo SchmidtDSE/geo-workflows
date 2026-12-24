@@ -6,7 +6,7 @@ Usage: draw_thumbnail.py STYLE.json TRACKS.parquet OUT.png
 `cng-datasets vector-thumbnail` buffers every line into a polygon before rasterizing, and for
 20,540 continent-spanning tracks that ran past 24 GiB even on a 1.7M-vertex copy. Lines need no
 buffer: this rasterizes them directly in Web Mercator, one colour class at a time, in the style's
-order (Other first, so named classes draw on top), with the colours of the style's `line-color`
+order (Other and no data first, so named classes draw on top), with the colours of the style's `line-color`
 match expression. Same 800 x 600 frame as cng-datasets, fitted to the data.
 """
 import json
@@ -34,6 +34,10 @@ def main(style_path, parquet, out):
     style = json.load(open(style_path))
     lay = next(l for l in style["layers"] if l.get("type") == "line")
     expr = lay["paint"]["line-color"]
+    nodata = None
+    if isinstance(expr, list) and expr[0] == "case":  # ["case", ["!", ["has", col]], nodata, ["match", ...]]
+        assert len(expr) == 4 and expr[1][0] == "!" and expr[1][1][0] == "has", expr
+        nodata, expr = expr[2], expr[3]
     assert isinstance(expr, list) and expr[0] == "match", expr
     column = expr[1][-1][-1] if expr[1][0] == "to-string" else expr[1][-1]
     pairs = list(zip(expr[2:-1:2], expr[3:-1:2]))
@@ -51,7 +55,8 @@ def main(style_path, parquet, out):
 
     canvas = np.full((H, W, 3), 255, dtype=np.uint8)
     named = [v for v, _ in pairs]
-    classes = [("other", f"{column} IS NULL OR {column} NOT IN ({', '.join(repr(v) for v in named)})", other)]
+    classes = [("other", f"{column} NOT IN ({', '.join(repr(v) for v in named)})", other),
+               ("no data", f"{column} IS NULL", nodata or other)]
     classes += [(v, f"{column} = {v!r}", c) for v, c in pairs]
     for name, where, colour in classes:
         fgb = f"/tmp/thumb-{len(classes)}-{classes.index((name, where, colour))}.parquet"
