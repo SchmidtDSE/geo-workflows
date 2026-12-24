@@ -49,7 +49,8 @@ RIGHTS["Attribution-NonCommercial 4.0 International"] = "CC-BY-NC-4.0"
 DESC = {
     "_cng_fid": "Feature id assigned at conversion: one per location in the location table and its hex, one per animal in the track table and its map tiles. The two tables number their features separately.",
     "package": "Movebank Data Repository package the record comes from, by its handle (for example move.258). The key to the packages table and, with individual_local_identifier, to an animal.",
-    "package_doi": "DOI of the data package, the citation for the data.",
+    "package_doi": ("DOI of the data package, the citation for the data, as the repository writes it: most as "
+                    "doi:10.5441/001/1.034jj41h, some as https://doi.org/10.5441/001/1.664. Remove either prefix before comparing DOIs."),
     "package_title": "Title of the data package.",
     "license": "Licence of the data package, as an SPDX id. Values: CC0-1.0=public domain dedication, CC-BY-4.0=attribution required, CC-BY-NC-4.0=attribution required and no commercial use.",
     "study_id": "Movebank study id. Empty where the package names no Movebank study; a package can hold several studies.",
@@ -122,6 +123,11 @@ def strip_html(s):
     return re.sub(r"<[^>]+>", "", s or "").strip()
 
 
+def count(v):
+    """A count as the repository's landing page states it ("10,623"), or None when it states none."""
+    return int(str(v).replace(",", "")) if v else None
+
+
 def main(work, out):
     W, O = Path(work), Path(out)
     D = O / DS
@@ -187,13 +193,13 @@ def main(work, out):
         key = p["handle"].split("/")[-1]
         locs, animals = per_pkg.get(key, (0, 0))
         rows.append({
-            "package": key, "package_doi": "https://doi.org/" + p["doi"].removeprefix("doi:"),
+            "package": key, "package_doi": p["doi"],
             "package_title": p["title"], "citation": strip_html(p["citation"]),
             "license": RIGHTS.get(p["rights"]), "rights": p["rights"] or None,
             "rights_uri": p["rights_uri"] or None, "repository_study_id": p["study_id"] or None,
             "issued": p["issued"] or None, "taxa": p["taxa"], "sensors": p["sensors"],
-            "stated_locations": int(p["locations"]) if p["locations"] else None,
-            "stated_animals": int(p["animals"]) if p["animals"] else None,
+            "stated_locations": count(p["locations"]),
+            "stated_animals": count(p["animals"]),
             "locations_in_table": locs, "animals_in_table": animals, "tracks_in_table": trk_pkg.get(key, 0),
             "files": [{"name": f["name"], "size": f["size"], "md5": f["md5"], "url": f["url"]} for f in p["files"]],
         })
