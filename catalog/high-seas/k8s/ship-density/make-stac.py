@@ -9,11 +9,11 @@ Single authority for schema text: every hex asset gets the SAME per-column descr
 generated here, never hand-edited per asset (mcp-data-server#303).
 
 Usage:
-  make-stac.py --out /tmp/stac-collection.json [--rows-json measured-rows.json]
+  make-stac.py --out /tmp/collection.json [--rows-json measured-rows.json]
 
 Then verify and publish:
-  scripts/verify-stac.py --no-data /tmp/stac-collection.json
-  rclone copyto /tmp/stac-collection.json nrp:public-high-seas/ship-density/stac-collection.json
+  scripts/verify-stac.py --no-data /tmp/collection.json
+  rclone copyto /tmp/collection.json nrp:public-high-seas/ship-density/collection.json
   Upload only from a publish job that first runs scripts/stac-publish-guard.py on the file against the live collection (see its docstring).
 """
 import argparse
@@ -221,7 +221,7 @@ def build(rows=None):
             "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
             "https://stac-extensions.github.io/table/v1.2.0/schema.json",
         ],
-        "id": "ship-density",
+        "id": "high-seas/ship-density",
         "title": "Global Shipping Traffic Density (World Bank / IMF)",
         "description": (
             "Global AIS-derived shipping traffic density, 2015-2021, as six layers: five vessel "
@@ -294,12 +294,12 @@ def build(rows=None):
         },
         "sci:citation": CITATION,
         "links": [
-            {"rel": "self", "href": f"{BASE}/stac-collection.json", "type": "application/json"},
+            {"rel": "self", "href": f"{BASE}/collection.json", "type": "application/json"},
             {"rel": "root",
              "href": "https://s3-west.nrp-nautilus.io/public-data/stac/catalog.json",
              "type": "application/json"},
             {"rel": "parent",
-             "href": f"https://s3-west.nrp-nautilus.io/{BUCKET}/stac-collection.json",
+             "href": f"https://s3-west.nrp-nautilus.io/{BUCKET}/catalog.json",
              "type": "application/json"},
             {"rel": "license",
              "href": "https://datacatalog.worldbank.org/public-licenses?fragment=cc",
