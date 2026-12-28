@@ -6,8 +6,9 @@ description: >-
   mapping, Armada priority classes, when to microslice work into thousands of small jobs instead of
   hundreds of large ones, and how to close the retry loop with gap-fill since Armada retries
   nothing. Use when armadactl hangs or will not authenticate, when a k8s indexed job is hitting the
-  completion cap, when a fan-out has come back short, or when deciding between the k8s and Armada
-  pathways.
+  completion cap, when a fan-out has come back short, when deciding between the k8s and Armada
+  pathways, or when one long step on public data should run on cirrus and hand its output to NRP
+  through the public-armada prefix.
 ---
 
 # Armada Pipeline (NRP)
@@ -442,6 +443,61 @@ Put the step in a committed script the job fetches from GitHub at a pinned commi
 *Getting files into a job*), and pass paths as arguments — ideally as
 query parameters so there is nothing to escape at all.
 
+## Long single steps on cirrus: the public handoff
+
+Some steps are one long pod that fits nowhere on NRP. At `opportunistic` priority it is preempted
+and starts over, at default priority it needs a measured-use annotation that a first run cannot
+have, and NRP's Armada kills it at 6 hours. The Movebank track overview (#1223), one
+tippecanoe pod over 20,540 global tracks, was preempted three times on NRP. Run such a step on the lab's cirrus cluster
+instead, and move its output to NRP through a public handoff prefix. No key crosses between the two
+clusters.
+
+1. **Build on cirrus** (`armadactl -c cirrus submit`, queue `cboettig`, namespace `armada-jobs`).
+   The job reads its input from NRP anonymously over HTTPS
+   (`https://s3-west.nrp-nautilus.io/<bucket>/...`) and writes its output, with a sha256 file,
+   to `rustfs:public-armada/cboettig/<project>/`. The `rustfs-armada-cboettig` Secret loaded
+   with `envFrom` gives it the `rustfs` rclone remote.
+2. **Copy on NRP**: a `geo-workflows` Job reads the handoff anonymously, checks the sha256 and
+   writes to `nrp:`:
+
+   ```bash
+   SRC=":s3,provider=Other,endpoint='https://s3.carlboettiger.info':public-armada/cboettig/<project>"
+   rclone copy "$SRC" /tmp/in/ && (cd /tmp/in && sha256sum -c <file>.sha256)
+   rclone copyto /tmp/in/<file> nrp:<bucket>/<path>
+   ```
+3. **Clean up on cirrus**: a second cirrus job runs
+   `rclone delete rustfs:public-armada/cboettig/<project>/` once the copy has landed. Only the
+   queue's key can delete there. The handoff is a transit point, not a second copy of the data.
+
+Worked example: `catalog/movebank/k8s/repository-tracks/armada-cirrus-pmtiles-overview.yaml`,
+`repository-tracks-pmtiles-overview-copy.yaml` and `armada-cirrus-handoff-cleanup.yaml`. Each is
+`HAND-ROLLED`, because cng-datasets cannot send one step to another cluster.
+
+**What may pass through it.** Openly licensed public data may go through `public-armada`,
+NonCommercial and ShareAlike terms included, as long as the licence is recorded on the published
+collection (Carl, December 2026). Data under those terms is already openly downloadable from its
+provider, so a copy in transit adds no exposure. Private data never goes there: it stays on the
+office store under the `private-ingest` skill.
+
+**Cirrus specifics**, beyond the `cirrus-armada` user skill:
+- **Keys:** never put an NRP key on cirrus or a cirrus key on NRP. Anonymous reads in both
+  directions are what make this work.
+- **Scratch:** large temporary files go on an ephemeral volume of storage class
+  `cirrus-scratch`, which exists only on the host, so pin the pod with
+  `nodeSelector: {kubernetes.io/hostname: cirrus}`. `ephemeral-storage` lands on the host's root
+  disk.
+- **Architecture:** `ghcr.io/boettiger-lab/datasets` is built for amd64 and arm64 (checked
+  2026-12-28), so a job without the scratch pin can land on a GB10 node and needs no arch
+  selector. Pin the image by digest.
+- **Logs:** pod logs are gone once the job ends. Tee the run to a file and copy it to
+  `rustfs:armada-cboettig/<project>/logs/` in an `EXIT` trap.
+- **State:** `armadactl -c cirrus watch cboettig <jobset> --raw` never exits. Run it as
+  `timeout -s INT 20 armadactl ... > file` and read the file afterwards, because a pipe loses the
+  output when `timeout` kills it.
+- **A step that is slow on cirrus is slow on NRP too.** Profile it before blaming the cluster:
+  the first overview attempt sat for 15 hours in `ST_SimplifyPreserveTopology`, and plain
+  `ST_Simplify` did the same file in about a minute.
+
 ## Choosing a pathway
 
 - **k8s** — the standard route here. Right when the work is naturally a few hundred units and each
@@ -455,6 +511,9 @@ query parameters so there is nothing to escape at all.
     `DeadlineExceeded` and exit 137 (tested 2026-11-17). Keep Armada units well under 6 h, make
     long loops resumable (for example with claim markers on S3), and run anything longer as a k8s
     Job. Queue waits of ~30 min before a pod starts are normal.
+
+- **cirrus Armada** — right for one long pod that NRP keeps preempting or killing at 6 hours, on
+  public data: build on cirrus and hand the output over through `public-armada` (above).
 
 `--backend auto` makes that choice on chunk count alone (~200), which is a reasonable proxy but
 only a proxy — it does not know how long a unit runs or how expensive losing one is. Override it
