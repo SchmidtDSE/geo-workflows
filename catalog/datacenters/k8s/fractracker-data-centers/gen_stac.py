@@ -407,7 +407,7 @@ def build(args):
         parts = [k for k in objs if k.startswith(path + "/hex/h0=")]
         if not parts:
             raise SystemExit(f"no hex under {path}")
-        return {"href": f"{PUB}/{path}/hex/h0=*/data_0.parquet", "type": "application/x-parquet",
+        return {"href": f"{PUB}/{path}/hex/h0=*/data_0.parquet", "type": "application/vnd.apache.parquet",
                 "title": title, "description": desc, "roles": ["data"],
                 "created": max(objs[k][1] for k in parts), "h3:native_resolution": 8,
                 "h3:parent_resolutions": [0], "table:columns": cols}

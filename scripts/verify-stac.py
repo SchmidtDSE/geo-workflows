@@ -1774,11 +1774,14 @@ def check_file_size(doc: dict, size=_url_size) -> list[Finding]:
     return out
 
 
+PARQUET_TYPE = "application/vnd.apache.parquet"
+
+
 def check_portolan_metadata(doc: dict) -> list[Finding]:
     """Portolan metadata that is additive and cheap to carry (#761 dry run, rashid 0.4.0).
     Every finding is ADVISORY until the catalog is backfilled, so HARD would not fail every
     PR. HARD once backfilled (#1061): the AGENTS.md link, the web-map-links and version
-    declarations, and a mirror's via link and updated (30 mirrors with no recorded landing page
+    declarations, the Parquet media type, and a mirror's via link and updated (30 mirrors with no recorded landing page
     still lack a via). One finding per rule, naming the assets it covers.
     The rashid rule each mirrors is in the message."""
     out = []
@@ -1829,6 +1832,15 @@ def check_portolan_metadata(doc: dict) -> list[Finding]:
         out.append(Finding(ADVISORY, "portolan-pmtiles-visual",
                            f"PMTiles asset(s) {no_visual} lack the `visual` role "
                            f"(rashid PTL-AST-009)."))
+    # Backfilled on every collection (#1061), so HARD: a rerun of an older recipe would
+    # otherwise bring the unregistered type back.
+    mistyped = sorted(k for k, a in assets.items()
+                      if str(a.get("href") or "").split("?")[0].endswith(".parquet")
+                      and a.get("type") != PARQUET_TYPE)
+    if mistyped:
+        out.append(Finding(HARD, "parquet-media-type",
+                           f"Parquet asset(s) {mistyped} are not typed {PARQUET_TYPE!r}, so Portolan "
+                           f"does not recognise them as GeoParquet (rashid PTL-AST-009)."))
     # Backfilled on every mirror that records a landing page (#1061), so both are HARD: a new
     # mirror must carry the upstream landing page Step 1b already asks for, and its sync time.
     # A mirror with no public source page (contributed directly) or no fixed sync time (a feed
