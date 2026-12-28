@@ -209,7 +209,6 @@ def main(work, out):
             "https://stac-extensions.github.io/table/v1.2.0/schema.json",
             "https://stac-extensions.github.io/scientific/v1.0.0/schema.json",
             "https://stac-extensions.github.io/file/v2.1.0/schema.json",
-            "https://stac-extensions.github.io/vector/v0.1.0/schema.json",
             "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json",
             "https://schemas.portolan-sdi.org/incubating/partition/v1.0.0/schema.json",
             "https://stac-extensions.github.io/storage/v2.0.0/schema.json",
@@ -221,8 +220,9 @@ def main(work, out):
         "license": "other",
         "providers": [
             {"name": "California Conservation Genomics Project", "roles": ["producer"], "url": CCGP},
-            {"name": "National Center for Biotechnology Information (NCBI)", "roles": ["host"], "url": NCBI_PROJECT},
-            {"name": "Boettiger Lab", "roles": ["processor"], "url": "https://boettiger-lab.github.io"},
+            # Upstream distributor, not a host: the files are served from NRP (PTL-PRV-002).
+            {"name": "National Center for Biotechnology Information (NCBI)", "url": NCBI_PROJECT},
+            {"name": "Boettiger Lab", "roles": ["processor", "host"], "url": "https://boettiger-lab.github.io"},
         ],
         "keywords": ["CCGP", "conservation genomics", "genetic samples", "BioSample", "NCBI",
                      "California", "biodiversity", "endangered species", "occurrences"],

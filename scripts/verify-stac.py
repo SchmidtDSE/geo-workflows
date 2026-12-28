@@ -1926,6 +1926,69 @@ STORAGE_EXT = "https://stac-extensions.github.io/storage/v2.0.0/schema.json"
 NRP_ENDPOINT = "https://s3-west.nrp-nautilus.io"
 
 
+# What the pinned extension schemas accept, for the fields our recipes write (#1061).
+RASTER_DTYPES = {"int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "float16",
+                 "float32", "float64", "cint16", "cint32", "cfloat32", "cfloat64", "other"}
+RASTER_STATISTICS = {"minimum", "maximum", "mean", "stddev", "valid_percent"}
+PARTITION_KEY_TYPES = {"string", "int32", "int64", "date", "timestamp"}
+VECTOR_EXT_PREFIX = "https://stac-extensions.github.io/vector/"
+RENDER_EXT_PREFIX = "https://stac-extensions.github.io/render/"
+
+
+def check_extension_fields(doc: dict) -> list[Finding]:
+    """Fields the declared extensions' schemas reject (rashid PTL-EXT-001). Every live
+    collection was fixed (#1061), so HARD: a recipe would otherwise bring them back."""
+    out = []
+    exts = [e for e in doc.get("stac_extensions") or [] if isinstance(e, str)]
+    assets = doc.get("assets") or {}
+
+    def bad(msg):
+        out.append(Finding(HARD, "extension-schema", f"{msg} (rashid PTL-EXT-001)."))
+
+    if (any(e.startswith(VECTOR_EXT_PREFIX) for e in exts)
+            and any("vector:layers" in a for a in assets.values())):
+        bad("stac_extensions declares the vector extension, whose schema has no `vector:layers`; "
+            "remove the declaration and keep the field")
+    if any(e.startswith(RENDER_EXT_PREFIX) for e in exts) and doc.get("renders") == {}:
+        bad("the render extension is declared but `renders` is empty; add a render per COG")
+    for k in doc.get("partition:keys") or []:
+        if isinstance(k, dict) and k.get("type") not in PARTITION_KEY_TYPES:
+            bad(f"partition key {k.get('name')!r} has type {k.get('type')!r}, not one of "
+                f"{sorted(PARTITION_KEY_TYPES)}; an H3 cell id is int64")
+    dtypes, nulls, stats = {}, [], {}
+    for key, a in assets.items():
+        for b in a.get("raster:bands") or []:
+            if "data_type" in b and b["data_type"] not in RASTER_DTYPES:
+                dtypes[key] = b["data_type"]
+            if "nodata" in b and b["nodata"] is None:
+                nulls.append(key)
+            extra = set(b.get("statistics") or {}) - RASTER_STATISTICS
+            if extra:
+                stats[key] = sorted(extra)
+    if dtypes:
+        bad(f"raster band data_type not in the raster extension: {dtypes}; GDAL's Byte is uint8")
+    if nulls:
+        bad(f"raster band nodata is null on {sorted(nulls)}; leave it out when the COG has none")
+    if stats:
+        bad(f"raster band statistics the raster extension does not define: {stats}")
+    return out
+
+
+def check_host_provider(doc: dict) -> list[Finding]:
+    """One `host`, listed last: whoever serves the files, so the lab, not the upstream
+    archive (#1033, rashid PTL-PRV-002). HARD since every live collection complies (#1061)."""
+    providers = [p for p in doc.get("providers") or [] if isinstance(p, dict)]
+    if doc.get("type") != "Collection" or not providers:
+        return []
+    hosts = [p.get("name") for p in providers if "host" in (p.get("roles") or [])]
+    if len(hosts) == 1 and "host" in (providers[-1].get("roles") or []):
+        return []
+    return [Finding(HARD, "host-provider",
+                    f"providers must name one `host`, listed last; found {hosts}. The files are "
+                    f"served from NRP, so the lab is the host and an upstream archive (Zenodo, "
+                    f"Movebank) is listed without that role (rashid PTL-PRV-002).")]
+
+
 def check_partition_storage(doc: dict) -> list[Finding]:
     """An `s3://` `partition:glob` declares that its bucket is on NRP, not Amazon S3
     (Portolan PORTO-FMT-066, #1025). Clients, rashid included, read a bare `s3://` URL as
@@ -1989,6 +2052,8 @@ STATIC_CHECKS = [
     check_portolan_metadata,
     check_portolan_layout,
     check_partition_storage,
+    check_extension_fields,
+    check_host_provider,
     check_tree,
     check_cng_fid,
     check_hex_dup_warning,

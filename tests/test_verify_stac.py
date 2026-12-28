@@ -1500,6 +1500,43 @@ class TestCitation(unittest.TestCase):
         self.assertEqual(self.codes(**{"sci:citation": "A. 2020. Data."}), [])
 
 
+class TestExtensionFieldsAndHost(unittest.TestCase):
+    """Fields the extension schemas reject, and the one host provider (#1061)."""
+    VECTOR = "https://stac-extensions.github.io/vector/v0.1.0/schema.json"
+    RENDER = "https://stac-extensions.github.io/render/v2.0.0/schema.json"
+
+    def ext(self, **doc):
+        return [(f.severity, f.code) for f in vs.check_extension_fields({"type": "Collection", **doc})]
+
+    def band(self, **band):
+        return self.ext(assets={"d-cog": {"raster:bands": [band]}})
+
+    def test_valid_fields_are_clean(self):
+        self.assertEqual(self.band(data_type="uint8", nodata=0, statistics={"minimum": 0}), [])
+        self.assertEqual(self.band(data_type="float32", nodata="nan"), [])
+        self.assertEqual(self.ext(assets={"d-pmtiles": {"vector:layers": ["d"]}}), [])
+        self.assertEqual(self.ext(**{"partition:keys": [{"name": "h0", "type": "int64"}]}), [])
+        self.assertEqual(self.ext(stac_extensions=[self.RENDER], renders={"d": {"assets": ["d-cog"]}}), [])
+
+    def test_rejected_fields_are_hard(self):
+        hard = [(vs.HARD, "extension-schema")]
+        for band in ({"data_type": "byte"}, {"nodata": None}, {"statistics": {"sum": 1}}):
+            self.assertEqual(self.band(**band), hard, band)
+        self.assertEqual(self.ext(stac_extensions=[self.VECTOR],
+                                  assets={"d-pmtiles": {"vector:layers": ["d"]}}), hard)
+        self.assertEqual(self.ext(stac_extensions=[self.RENDER], renders={}), hard)
+        self.assertEqual(self.ext(**{"partition:keys": [{"name": "h0", "type": "uint64"}]}), hard)
+
+    def test_one_host_listed_last(self):
+        up, lab = {"name": "Zenodo"}, {"name": "Lab", "roles": ["processor", "host"]}
+        codes = lambda *p: [f.code for f in vs.check_host_provider(
+            {"type": "Collection", "providers": list(p)})]
+        self.assertEqual(codes(up, lab), [])
+        self.assertEqual(codes(lab, up), ["host-provider"])
+        self.assertEqual(codes({"name": "Zenodo", "roles": ["host"]}, lab), ["host-provider"])
+        self.assertEqual(codes(up, {"name": "Lab", "roles": ["processor"]}), ["host-provider"])
+
+
 class TestPortolanMetadata(unittest.TestCase):
     SCHEMA = "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json"
     WML = "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"

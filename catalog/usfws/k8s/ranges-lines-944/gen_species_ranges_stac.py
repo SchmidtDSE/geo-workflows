@@ -117,7 +117,6 @@ def main(out):
         "stac_extensions": [
             "https://stac-extensions.github.io/table/v1.2.0/schema.json",
             "https://stac-extensions.github.io/scientific/v1.0.0/schema.json",
-            "https://stac-extensions.github.io/vector/v0.1.0/schema.json",
         ],
         "extent": {"spatial": {"bbox": [[-180.0, -14.548729, 180.0, 74.706736]]},
                    "temporal": {"interval": [["2026-11-12T00:00:00Z", "2026-11-12T00:00:00Z"]]}},
@@ -125,7 +124,7 @@ def main(out):
         "table:columns": dic,
         "assets": {
             "species-ranges-parquet": {
-                "href": f"{BASE}/species-ranges.parquet", "type": "application/x-parquet",
+                "href": f"{BASE}/species-ranges.parquet", "type": "application/vnd.apache.parquet",
                 "title": "USFWS Current Species Ranges — GeoParquet", "roles": ["data"],
                 "description": "One row per range polygon (2,297 rows).",
                 "created": pq_time, "file:size": pq_size, "table:row_count": 2297,
@@ -139,7 +138,7 @@ def main(out):
                 "table:columns": [{"name": n, "type": TILE_TYPE[t]} for n, t, _ in COLUMNS if n in ATTRS],
             },
             "species-ranges-hex": {
-                "href": f"{BASE}/species-ranges/hex/h0=*/data_0.parquet", "type": "application/x-parquet",
+                "href": f"{BASE}/species-ranges/hex/h0=*/data_0.parquet", "type": "application/vnd.apache.parquet",
                 "title": "USFWS Current Species Ranges — H3 hex (resolution 8)", "roles": ["data"],
                 "description": (
                     "One row per (range, H3 resolution 8 cell): 132,961,215 rows over 28.6 million "

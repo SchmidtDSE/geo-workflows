@@ -110,7 +110,7 @@ def cog_info(key):
     cc = j["cornerCoordinates"]
     bbox = [cc["upperLeft"][0], cc["lowerLeft"][1], cc["lowerRight"][0], cc["upperLeft"][1]]
     b = j["bands"][0]
-    return bbox, b["type"].lower(), b.get("noDataValue"), j["size"], j["geoTransform"][1]
+    return bbox, {"Byte": "uint8"}.get(b["type"], b["type"].lower()), b.get("noDataValue"), j["size"], j["geoTransform"][1]
 
 
 def main():
@@ -167,7 +167,7 @@ def main():
     ]
     assets[f"{DS}-hex"] = {
         "href": f"{BASE}/{DS}/hex/period=*/h0=*/data_0.parquet",
-        "type": "application/x-parquet",
+        "type": "application/vnd.apache.parquet",
         "title": "Sagebrush Conservation Design classes, H3 resolution 10, all periods",
         "description": (
             "The dominant sagebrush ecological integrity class in each H3 resolution 10 cell, "

@@ -174,8 +174,9 @@ def main(work, out):
         "license": "other",
         "providers": [
             {"name": "Wallacea explorer (SchmidtDSE)", "roles": ["producer"], "url": "https://github.com/SchmidtDSE"},
-            {"name": "nature-policy (SchmidtDSE)", "roles": ["host"], "url": "https://github.com/SchmidtDSE/nature-policy"},
-            {"name": "Boettiger Lab", "roles": ["processor"], "url": "https://boettiger-lab.github.io"},
+            # Upstream distributor, not a host: the files are served from NRP (PTL-PRV-002).
+            {"name": "nature-policy (SchmidtDSE)", "url": "https://github.com/SchmidtDSE/nature-policy"},
+            {"name": "Boettiger Lab", "roles": ["processor", "host"], "url": "https://boettiger-lab.github.io"},
         ],
         "keywords": ["Wallacea", "EUDR", "cocoa", "protected areas", "baselines", "Peru", "ecoregions",
                      "mean species abundance", "biodiversity"],

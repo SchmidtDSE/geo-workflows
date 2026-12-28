@@ -1,0 +1,17 @@
+public-ccgp/biosamples/collection.json
+public-census/census-2024/aiannh/collection.json
+public-census/census-2026/elsd/collection.json
+public-census/census-2026/scsd/collection.json
+public-census/census-2026/unsd/collection.json
+public-hawaii/ocean-tipping-points/coastal_mod/collection.json
+public-high-seas/ship-density/collection.json
+public-mesic/mesic-presence-2026-09/collection.json
+public-movebank/galapagos-albatrosses/collection.json
+public-movebank/repository-locations/collection.json
+public-naturalearth/admin-0-countries/collection.json
+public-nature-policy/glam-1.0/collection.json
+public-nature-policy/wallacea-baselines/collection.json
+public-phenology/mcd12q2-061/numcycles/collection.json
+public-phenology/mcd12q2-061/qa-overall/collection.json
+public-usfws/species-ranges/collection.json
+public-usgs-sagebrush/sagebrush-conservation-design/collection.json

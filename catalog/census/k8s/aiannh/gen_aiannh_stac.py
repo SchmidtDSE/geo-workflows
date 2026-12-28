@@ -135,7 +135,6 @@ def main(out):
         "stac_extensions": [
             "https://stac-extensions.github.io/table/v1.2.0/schema.json",
             "https://stac-extensions.github.io/scientific/v1.0.0/schema.json",
-            "https://stac-extensions.github.io/vector/v0.1.0/schema.json",
         ],
         "extent": {"spatial": {"bbox": [[-174.235988, 18.91069, -67.035518, 71.340186]]},
                    "temporal": {"interval": [["2024-01-01T00:00:00Z", "2024-12-31T23:59:59Z"]]}},
@@ -143,7 +142,7 @@ def main(out):
         "table:columns": dic,
         "assets": {
             "aiannh-parquet": {
-                "href": f"{BASE}/aiannh.parquet", "type": "application/x-parquet", "roles": ["data"],
+                "href": f"{BASE}/aiannh.parquet", "type": "application/vnd.apache.parquet", "roles": ["data"],
                 "title": "AIANNH areas 2024 — GeoParquet", "description": "One row per area part (864 rows).",
                 "created": pq_time, "file:size": pq_size, "table:row_count": 864,
                 "table:columns": [{"name": n, "type": t} for n, t, _, _ in C if n not in ("h8", "h0")],
@@ -155,7 +154,7 @@ def main(out):
                 "table:columns": [{"name": n, "type": TILE[t]} for n, t, _, _ in C if n in ATTRS],
             },
             "aiannh-hex": {
-                "href": f"{BASE}/aiannh/hex/h0=*/data_0.parquet", "type": "application/x-parquet",
+                "href": f"{BASE}/aiannh/hex/h0=*/data_0.parquet", "type": "application/vnd.apache.parquet",
                 "roles": ["data"], "title": "AIANNH areas 2024 — H3 hex (resolution 8)",
                 "description": (
                     "One row per (area, H3 resolution 8 cell): 661,835 rows over 661,680 distinct cells. "
