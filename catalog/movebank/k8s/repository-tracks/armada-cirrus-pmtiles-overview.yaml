@@ -6,7 +6,9 @@
 # Simplification is plain ST_Simplify in DuckDB, not `cng-datasets pmtiles-chunk --simplify`: that uses
 # ST_SimplifyPreserveTopology, which ran 15 hours on three threads over the ~3.5M-vertex tracks without
 # finishing; ST_Simplify does the whole file (474M -> 28.7M vertices, none empty) in about a minute.
-# Topology is irrelevant for tracks drawn at zoom 0-6.
+# Topology is irrelevant for tracks drawn at zoom 0-6. Not filed upstream: the longest single track
+# (3.86M vertices) simplifies in 35 s with ST_SimplifyPreserveTopology and in 38 s through
+# pmtiles-chunk, so the 15 hours does not reproduce on one track (tested on cirrus, 2026-12-28).
 # Submit: armadactl -c cirrus submit armada-cirrus-pmtiles-overview.yaml
 queue: cboettig
 jobSetId: movebank-mdr-1223-overview-2
