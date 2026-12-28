@@ -198,7 +198,8 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
 
 - **Provenance — record the access date and the staged raw's fingerprint (#417).** A provenance
   *chain* (`rel: about` to the landing page, `rel: source` to where you actually read it,
-  `providers` producer → host → processor; the landing page again as `rel: via`, type
+  `providers` producer first and the lab last as `["processor", "host"]`, the only host because
+  NRP serves the files, with an upstream archive such as Zenodo listed without a role; the landing page again as `rel: via`, type
   `text/html`, and a top-level `updated` from the data objects, which Portolan requires of a
   mirror and `verify-stac.py` fails without) is not enough on its own: without a **date** it cannot be
   resolved to an edition, and the date is unrecoverable later. Publishers overwrite in place and
@@ -327,7 +328,7 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
   (`file-size-stale`). The coral-reef-watch and FracTracker CronJobs do not yet, so their
   collections carry no checksums.
 
-- **Any vector asset with named layers** (PMTiles, GDB, GPKG, etc.) MUST include `"vector:layers": ["<name>"]`. For PMTiles the layer name = last segment of `--dataset`.
+- **Any vector asset with named layers** (PMTiles, GDB, GPKG, etc.) MUST include `"vector:layers": ["<name>"]`. For PMTiles the layer name = last segment of `--dataset`. Do not declare the STAC vector extension for it: that schema has no `vector:layers`, and `verify-stac.py` fails the pair.
 
 - **`table:columns`: one column dictionary on the collection (Portolan PORTO-FMT-046/048, glen#441).**
   The collection carries a top-level `table:columns` listing **every column of every data

@@ -180,7 +180,6 @@ def collection(layer, cfg, st, raw):
             "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json",
             "https://stac-extensions.github.io/table/v1.2.0/schema.json",
             "https://stac-extensions.github.io/scientific/v1.0.0/schema.json",
-            "https://stac-extensions.github.io/vector/v0.1.0/schema.json",
             "https://stac-extensions.github.io/file/v2.1.0/schema.json",
             "https://schemas.portolan-sdi.org/incubating/partition/v1.0.0/schema.json",
             "https://stac-extensions.github.io/storage/v2.0.0/schema.json",

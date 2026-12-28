@@ -185,13 +185,13 @@ def build(rows=None):
                 "data_type": "int32",
                 "nodata": 2147483647,
                 "unit": "AIS position count",
-                "statistics": {"minimum": 0, "maximum": m["max"], "sum": m["cog_sum"]},
+                "statistics": {"minimum": 0, "maximum": m["max"]},
             }],
         }
 
         hex_asset = {
             "href": f"{BASE}/{layer}/hex/h0=*/data_0.parquet",
-            "type": "application/x-parquet",
+            "type": "application/vnd.apache.parquet",
             "title": f"Ship density, {m['title']} (H3 hex)",
             "description": (
                 common

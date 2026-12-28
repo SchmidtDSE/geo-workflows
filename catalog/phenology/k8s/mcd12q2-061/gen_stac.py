@@ -305,6 +305,8 @@ for key, col, name, classes, meaning in CATS:
                                files[k]["created"], files[k], band)
         assets[ak]["start_datetime"] = f"{y}-01-01T00:00:00Z"
         assets[ak]["end_datetime"] = f"{y}-12-31T23:59:59Z"
+        renders[f"{key}-{y}"] = {"title": f"{name}, {y}", "assets": [ak], "resampling": "nearest",
+                                 "colormap": cmap, "nodata": FILL}
     codes = ", ".join(f"{v}={n}" for v, n, _ in classes)
     assets[f"{key}-hex"] = hex_asset(
         key, col, f"{name} by H3 cell, yearly {FIRST} to {LAST}",

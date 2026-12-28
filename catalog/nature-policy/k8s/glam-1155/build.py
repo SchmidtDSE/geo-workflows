@@ -282,8 +282,9 @@ def main(work, out):
                      "Alexandra Marques, Stephan Pfister, Francesca Verones", "roles": ["producer", "licensor"],
              "url": DOI},
             {"name": "UNEP Life Cycle Initiative (GLAM)", "roles": ["producer"], "url": LIFECYCLE},
-            {"name": "Zenodo", "roles": ["host"], "url": DOI},
-            {"name": "Boettiger Lab", "roles": ["processor"], "url": "https://boettiger-lab.github.io"},
+            # Upstream distributor, not a host: the files are served from NRP (PTL-PRV-002).
+            {"name": "Zenodo", "url": DOI},
+            {"name": "Boettiger Lab", "roles": ["processor", "host"], "url": "https://boettiger-lab.github.io"},
         ],
         "keywords": ["GLAM", "life cycle assessment", "LCA", "characterization factors", "land use",
                      "biodiversity footprint", "species loss", "PDF", "ecoregions", "UNEP Life Cycle Initiative"],

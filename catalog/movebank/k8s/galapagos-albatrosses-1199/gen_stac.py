@@ -233,7 +233,6 @@ def main(work, out):
             "https://stac-extensions.github.io/table/v1.2.0/schema.json",
             "https://stac-extensions.github.io/scientific/v1.0.0/schema.json",
             "https://stac-extensions.github.io/file/v2.1.0/schema.json",
-            "https://stac-extensions.github.io/vector/v0.1.0/schema.json",
             "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json",
             "https://schemas.portolan-sdi.org/incubating/partition/v1.0.0/schema.json",
             "https://stac-extensions.github.io/storage/v2.0.0/schema.json",
@@ -246,8 +245,9 @@ def main(work, out):
         "providers": [
             {"name": "Sebastian Cruz, Carolina B. Proaño, David J. Anderson, Kate Huyvaert, Martin Wikelski",
              "roles": ["producer", "licensor"], "url": DOI},
-            {"name": "Movebank Data Repository", "roles": ["host"], "url": MDR},
-            {"name": "Boettiger Lab", "roles": ["processor"], "url": "https://boettiger-lab.github.io"},
+            # Upstream distributor, not a host: the files are served from NRP (PTL-PRV-002).
+            {"name": "Movebank Data Repository", "url": MDR},
+            {"name": "Boettiger Lab", "roles": ["processor", "host"], "url": "https://boettiger-lab.github.io"},
         ],
         "keywords": ["Movebank", "animal movement", "animal tracking", "GPS telemetry", "seabirds",
                      "waved albatross", "Phoebastria irrorata", "Galápagos", "Eastern Tropical Pacific"],

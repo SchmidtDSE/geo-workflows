@@ -211,7 +211,7 @@ def leaf(short, meta, stage, st):
         "assets": {
             f"{short}-hex": {
                 "href": f"{S3}/{P}/{short}/hex/h0=*/data_0.parquet",
-                "type": "application/x-parquet",
+                "type": "application/vnd.apache.parquet",
                 "roles": ["data"],
                 "title": f"{title} in H3 hexagons at resolution {native}",
                 "description": hex_desc,
@@ -229,7 +229,7 @@ def leaf(short, meta, stage, st):
                                 f"serves. Units are {units}. Pixels with value {nd} are empty."),
                 "created": st["cog_created"],
                 "raster:bands": [{
-                    "name": short, "data_type": stage["dtype"].lower(), "nodata": nd, "unit": sym,
+                    "name": short, "data_type": {"Byte": "uint8"}.get(stage["dtype"], stage["dtype"].lower()), "nodata": nd, "unit": sym,
                     "statistics": {"minimum": stage["min"], "maximum": stage["max"], "mean": stage["mean"],
                                    "valid_percent": round(stage["valid_percent"], 2)},
                 }],
