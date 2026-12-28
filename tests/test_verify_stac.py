@@ -29,7 +29,7 @@ vs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(vs)
 
 HEX_HREF = "https://s3-west.nrp-nautilus.io/public-x/d/hex/h0=*/data_0.parquet"
-PARQUET = "application/x-parquet"
+PARQUET = "application/vnd.apache.parquet"
 
 
 def hex_asset(cols, href=HEX_HREF, **kw):
@@ -1519,7 +1519,7 @@ class TestPortolanMetadata(unittest.TestCase):
                                "roles": ["visual"], "title": "T", "description": "D",
                                "file:size": 1, "file:checksum": "1220ab"},
                  "d-hex": {"href": "d/hex/h0=*/data_0.parquet", "roles": ["data"],
-                           "title": "T", "description": "D"}}}
+                           "type": PARQUET, "title": "T", "description": "D"}}}
         d.update(over)
         return d
 
@@ -1528,6 +1528,13 @@ class TestPortolanMetadata(unittest.TestCase):
 
     def test_compliant_collection_is_clean(self):
         self.assertEqual(self.codes(self.clean()), {})
+
+    def test_unregistered_parquet_media_type_is_hard(self):
+        for typ in ({"type": "application/x-parquet"}, {}):
+            doc = self.clean()
+            del doc["assets"]["d-hex"]["type"]
+            doc["assets"]["d-hex"].update(typ)
+            self.assertEqual(self.codes(doc), {"parquet-media-type": vs.HARD})
 
     def test_gaps_are_advisory_except_backfilled_declarations(self):
         doc = self.clean(stac_version="1.0.0", stac_extensions=[], updated=None)

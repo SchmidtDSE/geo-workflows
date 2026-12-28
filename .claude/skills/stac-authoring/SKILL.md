@@ -276,6 +276,10 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
   backbone switch) visible rather than silent. This does not apply to editions published side by
   side as separate datasets (`padus-4-1`, `census-2024`); those are different collections.
 
+- **Every Parquet asset, flat or hex, has `"type": "application/vnd.apache.parquet"`**, the
+  registered media type. Portolan does not see an asset typed `application/x-parquet` as GeoParquet
+  (PTL-AST-009). `verify-stac.py` fails any other type (`parquet-media-type`).
+
 - **Hex asset `href` MUST use the Hive-partitioned glob — never a bare directory:**
   - ❌ `.../census-2025/sldl/hex/`
   - ✅ `.../census-2025/sldl/hex/h0=*/data_0.parquet`
@@ -414,7 +418,7 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
   "assets": {
     "sldl-parquet": {
       "href": "https://…/sldl.parquet",
-      "type": "application/x-parquet",
+      "type": "application/vnd.apache.parquet",
       "title": "…",
       "table:columns": [
         {"name": "GEOID", "type": "string"},
@@ -424,7 +428,7 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
     },
     "sldl-hex": {
       "href": "https://…/sldl/hex/h0=*/data_0.parquet",
-      "type": "application/x-parquet",
+      "type": "application/vnd.apache.parquet",
       "title": "…",
       "description": "One row per (district, h10 cell). ALAND is repeated on every row a district covers — never SUM(ALAND) on hex data; dedup first (SELECT DISTINCT GEOID, ALAND). For area from the H3 footprint see the h3-guide.",
       "h3:native_resolution": 10,
