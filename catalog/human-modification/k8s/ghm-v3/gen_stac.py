@@ -242,7 +242,8 @@ def leaf(series, code, col, name, what, M):
             {"name": "The Nature Conservancy and Conservation Planning Technologies (Theobald, "
                      "Oakleaf, Moncrieff, Voigt, Kiesecker and Kennedy)",
              "roles": ["producer", "licensor"], "url": s["zenodo"]},
-            {"name": "Zenodo", "roles": ["host"], "url": s["zenodo"]},
+            # Upstream distributor, not a host: the files are served from NRP (PTL-PRV-002).
+            {"name": "Zenodo", "url": s["zenodo"]},
             {"name": "Boettiger Lab", "roles": ["processor", "host"], "url": f"{BASE}/"},
         ],
         "extent": {"spatial": {"bbox": [M.get("_bbox", [-180, -90, 180, 90])]},
