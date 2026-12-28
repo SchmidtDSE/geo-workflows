@@ -1,0 +1,53 @@
+# HAND-ROLLED: copies the zoom 0-6 overview built on cirrus (armada-cirrus-pmtiles-overview.yaml) from
+# cirrus's public handoff bucket into the parts folder the merge reads, after checking its sha256.
+# The source is read anonymously, so no cirrus key is on NRP (#1223).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: repository-tracks-pmtiles-overview-copy
+  namespace: geo-workflows
+  labels:
+    k8s-app: repository-tracks-pmtiles-overview-copy
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 4
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  activeDeadlineSeconds: 3600
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata:
+      labels:
+        k8s-app: repository-tracks-pmtiles-overview-copy
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      containers:
+      - name: copy
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -eo pipefail
+          SRC=":s3,provider=Other,endpoint='https://s3.carlboettiger.info':public-armada/cboettig/movebank-mdr-1223"
+          rclone copy "$SRC" /tmp/in/
+          cd /tmp/in && sha256sum -c overview.pmtiles.sha256
+          rclone copyto /tmp/in/overview.pmtiles nrp:public-movebank/repository-tracks/pmtiles-parts/overview.pmtiles
+          rclone lsl nrp:public-movebank/repository-tracks/pmtiles-parts/
+        resources:
+          requests: {cpu: "1", memory: 2Gi, ephemeral-storage: 20Gi}
+          limits: {cpu: "1", memory: 2Gi, ephemeral-storage: 20Gi}
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config

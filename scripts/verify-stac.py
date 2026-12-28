@@ -253,7 +253,51 @@ def _collection_exists(url: str) -> bool:
         return False
 
 
-def resolve_collection_url(bucket: str, dataset: str, exists=_collection_exists) -> str:
+def _asset_path(href: str, bucket: str) -> str | None:
+    """The object path inside `bucket` that an asset href points at, or None."""
+    for prefix in (f"{NRP}/{bucket}/", f"s3://{bucket}/"):
+        if href.startswith(prefix):
+            return href[len(prefix):]
+    return None
+
+
+def _sibling_holder(bucket: str, dataset: str, load=None, max_depth: int = 3) -> str | None:
+    """A collection in the bucket's catalog tree with an asset at `dataset`.
+
+    Some datasets are published as assets of a sibling collection rather than one that
+    encloses their path: `public-movebank/repository-tracks.parquet` is an asset of
+    `movebank/repository-locations` (#1223). Walk the bucket catalog's children and
+    return the first collection holding an asset at `<dataset>.<ext>` or `<dataset>/...`.
+    """
+    load = load or load_doc
+    want = dataset.strip("/")
+    seen = set()
+
+    def walk(url: str, depth: int) -> str | None:
+        if url in seen or depth > max_depth:
+            return None
+        seen.add(url)
+        try:
+            doc = load(url)
+        except Exception:
+            return None
+        if doc.get("type") == "Collection":
+            for asset in (doc.get("assets") or {}).values():
+                path = _asset_path(asset.get("href", ""), bucket)
+                if path and (path.startswith(want + ".") or path.startswith(want + "/")):
+                    return url
+        for link in doc.get("links", []):
+            if link.get("rel") == "child":
+                found = walk(urllib.parse.urljoin(url, link["href"]), depth + 1)
+                if found:
+                    return found
+        return None
+
+    return walk(f"{NRP}/{bucket}/catalog.json", 0)
+
+
+def resolve_collection_url(bucket: str, dataset: str, exists=_collection_exists,
+                           holder=_sibling_holder) -> str:
     """The collection that holds (bucket, dataset): the nearest one that exists.
 
     Many datasets share an enclosing collection rather than carrying their own:
@@ -263,15 +307,16 @@ def resolve_collection_url(bucket: str, dataset: str, exists=_collection_exists)
     prefix, then the bucket root. Jumping straight to the bucket root skips the
     intermediate collection that actually holds the data (#903).
 
-    If none exists (recipe not run yet at PR-open), keep the per-dataset URL so the
-    load-error RED still fires, the intended pre-publish state.
+    If none exists, look for a sibling collection that holds the dataset as an asset
+    (`_sibling_holder`). If that finds none either (recipe not run yet at PR-open), keep
+    the per-dataset URL so the load-error RED still fires, the intended pre-publish state.
     """
     parts = [p for p in dataset.strip("/").split("/") if p]
     for i in range(len(parts), -1, -1):
         url = derive_url(bucket, "/".join(parts[:i]))
         if exists(url):
             return url
-    return derive_url(bucket, dataset)
+    return holder(bucket, dataset) or derive_url(bucket, dataset)
 
 
 # ---------------------------------------------------------------------------
