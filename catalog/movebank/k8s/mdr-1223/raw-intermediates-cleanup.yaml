@@ -1,0 +1,44 @@
+# HAND-ROLLED (#1223): removes the build intermediates under s3://public-movebank/raw/mdr/ now that
+# repository-locations and repository-tracks are published and verified. The staged package files
+# (move.*/) and manifest.json stay until the per-study tables are published (Carl, 2026-12-28, on
+# #1223). Each path is named; nothing else under raw/mdr/ is touched.
+#   kubectl apply -n geo-workflows -f catalog/movebank/k8s/mdr-1223/raw-intermediates-cleanup.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mdr-raw-intermediates-cleanup
+  namespace: geo-workflows
+  labels: {k8s-app: mdr-raw-cleanup}
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 259200
+  template:
+    metadata: {labels: {k8s-app: mdr-raw-cleanup}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      automountServiceAccountToken: false
+      containers:
+      - name: cleanup
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R=nrp:public-movebank/raw/mdr
+          rclone deletefile $R/locations.parquet
+          rclone deletefile $R/tracks.parquet
+          rclone purge $R/tracks-parts
+          rclone purge $R/tracks-parts-v2
+          echo "left under raw/mdr:"; rclone size $R
+          rclone lsf $R --max-depth 1 | grep -v '^move\.' || true
+          echo OK
+        resources:
+          requests: {cpu: 250m, memory: 512Mi, ephemeral-storage: 1Gi}
+          limits:   {cpu: "1", memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
