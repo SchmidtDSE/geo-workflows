@@ -1,0 +1,61 @@
+# HAND-ROLLED: the generator does not write STAC. Corrects 17 live collections (#1061): fields the
+# extension schemas reject (rashid PTL-EXT-001, 15 collections) and the host provider (PTL-PRV-002,
+# 5 collections). What changes is in fix_extension_fields.py. bio-oracle/depthsurf/phyc-max is left
+# to its own PR (#1240). The script and list are fetched at a pinned commit; no ConfigMap.
+# Re-running is safe: a corrected collection is reported SAME.
+#   kubectl apply -n geo-workflows -f catalog/portolan/k8s/extension-schema-1061/portolan-extension-schema-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: portolan-extension-schema-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: portolan-extension-schema-publish-stac}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: portolan-extension-schema-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/f74b261db3b28cfd5be61e698f238339a0892b09"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          get() { curl -fsSL --retry 5 --retry-all-errors "$1" -o "$2"; }
+          get https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/main/scripts/stac-publish-guard.py /tmp/guard.py
+          get "$SRC/catalog/portolan/k8s/extension-schema-1061/fix_extension_fields.py" /tmp/fix.py
+          get "$SRC/catalog/portolan/k8s/extension-schema-1061/stac-files.txt" /tmp/stac-files.txt
+          one() {  # one <bucket/key>: correct the live file, guard it, upload it
+            set -euo pipefail
+            p="$1"; t=$(mktemp -d)
+            rclone cat "nrp:$p" > "$t/live.json" || { echo "FAIL read $p"; return 1; }
+            rc=0; added=$(python3 /tmp/fix.py "$t/live.json" "$t/new.json") || rc=$?
+            if [ "$rc" = 3 ]; then echo "SAME $p"; rm -rf "$t"; return 0; fi
+            [ "$rc" = 0 ] || { echo "FAIL fix $p"; return 1; }
+            python3 /tmp/guard.py "$t/new.json" "$t/live.json" || { echo "FAIL guard $p"; return 1; }
+            rclone copyto "$t/new.json" "nrp:$p" --retries 10 --low-level-retries 20 --retries-sleep 20s \
+              || { echo "FAIL upload $p"; return 1; }
+            echo "DONE $p ($added)"; rm -rf "$t"
+          }
+          export -f one
+          grep -v '^$' /tmp/stac-files.txt | xargs -P 8 -I{} bash -c 'one "$1" || echo "FAIL $1"' _ {} > /tmp/log 2>&1 || true
+          cat /tmp/log
+          echo "DONE $(grep -c '^DONE' /tmp/log)  SAME $(grep -c '^SAME' /tmp/log)  FAIL $(grep -c '^FAIL' /tmp/log)"
+          ! grep -q '^FAIL' /tmp/log
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
