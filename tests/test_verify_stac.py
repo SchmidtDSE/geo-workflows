@@ -724,7 +724,8 @@ class ResolveCollectionUrl(unittest.TestCase):
     """--yaml targets resolve to the nearest enclosing collection that exists (#903)."""
 
     def resolve(self, dataset, live):
-        return vs.resolve_collection_url("public-ncp", dataset, exists=lambda u: u in live)
+        return vs.resolve_collection_url("public-ncp", dataset, exists=lambda u: u in live,
+                                         holder=lambda b, d: None)
 
     def test_own_collection_wins(self):
         live = {f"{U}/a/b/collection.json", f"{U}/a/collection.json"}
@@ -742,6 +743,48 @@ class ResolveCollectionUrl(unittest.TestCase):
 
     def test_nothing_published_keeps_dataset_url(self):
         self.assertEqual(self.resolve("a/b", set()), f"{U}/a/b/collection.json")
+
+
+M = "https://s3-west.nrp-nautilus.io/public-movebank"
+
+
+class SiblingHolder(unittest.TestCase):
+    """A dataset published as assets of a sibling collection resolves to it (#1223)."""
+
+    docs = {
+        f"{M}/catalog.json": {"type": "Catalog", "links": [
+            {"rel": "child", "href": "./galapagos-albatrosses/collection.json"},
+            {"rel": "child", "href": "./repository-locations/collection.json"}]},
+        f"{M}/galapagos-albatrosses/collection.json": {"type": "Collection", "links": [], "assets": {
+            "a": {"href": f"{M}/galapagos-albatrosses.parquet"}}},
+        f"{M}/repository-locations/collection.json": {"type": "Collection", "links": [], "assets": {
+            "p": {"href": f"{M}/repository-locations.parquet"},
+            "t": {"href": f"{M}/repository-tracks.pmtiles"},
+            "h": {"href": "s3://public-movebank/repository-locations/hex/h0=*/data_0.parquet"}}},
+    }
+
+    def holder(self, dataset):
+        return vs._sibling_holder("public-movebank", dataset, load=lambda u: self.docs[u])
+
+    def test_finds_the_sibling(self):
+        self.assertEqual(self.holder("repository-tracks"), f"{M}/repository-locations/collection.json")
+
+    def test_s3_href_counts(self):
+        self.assertEqual(self.holder("repository-locations"), f"{M}/repository-locations/collection.json")
+
+    def test_prefix_of_another_name_does_not_match(self):
+        self.assertIsNone(self.holder("repository"))
+
+    def test_unknown_dataset(self):
+        self.assertIsNone(self.holder("elsewhere"))
+
+    def test_resolve_uses_it_only_when_nothing_encloses(self):
+        got = vs.resolve_collection_url("public-movebank", "repository-tracks", exists=lambda u: False,
+                                        holder=lambda b, d: "H")
+        self.assertEqual(got, "H")
+        got = vs.resolve_collection_url("public-movebank", "x", exists=lambda u: u == f"{M}/x/collection.json",
+                                        holder=lambda b, d: "H")
+        self.assertEqual(got, f"{M}/x/collection.json")
 
 
 class TargetsFromYaml(unittest.TestCase):
