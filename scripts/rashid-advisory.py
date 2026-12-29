@@ -21,6 +21,7 @@ import posixpath
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -69,6 +70,20 @@ def stage(url: str, root: Path) -> Path:
             link["href"] = "./collection.json"
         elif r in ("root", "parent"):
             link["href"] = to_root
+        elif r == "item":  # #1026: stage the item too, so the item and mirror rules see it
+            url_ = urllib.parse.urljoin(base + coll_dir + "/", href)
+            item = json.loads(fetch(url_) or b"null")
+            path = rel(url_)
+            link["href"] = path
+            if item is not None:
+                for l in item.get("links", []):
+                    if l.get("rel") == "self":
+                        l["href"] = "./" + posixpath.basename(path)
+                    elif l.get("rel") == "root":
+                        l["href"] = posixpath.relpath("catalog.json", posixpath.dirname(posixpath.join(coll_dir, path)))
+                p = dest / path
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(json.dumps(item, indent=1))
         else:
             # Stage the README / AGENTS.md the link names, so FIL-001/002/003 see them.
             # Since #1063/#1065 these hrefs are relative (./README.md, ./AGENTS.md).

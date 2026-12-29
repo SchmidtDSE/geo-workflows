@@ -48,6 +48,7 @@ spec:
           D=catalog/human-modification/k8s/ghm-v3
           mkdir -p /w && cd /w
           for f in $D/gen_stac.py $D/measured.json scripts/stac-publish-guard.py scripts/thumbnail.py \
+                   scripts/series_items.py \
                    catalog/portolan/k8s/agents-md-1057/catalog-agents.md; do
             curl -fsSL "$GH/$f" -o "$(basename $f)"
           done
@@ -62,11 +63,19 @@ spec:
           }
 
           python3 gen_stac.py --out out --measured measured.json
+          # The yearly COGs of the change series are STAC items (#1026).
+          python3 -m venv --system-site-packages venv && venv/bin/pip install --quiet stac-geoparquet==0.9.1
+          for d in $(cd out/$B && find ghm-v3/change -mindepth 2 -name collection.json); do
+            venv/bin/python series_items.py out/$B/$d --out out --readme out/$B/$(dirname $d)/README.md
+          done
           find out -type f | sort
 
           # 1. The 18 leaves and the v3 catalogs, each with its README and AGENTS.md.
           for d in $(cd out/$B && find ghm-v3 -name collection.json -o -name catalog.json | sort -r); do
             dir=$(dirname $d)
+            if [ -f out/$B/$dir/items.parquet ]; then  # items and mirror before the collection
+              rclone copy out/$B/$dir nrp:$B/$dir --exclude /collection.json --exclude /README.md $R
+            fi
             put $d; put $dir/README.md
             rclone copyto catalog-agents.md nrp:$B/$dir/AGENTS.md $R
           done

@@ -129,6 +129,7 @@ that route's key. A missing or rejected token gets HTTP 401 and the run reports 
 same failure is only advisory, so the static pre-publish run needs no key.
 """
 
+import concurrent.futures
 import argparse
 import collections
 import copy
@@ -971,6 +972,8 @@ def check_table_columns_placement(doc: dict) -> list[Finding]:
                            f"the collection's column dictionary lists {dupes} more than "
                            f"once; one entry per column name."))
     for key, asset in data_assets.items():
+        if "collection-mirror" in (asset.get("roles") or []):
+            continue  # the item list (#1026) describes items, not the dataset's columns
         own = asset.get("table:columns") or []
         missing = sorted({c.get("name") for c in own if c.get("name")} - set(dictionary))
         if missing:
@@ -1012,7 +1015,7 @@ def check_parquet_columns_shape(doc: dict) -> list[Finding]:
                                 f"table:columns — hex parquet has no geometry; remove it "
                                 f"(an asset with no list of its own inherits the collection's "
                                 f"dictionary, geometry included, so give the hex its own list)."))
-        if not is_hex and not has_geom:
+        if not is_hex and not has_geom and "collection-mirror" not in (asset.get("roles") or []):
             out.append(Finding(ADVISORY, "geoparquet-no-geom-column",
                                 f"geoparquet asset '{key}' table:columns lists no geometry "
                                 f"column ({sorted(GEOM_COLS)}); confirm it isn't a hex asset."))
@@ -1515,6 +1518,8 @@ def check_cng_fid(doc: dict) -> list[Finding]:
             continue  # parquet-no-table-columns already HARD-flags a missing schema
         if "_cng_fid" in {c.get("name", "").lower() for c in cols}:
             continue
+        if "collection-mirror" in (asset.get("roles") or []):
+            continue  # the item list (#1026): its key is the item `id`
         hex_ = _is_hex_like(key, asset)
         common = ("cng-datasets synthesizes '_cng_fid' as the universal per-feature id "
                   "on every vector asset (flat + hex); reprocess through cng-datasets so "
@@ -1648,6 +1653,48 @@ def check_tree(doc: dict, fetch=_fetch_style) -> list[Finding]:
 
 
 THUMBNAIL_TYPES = {"image/png", "image/jpeg", "image/webp"}
+
+
+def _series_item_ok(url: str, coll_id: str, asset_keys: set[str]) -> str | None:
+    """Why the item at `url` is wrong, or None."""
+    try:
+        with urllib.request.urlopen(url, timeout=30) as r:
+            item = json.load(r)
+    except Exception as e:
+        return f"not readable ({e})"
+    if item.get("type") != "Feature" or item.get("collection") != coll_id:
+        return f"is not an Item of this collection (collection {item.get('collection')!r})"
+    if not asset_keys <= set(item.get("assets") or {}):
+        return f"lacks the asset(s) {sorted(asset_keys - set(item.get('assets') or {}))} item_assets declares"
+    return None
+
+
+def check_series_items(doc: dict, item_problem=None) -> list[Finding]:
+    """A collection that models a raster series as items (#1026): it registers the items.parquet
+    mirror and every render draws an asset that exists. With `item_problem` (data mode) each
+    linked item must also be published. Build all three with scripts/series_items.py."""
+    links = [l for l in doc.get("links", []) if l.get("rel") == "item"]
+    if not links:
+        return []
+    out = []
+    assets, on_items = doc.get("assets") or {}, set(doc.get("item_assets") or {})
+    if not any("collection-mirror" in (a.get("roles") or []) for a in assets.values()):
+        out.append(Finding(HARD, "item-mirror-missing",
+                           "the collection links items but registers no items.parquet with the role "
+                           "`collection-mirror` (PORTO-FMT-040, #1026)."))
+    for k, r in (doc.get("renders") or {}).items():
+        gone = [a for a in r.get("assets") or [] if a not in assets and a not in on_items]
+        if gone:
+            out.append(Finding(HARD, "render-asset-missing",
+                               f"render '{k}' draws {gone}, neither an asset nor in item_assets."))
+    if item_problem:
+        self_ = next((l.get("href", "") for l in doc.get("links", []) if l.get("rel") == "self"), "")
+        urls = [urllib.parse.urljoin(self_, l.get("href", "")) for l in links]
+        with concurrent.futures.ThreadPoolExecutor(8) as ex:
+            for u, why in zip(urls, ex.map(lambda u: item_problem(u, doc.get("id"), on_items), urls)):
+                if why:
+                    out.append(Finding(HARD, "item-unpublished", f"item {u} {why}."))
+    return out
 
 
 def check_thumbnail(doc: dict) -> list[Finding]:
@@ -3124,6 +3171,9 @@ def verify(source: str, do_data: bool = True, do_recall: bool = True,
         findings.extend(check_render_range(doc))  # TiTiler, not the MCP (#881)
         findings.extend(check_sibling_docs(doc))  # S3, not the MCP (#1061)
         findings.extend(check_file_size(doc))  # S3 HEADs (#1058)
+        findings.extend(check_series_items(doc, _series_item_ok))  # S3 (#1026)
+    else:
+        findings.extend(check_series_items(doc))
 
     return collection_id, findings
 

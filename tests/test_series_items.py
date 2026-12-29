@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Tests for scripts/series_items.py (#1026). No network; the mirror test needs stac-geoparquet.
+
+Run: python3 -m unittest discover -s tests -v
+"""
+import copy
+import importlib.util
+import pathlib
+import tempfile
+import unittest
+
+_SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "scripts"
+
+
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, _SCRIPTS / file)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+si = load("series_items", "series_items.py")
+guard = load("stac_publish_guard_items", "stac-publish-guard.py")
+vs = load("verify_stac_items", "verify-stac.py")
+BASE = "https://s3-west.nrp-nautilus.io/public-x/d"
+
+
+def coll(years=(1990, 2000), **over):
+    cog = lambda y: {"href": f"{BASE}-{y}-cog.tif", "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+                     "roles": ["data"], "title": f"D, {y} (Cloud-Optimized GeoTIFF)", "description": "x",
+                     "raster:bands": [{"nodata": "nan"}]}
+    d = {"type": "Collection", "stac_version": "1.1.0", "id": "x/d", "title": "D", "stac_extensions": [],
+         "extent": {"spatial": {"bbox": [[-10.0, -5.0, 10.0, 5.0]]}, "temporal": {"interval": [[None, None]]}},
+         "links": [{"rel": "self", "href": f"{BASE}/collection.json"},
+                   {"rel": "root", "href": "https://s3-west.nrp-nautilus.io/public-data/stac/catalog.json"}],
+         "renders": {f"d-{y}": {"title": f"D, {y}", "assets": [f"d-{y}-cog"], "rescale": [[0, 1]]} for y in years},
+         "assets": {**{f"d-{y}-cog": cog(y) for y in years},
+                    "d-hex": {"href": f"{BASE}/hex/h0=*/data_0.parquet", "roles": ["data"]},
+                    "thumbnail": {"href": f"{BASE}/thumbnail.png", "roles": ["thumbnail"],
+                                  "description": f"Preview drawn from the collection's render d-{years[-1]}."}}}
+    d.update(over)
+    return d
+
+
+class Convert(unittest.TestCase):
+    def test_cogs_move_to_dated_items(self):
+        before = coll((2000, 1990))
+        new, items = si.convert(before)
+        self.assertEqual([i["id"] for i in items], ["d-1990", "d-2000"])  # oldest first
+        self.assertEqual(items[0]["properties"]["start_datetime"], "1990-01-01T00:00:00Z")
+        self.assertEqual(items[0]["assets"]["data"], before["assets"]["d-1990-cog"])
+        self.assertEqual(set(new["assets"]), {"d-hex", "thumbnail"})
+        self.assertEqual(new["renders"], {"data": {"title": "D", "assets": ["data"], "rescale": [[0, 1]]}})
+        self.assertEqual([l["href"] for l in new["links"] if l["rel"] == "item"],
+                         ["./d-1990/d-1990.json", "./d-2000/d-2000.json"])
+        self.assertEqual(new["assets"]["thumbnail"]["description"], "Preview of D, 1990.")
+
+    def test_keep_assets_adds_items_only(self):
+        before = coll()
+        new, _ = si.convert(before, keep=True)
+        self.assertEqual(new["assets"], before["assets"])
+        self.assertEqual(set(new["renders"]), {"data", "d-1990", "d-2000"})
+
+    def test_dates(self):
+        self.assertEqual(si.dates("seagrass-2019-2020-cog", {})["end_datetime"], "2020-12-31T23:59:59Z")
+        stated = {"start_datetime": "2004-01-01T00:00:00Z", "end_datetime": "2004-01-31T23:59:59Z"}
+        self.assertEqual(si.dates("2004-01", stated)["end_datetime"], stated["end_datetime"])
+        for undated in ("greenup-median-cog", "d-1984-1986-of-2020-cog"):
+            with self.assertRaises(SystemExit):
+                si.dates(undated, {})
+
+    def test_item_id_drops_the_cog_token(self):
+        self.assertEqual(si.item_id("mtbs-severity-ak-cog-1984"), "mtbs-severity-ak-1984")
+        self.assertEqual(si.item_id("aa-1990-cog"), "aa-1990")
+
+    def test_differing_renders_are_refused(self):
+        d = coll()
+        d["renders"]["d-2000"]["rescale"] = [[0, 9]]
+        with self.assertRaises(SystemExit):
+            si.convert(d)
+
+    def test_nothing_to_convert_is_refused(self):
+        once, _ = si.convert(coll())
+        with self.assertRaises(SystemExit):
+            si.convert(once)
+
+    def test_mirror_reproduces_the_items(self):
+        try:
+            import stac_geoparquet  # noqa: F401
+        except ImportError:
+            self.skipTest("stac-geoparquet not installed")
+        _, items = si.convert(coll())
+        with tempfile.TemporaryDirectory() as t:
+            si.write_mirror(items, pathlib.Path(t) / "items.parquet")  # raises on a difference
+
+
+class GuardAndVerifier(unittest.TestCase):
+    def setUp(self):
+        self.new, _ = si.convert(coll())
+
+    def test_guard_does_not_restore_renders_of_moved_cogs(self):
+        new = copy.deepcopy(self.new)
+        _, refused = guard.guard(new, coll(), set())
+        self.assertEqual(refused, [])
+        self.assertEqual(set(new["renders"]), {"data"})
+
+    def test_guard_refuses_to_undo_items(self):
+        _, refused = guard.guard(coll(), self.new, set())
+        self.assertEqual(len(refused), 1)
+        self.assertTrue(refused[0].startswith("items:"))
+        self.assertEqual(guard.guard(coll(), self.new, {"items"})[1], [])
+
+    def codes(self, doc, **kw):
+        return {f.code for f in vs.check_series_items(doc, **kw)}
+
+    def test_verifier(self):
+        self.assertEqual(self.codes(coll()), set())
+        self.assertEqual(self.codes(self.new), {"item-mirror-missing"})
+        self.new["assets"]["items"] = {"roles": ["collection-mirror"]}
+        self.assertEqual(self.codes(self.new), set())
+        self.assertEqual(self.codes(self.new, item_problem=lambda *a: "is gone"), {"item-unpublished"})
+        doc = {**self.new, "table:columns": [{"name": "v", "type": "double", "description": "V"}]}
+        doc["assets"]["items"].update(type=si.PARQUET, **{"table:columns": [
+            {"name": "id", "type": "string", "description": "Item id."}]})
+        self.assertNotIn("column-not-in-dictionary", {f.code for f in vs.check_table_columns_placement(doc)})
+        self.new["renders"]["old"] = {"assets": ["d-1990-cog"]}
+        self.assertEqual(self.codes(self.new), {"render-asset-missing"})
+
+
+if __name__ == "__main__":
+    unittest.main()

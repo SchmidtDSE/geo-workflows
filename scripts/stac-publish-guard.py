@@ -34,7 +34,10 @@ and REFUSES (exit 3, NEW.json untouched) when the new file would undo a change:
     there is no override. `stac-collection.json` is no longer written by hand: the old names are
     generated from the Portolan files for apps that still read them.
 
-A deliberate change of either kind sets STAC_GUARD_ALLOW=columns,keys (or one of them) in the
+  * `items`: the live collection models its rasters as STAC items (#1026) and the new file has no
+    `item` links. Run scripts/series_items.py on the generated collection before the guard.
+
+A deliberate change of any of these kinds sets STAC_GUARD_ALLOW=columns,keys,items (or some of them) in the
 job, which records the decision where a reviewer sees it.
 
 A missing or unreadable LIVE.json means a new collection: nothing to keep, nothing refused.
@@ -80,6 +83,10 @@ def _own_doc(doc: dict, rel: str, name: str) -> list[dict]:
             and _absolute(doc, l.get("href")) == target]
 
 
+def _items(doc: dict) -> list[dict]:
+    return [l for l in doc.get("links", []) if l.get("rel") == "item"]
+
+
 def _own_readme(doc: dict) -> list[dict]:
     return _own_doc(doc, "describedby", "README.md")
 
@@ -99,6 +106,11 @@ def guard(new: dict, live: dict, allow: set[str]) -> tuple[list[str], list[str]]
         if was and was != key and was not in new.get("assets", {}) and "keys" not in allow:
             refused.append(f"keys: asset '{key}' is live as '{was}'; this would revert an asset-"
                            f"key rename, or set STAC_GUARD_ALLOW=keys")
+    if (_items(live) and not _items(new) and new.get("type") != "Catalog"
+            and "items" not in allow):
+        refused.append("items: the live collection models its rasters as STAC items and this file "
+                       "has no item links; run scripts/series_items.py on it (#1026), or set "
+                       "STAC_GUARD_ALLOW=items")
     if refused:
         return kept, refused
 
@@ -150,6 +162,9 @@ def guard(new: dict, live: dict, allow: set[str]) -> tuple[list[str], list[str]]
     rendered = {a for r in new.get("renders", {}).values() for a in r.get("assets", [])}
     renders = {k: v for k, v in live.get("renders", {}).items() if k not in new.get("renders", {})
                and not (v.get("assets") and set(v["assets"]) <= rendered)}
+    if _items(new):  # #1026: the COGs moved to items, so a render of a COG asset has nothing to draw
+        here = set(assets) | set(new.get("item_assets") or {})
+        renders = {k: v for k, v in renders.items() if set(v.get("assets") or []) <= here}
     if renders:
         new.setdefault("renders", {}).update(renders)
         kept.append(f"{len(renders)} render(s)")
