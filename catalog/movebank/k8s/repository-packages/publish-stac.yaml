@@ -1,0 +1,92 @@
+# HAND-ROLLED (#1223): the generator does not write STAC. Steps 5-6 for the per-package tables:
+# gen_stac.py writes one collection per package (movebank/repository-packages/<package>), the grouping
+# catalog movebank/repository-packages, and the public-movebank bucket node with one child link added,
+# from the tables.json files package_tables.py wrote and the Movebank Attribute Dictionary (NERC
+# vocabulary MVB). Each node gets its README and the catalog's generic AGENTS.md. Every collection
+# and catalog goes through stac-publish-guard.py before upload. Scripts are fetched from GitHub at a
+# pinned commit; no ConfigMap. The root catalog is not touched.
+#
+# gen_stac.py reads only small JSON, so its output was checked before this run by running it on the
+# same inputs and scripts/verify-stac.py --no-data on every collection. DRY_RUN=1 uploads nothing.
+#   kubectl apply -n geo-workflows -f catalog/movebank/k8s/repository-packages/publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: repository-packages-publish-stac
+  namespace: geo-workflows
+  labels: {k8s-app: repository-packages-publish-stac}
+spec:
+  backoffLimit: 2
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: repository-packages-publish-stac}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 7200
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+        env:
+        - {name: SHA, value: 22ac81f82a5f933f8163d2cca4d86b51d5cadd2d}
+        - {name: DRY_RUN, value: "0"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=public-movebank
+          DS=repository-packages
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/w/tables /tmp/out /tmp/stac-guard && cd /tmp/w
+          curl -fsSL "$RAW/catalog/movebank/k8s/$DS/gen_stac.py" -o gen_stac.py
+          curl -fsSL "$RAW/catalog/portolan/k8s/agents-md-1057/catalog-agents.md" -o AGENTS.md
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
+          curl -fsSL --retry 5 "https://vocab.nerc.ac.uk/collection/MVB/current/?_profile=nvs&_mediatype=application/ld+json" -o mvb.json
+          guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
+            rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
+            python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
+          }
+
+          rclone copyto nrp:$B/raw/mdr/manifest.json manifest.json $R
+          rclone copyto nrp:$B/catalog.json catalog.json $R
+          rclone copyto nrp:$B/README.md README.md $R
+          rclone copy nrp:$B/raw/mdr /tmp/w/t --include "*/tables.json" $R
+          for f in /tmp/w/t/*/tables.json; do k=$(basename "$(dirname "$f")"); mv "$f" "tables/$k.json"; done
+          echo "tables: $(ls tables | wc -l)"
+
+          python3 gen_stac.py /tmp/w /tmp/out
+          O=/tmp/out
+          for d in $O/$DS/*/ $O/$DS/; do cp AGENTS.md "$d"; done
+          find $O -type f | wc -l
+          [ "$DRY_RUN" = 1 ] && exit 0
+
+          # Data-free files first, then each collection behind the guard, then the parents.
+          rclone copy $O/$DS "nrp:$B/$DS" --include "*/README.md" --include "*/AGENTS.md" --transfers 16 $R
+          for c in $O/$DS/*/collection.json; do
+            k=$(basename "$(dirname "$c")")
+            guard_stac "$c" "nrp:$B/$DS/$k/collection.json"
+          done
+          rclone copy $O/$DS "nrp:$B/$DS" --include "*/collection.json" --transfers 16 $R
+          rclone copyto $O/$DS/README.md "nrp:$B/$DS/README.md" $R
+          rclone copyto $O/$DS/AGENTS.md "nrp:$B/$DS/AGENTS.md" $R
+          guard_stac $O/$DS/catalog.json "nrp:$B/$DS/catalog.json"
+          rclone copyto $O/$DS/catalog.json "nrp:$B/$DS/catalog.json" $R
+          rclone copyto $O/README.md "nrp:$B/README.md" $R
+          guard_stac $O/catalog.json "nrp:$B/catalog.json"
+          rclone copyto $O/catalog.json "nrp:$B/catalog.json" $R
+          echo OK
+        resources:
+          requests: {cpu: 500m, memory: 1Gi, ephemeral-storage: 4Gi}
+          limits:   {cpu: 500m, memory: 1Gi, ephemeral-storage: 4Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
