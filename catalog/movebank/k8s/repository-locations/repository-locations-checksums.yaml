@@ -2,7 +2,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-locations-checksums-2
+  name: repository-locations-checksums-3
   namespace: geo-workflows
   labels:
     k8s-app: repository-locations-checksums

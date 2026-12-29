@@ -4,7 +4,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-locations-repartition-2
+  name: repository-locations-repartition-3
   namespace: geo-workflows
   labels:
     k8s-app: repository-locations-repartition
