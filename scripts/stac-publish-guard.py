@@ -13,6 +13,7 @@ It edits NEW.json in place to KEEP what the new file lacks:
   * style assets (`style` role), `renders`, and the render extension (#881)
   * the `thumbnail` asset, when the new file has none (#889)
   * `table:primary_key` and `glen:hex` on an asset the new file keeps but left them off (#1193)
+  * `glen:download`, the flag that a dataset's terms forbid downloads (geo-query#388)
   * `rel: pmtiles` links whose file is still a PMTiles asset of the new collection (#890)
   * the `rel: describedby` link to the node's own README.md, beside its STAC file (#761)
   * the `rel: agents` link to the node's own AGENTS.md, beside its STAC file (#1057)
@@ -172,6 +173,10 @@ def guard(new: dict, live: dict, allow: set[str]) -> tuple[list[str], list[str]]
                 region += 1
     if region:
         kept.append(f"{region} region key field(s)")
+
+    if "glen:download" in live and "glen:download" not in new:  # a data term; only a stated value changes it
+        new["glen:download"] = live["glen:download"]
+        kept.append("glen:download")
 
     tiles = {_absolute(new, a.get("href")) for a in assets.values() if _is_pmtiles(a)}
     have = {_absolute(new, l.get("href")) for l in new.get("links", []) if l.get("rel") == "pmtiles"}

@@ -76,6 +76,19 @@ class Keeps(unittest.TestCase):
         g.guard(new, old, set())
         self.assertNotIn("thumbnail", new["assets"])
 
+    def test_keeps_the_download_flag_unless_the_new_file_states_one(self):
+        doc = live()
+        doc["glen:download"] = False
+        n = new_from(doc)
+        n.pop("glen:download")
+        kept, refused = g.guard(n, doc, set())
+        self.assertEqual(refused, [])
+        self.assertIn("glen:download", kept)
+        self.assertIs(n["glen:download"], False)
+        n["glen:download"] = True
+        self.assertNotIn("glen:download", g.guard(n, doc, set())[0])
+        self.assertIs(n["glen:download"], True)
+
     def test_catalog_keeps_no_assets(self):
         new = {"type": "Catalog", "links": [{"rel": "self", "href": BASE + "stac-collection.json"}]}
         kept, refused = g.guard(new, live(), {"columns"})

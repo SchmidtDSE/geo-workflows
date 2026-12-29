@@ -1886,6 +1886,12 @@ def check_portolan_metadata(doc: dict) -> list[Finding]:
         out.append(Finding(HARD, "parquet-media-type",
                            f"Parquet asset(s) {mistyped} are not typed {PARQUET_TYPE!r}, so Portolan "
                            f"does not recognise them as GeoParquet (rashid PTL-AST-009)."))
+    # Data terms (geo-query#388): readers test for exactly `false`, so "false", 0 or an unprefixed
+    # `download` would silently leave downloads on.
+    if "download" in doc or not isinstance(doc.get("glen:download", False), bool):
+        out.append(Finding(HARD, "download-flag",
+                           "a dataset whose terms forbid downloads says so with the boolean "
+                           "`glen:download: false` at the top level of the collection."))
     # Backfilled on every mirror that records a landing page (#1061), so both are HARD: a new
     # mirror must carry the upstream landing page Step 1b already asks for, and its sync time.
     # A mirror with no public source page (contributed directly) or no fixed sync time (a feed
