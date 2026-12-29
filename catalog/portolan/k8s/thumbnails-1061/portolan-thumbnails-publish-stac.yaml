@@ -30,8 +30,8 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/d1dd6fcfd4dcddcf2f436ebcff9ef33c276fa1dc"}
-        - {name: DRY_RUN, value: "1"}
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/733f76af8077b975522a0b9d15cc09b4f912a7e3"}
+        - {name: DRY_RUN, value: "0"}
         - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
         - {name: AWS_HTTPS, value: "false"}
         volumeMounts:
