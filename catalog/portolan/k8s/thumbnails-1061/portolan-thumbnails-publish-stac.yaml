@@ -6,18 +6,21 @@
 # DRY_RUN=1 uploads nothing and prints a tar of the images and collections between BEGIN/END
 # markers, to look at first. With DRY_RUN=0 an image whose sha256 is not in thumbnails.sha256, the
 # reviewed set, is refused.
-#   kubectl apply -n geo-workflows -f catalog/portolan/k8s/thumbnails-1061/portolan-thumbnails-publish-stac.yaml
+#   kubectl create -n geo-workflows -f catalog/portolan/k8s/thumbnails-1061/portolan-thumbnails-publish-stac.yaml
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: portolan-thumbnails-publish-stac
+  generateName: portolan-thumbnails-1061-
   namespace: geo-workflows
-  labels: {k8s-app: portolan-thumbnails-publish-stac}
+  labels: {k8s-app: portolan-thumbnails-1061}
 spec:
   backoffLimit: 1
+  podFailurePolicy:  # a preempted pod is replaced and does not count as a failure
+    rules:
+    - {action: Ignore, onPodConditions: [{type: DisruptionTarget}]}
   ttlSecondsAfterFinished: 10800
   template:
-    metadata: {labels: {k8s-app: portolan-thumbnails-publish-stac}}
+    metadata: {labels: {k8s-app: portolan-thumbnails-1061}}
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3000
