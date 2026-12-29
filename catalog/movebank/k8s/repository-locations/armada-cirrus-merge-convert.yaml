@@ -5,9 +5,11 @@
 # public per-package tables anonymously over HTTPS and writing repository-locations.parquet with its
 # sha256 to cirrus's public handoff bucket. repository-locations-cirrus-copy.yaml then copies it into
 # place on NRP, and armada-cirrus-handoff-cleanup-locations.yaml empties the handoff.
+# The run log goes to the public handoff too (logs/), so it can be read from the lab Jupyter pod, which
+# holds no cirrus key; it holds nothing secret. -2: -1 failed at exit 1 with its log in the private bucket.
 # Submit: armadactl -c cirrus submit armada-cirrus-merge-convert.yaml
 queue: cboettig
-jobSetId: movebank-mdr-1223-merge-convert-1
+jobSetId: movebank-mdr-1223-merge-convert-2
 jobs:
 - namespace: armada-jobs
   priority: 1
@@ -39,7 +41,7 @@ jobs:
         P=movebank-mdr-1223-locations
         mkdir -p /work/duck /work/out && cd /work
         exec > >(tee /work/run.log) 2>&1
-        trap 'rclone copy /work/run.log rustfs:armada-cboettig/$P/logs/merge-convert-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/merge-convert-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
         echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
         RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
         curl -fsSL -o merge.py "$RAW/catalog/movebank/k8s/mdr-1223/merge.py"
