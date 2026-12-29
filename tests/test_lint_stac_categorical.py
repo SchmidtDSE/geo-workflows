@@ -45,7 +45,7 @@ def collection(classes, nodata=-9999):
 
 
 def cls(value, name, color="808080"):
-    return {"value": value, "name": name, "color_hint": color,
+    return {"value": value, "name": name, "title": name, "color_hint": color,
             "description": f"{name} (test fixture)."}
 
 
@@ -73,6 +73,15 @@ VCC_REAL = [
     cls(132, "Barren", "B2B2B2"),
     cls(180, "Agriculture", "DF73FF"),
 ]
+
+
+class EveryClassHasATitle(unittest.TestCase):
+    def test_a_class_without_a_title_is_flagged(self):
+        """`name` is an identifier, so a legend needs `title` (rashid PTL-CLS-002, #1061)."""
+        bare = {k: v for k, v in cls(1, "best").items() if k != "title"}
+        errors = lint(collection([bare]))
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("missing 'title'", errors[0])
 
 
 class FillCodesAreNotClasses(unittest.TestCase):

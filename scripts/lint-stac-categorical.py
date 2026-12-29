@@ -9,7 +9,7 @@ Checks enforced (per AGENTS.md standards):
    - A "values" array
 
 2. COG raster:bands classification:classes must have:
-   - Each entry with value, name, description, color_hint
+   - Each entry with value, name, title, description, color_hint
    - the label must not look like a code/abbreviation (all-caps ≤4 chars, or equals value).
      The label is `title` when present, else `name`: in classification v2 `name` is a
      machine identifier and `title` the human label (#761)
@@ -142,6 +142,11 @@ def lint(source: str) -> list[str]:
                 if not n:
                     errors.append(
                         f"[{collection_id}] asset '{asset_key}': classification:classes value={v} missing 'name'"
+                    )
+                if not cls.get("title"):
+                    errors.append(
+                        f"[{collection_id}] asset '{asset_key}': classification:classes value={v} missing "
+                        f"'title', the human label (`name` is an identifier; rashid PTL-CLS-002)"
                     )
                 if not d:
                     errors.append(

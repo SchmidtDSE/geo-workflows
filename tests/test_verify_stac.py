@@ -1580,7 +1580,7 @@ class TestPortolanMetadata(unittest.TestCase):
         a["roles"] = ["data"]
         del a["description"], a["file:checksum"]
         self.assertEqual(self.codes(doc), {
-            "portolan-stac-version": vs.ADVISORY, "portolan-schema-uri": vs.ADVISORY,
+            "portolan-stac-version": vs.HARD, "portolan-schema-uri": vs.ADVISORY,
             "portolan-web-map-links": vs.HARD, "portolan-pmtiles-visual": vs.ADVISORY,
             "portolan-via-link": vs.HARD, "portolan-updated": vs.HARD,
             "portolan-asset-text": vs.ADVISORY, "portolan-file-metadata": vs.ADVISORY})
@@ -1624,7 +1624,7 @@ class TestPortolanMetadata(unittest.TestCase):
 
     def test_catalog_gets_only_version_and_schema(self):
         self.assertEqual(self.codes({"type": "Catalog", "stac_version": "1.0.0", "links": []}),
-                         {"portolan-stac-version": vs.ADVISORY,
+                         {"portolan-stac-version": vs.HARD,
                           "portolan-schema-uri": vs.ADVISORY,
                           "portolan-describedby-link": vs.ADVISORY,
                           "portolan-agents-link": vs.HARD})

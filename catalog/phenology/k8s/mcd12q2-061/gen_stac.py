@@ -295,7 +295,8 @@ for key, col, name, classes, meaning in CATS:
     cmap = {str(v): f"#{c}" for v, _, c in classes}
     band = {"name": col, "data_type": "int16", "nodata": FILL, "spatial_resolution": 463,
             "classification:classes": [
-                {"value": v, "name": n.lower().replace(" ", "-"), "description": n, "color_hint": c}
+                {"value": v, "name": n.lower().replace(" ", "-"), "title": n, "description": n,
+                 "color_hint": c}
                 for v, n, c in classes]}
     for y in YEARS:
         k = f"{PROD}/{key}/{key}-{y}-cog.tif"

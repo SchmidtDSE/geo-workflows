@@ -1,0 +1,72 @@
+# HAND-ROLLED: the generator does not write STAC. Small corrections left on the Portolan tracker
+# (#1061); fix_records.py lists them. Scripts are fetched at a pinned commit; no ConfigMap.
+#
+# DRY_RUN=1 uploads nothing and prints a tar of the changed files between BEGIN/END markers, to
+# review first. With DRY_RUN=0 a thumbnail whose sha256 is not in thumbnails.sha256, the reviewed
+# set, is refused.
+#   kubectl create -n geo-workflows -f catalog/portolan/k8s/small-fixes-1061/portolan-small-fixes-1061-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: portolan-small-fixes-1061-
+  namespace: geo-workflows
+  labels: {k8s-app: portolan-small-fixes-1061}
+spec:
+  backoffLimit: 1
+  podFailurePolicy:  # a preempted pod is replaced and does not count as a failure
+    rules:
+    - {action: Ignore, onPodConditions: [{type: DisruptionTarget}]}
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: portolan-small-fixes-1061}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/PINNED"}
+        - {name: DRY_RUN, value: "1"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          K=catalog/portolan/k8s
+          get() { curl -fsSL --retry 5 --retry-all-errors "$1" -o "$2"; }
+          mkdir -p /tmp/src /tmp/out
+          get "$SRC/$K/small-fixes-1061/fix_records.py" /tmp/src/fix_records.py
+          get "$SRC/$K/readmes-1056/gen_readme.py" /tmp/src/gen_readme.py
+          get "$SRC/$K/thumbnails-1061/make_thumbnails.py" /tmp/src/make_thumbnails.py
+          get "$SRC/scripts/stac-publish-guard.py" /tmp/src/guard.py
+          python3 /tmp/src/fix_records.py /tmp/out
+          rm -rf /tmp/out/.tmp
+          cd /tmp/out
+          for f in $(find . -name '*.json' | cut -c3-); do
+            rclone cat "nrp:$f" > /tmp/live.json
+            python3 /tmp/src/guard.py "$f" /tmp/live.json
+          done
+          find . -name thumbnail.png | cut -c3- | sort | xargs sha256sum
+          if [ "$DRY_RUN" = 1 ]; then
+            echo BEGIN; tar czf - . | base64 -w 1000; echo END
+            exit 0
+          fi
+          get "$SRC/$K/small-fixes-1061/thumbnails.sha256" /tmp/reviewed
+          sha256sum -c /tmp/reviewed
+          # images and READMEs first, so no record points at a file that is not there yet
+          for f in $(find . -type f ! -name '*.json' | cut -c3-) $(find . -name '*.json' | cut -c3-); do
+            rclone copyto "$f" "nrp:$f" $R
+            echo "DONE $f"
+          done
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 4Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 4Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

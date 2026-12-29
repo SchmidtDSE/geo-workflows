@@ -75,9 +75,9 @@ def readme(d, url):
         if u:
             out += ["## Usage", ""] + u
     out += ["## License", ""]
-    lic = next((l for l in links if l.get("rel") == "license"), None)
+    terms = ", ".join(l["href"] for l in links if l.get("rel") == "license")
     if d.get("license"):
-        out.append(f"`{d['license']}`." + (f" Terms: {lic['href']}" if lic else ""))
+        out.append(f"`{d['license']}`." + (f" Terms: {terms}" if terms else ""))
     else:
         out.append("Each dataset listed above states its own license.")
     out += ["", "## Source", ""]

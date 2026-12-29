@@ -463,7 +463,7 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
   ```
   Missing definitions cause LLM agents to guess values (e.g. `WHERE owner_type = 'Federal'` instead of `'FED'`) and return empty results.
 
-- **Categorical rasters (COG assets with discrete pixel-value classes):** the COG asset's `raster:bands[0]` MUST include `classification:classes` (STAC classification extension v2.0.0). Each entry: `{ value, name, description, color_hint }` where `color_hint` is a 6-character RGB hex (no leading `#`). Add `https://stac-extensions.github.io/classification/v2.0.0/schema.json` to `stac_extensions`. Do **not** use the legacy `class_values` field from the raster extension — GLEN reads `classification:classes` and `color_hint` to build both the discrete legend swatches and the titiler categorical colormap; without those colors the layer falls back to a continuous gradient. Use the dataset's standard published palette where one exists (NLCD MRLC colors, etc.); otherwise pick distinguishable accessible colors and note the choice in the asset description.
+- **Categorical rasters (COG assets with discrete pixel-value classes):** the COG asset's `raster:bands[0]` MUST include `classification:classes` (STAC classification extension v2.0.0). Each entry: `{ value, name, title, description, color_hint }` where `name` is a slug identifier, `title` the label people read, and `color_hint` is a 6-character RGB hex (no leading `#`). Add `https://stac-extensions.github.io/classification/v2.0.0/schema.json` to `stac_extensions`. Do **not** use the legacy `class_values` field from the raster extension — GLEN reads `classification:classes` and `color_hint` to build both the discrete legend swatches and the titiler categorical colormap; without those colors the layer falls back to a continuous gradient. Use the dataset's standard published palette where one exists (NLCD MRLC colors, etc.); otherwise pick distinguishable accessible colors and note the choice in the asset description.
   - ⛔ **Fill / no-data codes NEVER appear in `classification:classes` (#628).** That list is exactly what a consumer turns into a render colormap, so every entry in it gets *painted*. A fill code equal to the band `nodata` is at least masked and costs only a junk legend row; a fill code that is **not** the declared nodata paints solid over real ground — LANDFIRE VCC shipped `-1111` grey and `32767` white across ~6% of CONUS that way, and a client app cannot work around it because the raster branch of GLEN's catalog reader takes `classification:classes` verbatim with no config override. Left out of the list, a fill value maps to nothing and renders transparent — which is what fill should do. Document fill codes in the collection description and the hex asset description (the no-data-sentinel rule below), never as classes. `lint-stac-categorical.py` HARD-fails both forms, so `verify-stac.py` does too.
   ```json
   "stac_extensions": [
@@ -475,8 +475,8 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
       "raster:bands": [{
         "name": "land_cover_class", "data_type": "uint8", "nodata": 0,
         "classification:classes": [
-          {"value": 11, "name": "Open Water", "description": "…", "color_hint": "466B9F"},
-          {"value": 41, "name": "Deciduous Forest", "description": "…", "color_hint": "68AB5F"}
+          {"value": 11, "name": "open-water", "title": "Open Water", "description": "…", "color_hint": "466B9F"},
+          {"value": 41, "name": "deciduous-forest", "title": "Deciduous Forest", "description": "…", "color_hint": "68AB5F"}
         ]
       }]
     }
