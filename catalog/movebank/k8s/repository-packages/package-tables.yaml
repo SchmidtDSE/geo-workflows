@@ -11,10 +11,12 @@
 #   kubectl apply -f package-tables.yaml   (after setting SHA)
 # To run chosen packages, rename the job, set completions to their count and add
 #   {name: INDEXES, value: "<manifest positions>"} to the env.
+# Renamed -2: the first run typed text with leading zeros ("0012") as DOUBLE and was suspended after
+# 70 packages; FORCE rebuilds them.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: mdr-package-tables
+  name: mdr-package-tables-2
   namespace: geo-workflows
   labels: {k8s-app: mdr-package-tables}
 spec:
@@ -39,11 +41,10 @@ spec:
       - name: tables
         image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
         env:
-        - {name: SHA, value: a24fa5a7b33a4374279751c24728543b437c2593}
+        - {name: SHA, value: 40f7d1c36dc51050a874ba45e825a9b9790c7e8a}
         - {name: DUCKDB_MEMORY_LIMIT, value: 4GB}
         - {name: WORK, value: /tmp/pkg}
-        # FORCE: the six test packages (move.258, 275, 331, 461, 1684, 3361) were built before
-        # tables.json carried build times and value lists.
+        # FORCE: rebuild packages written by the test runs and the suspended first run.
         - {name: FORCE, value: "1"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
