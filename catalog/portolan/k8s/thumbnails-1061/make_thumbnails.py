@@ -35,7 +35,7 @@ def connect():
     con = duckdb.connect()
     con.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs; "
                 "INSTALL h3 FROM community; LOAD h3; SET geometry_always_xy = true; "
-                "SET preserve_insertion_order = false; SET threads = 4; SET memory_limit = '5GB'")
+                "SET preserve_insertion_order = false; SET threads = 2; SET memory_limit = '1200MB'; SET temp_directory = '/tmp/duckdb-spill'")
     ssl = os.environ.get("AWS_HTTPS", "true").lower() != "false"
     con.execute(f"CREATE SECRET (TYPE s3, KEY_ID '', SECRET '', ENDPOINT '{S3}', URL_STYLE 'path', "
                 f"USE_SSL {str(ssl).lower()})")
@@ -91,9 +91,16 @@ def routes(state):
 
 
 def williamson(con, tmp):
-    return get(f"{NRP}/public-ca30x30/williamson-act/2025/thumbnail.png"), (
-        "Preview of the 2025 snapshot coloured by contract type, the newest of the five years in "
-        "this collection.")
+    base = f"{NRP}/public-ca30x30/williamson-act/2025"
+    open(f"{tmp}/p.parquet", "wb").write(get(f"{base}.parquet"))
+    style = json.loads(get(f"{base}/styles/williamson-act-2025-wa-type.json"))
+    # At this scale the parcel outlines cover the fill colours, so only the fill is drawn.
+    style["layers"] = [dict(l, paint=dict(l["paint"], **{"fill-opacity": 1}))
+                       for l in style["layers"] if l["type"] == "fill"]
+    return draw(style, f"{tmp}/p.parquet"), (
+        "Preview of the 2025 snapshot, the newest of the five years in this collection, coloured by "
+        "contract type: prime dark green, nonprime light green, Farmland Security Zone orange, "
+        "nonrenewal red, mixed purple.")
 
 
 def iucn(con, tmp):
@@ -141,9 +148,9 @@ def wolves(con, tmp):
     open(f"{tmp}/w.geojson", "wb").write(
         get("https://rustfs.nrp-nautilus.io/public-ca-wolves/wolf_territories_feb2025.geojson"))
     con.execute(f"""COPY (
-      SELECT 'state' AS kind, geom FROM read_parquet('s3://public-census/census-2024/state.parquet')
+      SELECT 'state' AS kind, ST_SetCRS(geom, 'OGC:CRS84') AS geom FROM read_parquet('s3://public-census/census-2024/state.parquet')
         WHERE STATEFP = '06'
-      UNION ALL SELECT 'pack', geom FROM ST_Read('{tmp}/w.geojson')) TO '{tmp}/w.parquet' (FORMAT parquet)""")
+      UNION ALL SELECT 'pack', ST_SetCRS(geom, 'OGC:CRS84') FROM ST_Read('{tmp}/w.geojson')) TO '{tmp}/w.parquet' (FORMAT parquet)""")
     style = {"version": 8, "sources": {}, "layers": [
         {"id": "s", "type": "fill", "filter": ["==", ["get", "kind"], "state"],
          "paint": {"fill-color": "#dcdcd6", "fill-opacity": 1}},
