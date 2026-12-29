@@ -1,0 +1,71 @@
+# HAND-ROLLED: the generator does not write STAC. Draws a thumbnail for seven collections that have
+# neither a default PMTiles style nor a render (#1061, rashid PTL-VIZ-001) and adds it to the live
+# collection; make_thumbnails.py says what each shows. The script is fetched at a pinned commit; no
+# ConfigMap. Reads published data only.
+#
+# DRY_RUN=1 uploads nothing and prints a tar of the images and collections between BEGIN/END
+# markers, to look at first. With DRY_RUN=0 an image whose sha256 is not in thumbnails.sha256, the
+# reviewed set, is refused.
+#   kubectl create -n geo-workflows -f catalog/portolan/k8s/thumbnails-1061/portolan-thumbnails-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: portolan-thumbnails-1061-
+  namespace: geo-workflows
+  labels: {k8s-app: portolan-thumbnails-1061}
+spec:
+  backoffLimit: 1
+  podFailurePolicy:  # a preempted pod is replaced and does not count as a failure
+    rules:
+    - {action: Ignore, onPodConditions: [{type: DisruptionTarget}]}
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: portolan-thumbnails-1061}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 5400
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/733f76af8077b975522a0b9d15cc09b4f912a7e3"}
+        - {name: DRY_RUN, value: "0"}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_HTTPS, value: "false"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          D=catalog/portolan/k8s/thumbnails-1061
+          get() { curl -fsSL --retry 5 --retry-all-errors "$1" -o "$2"; }
+          get "$SRC/$D/make_thumbnails.py" /tmp/make_thumbnails.py
+          get "$SRC/scripts/stac-publish-guard.py" /tmp/guard.py
+          mkdir -p /tmp/out && cd /tmp/out
+          python3 /tmp/make_thumbnails.py /tmp/out > /tmp/s
+          sort -k2 /tmp/s | tee /tmp/sums
+          [ "$(wc -l < /tmp/sums)" = 7 ]
+          rm -rf /tmp/out/.tmp
+          if [ "$DRY_RUN" = 1 ]; then
+            echo BEGIN; tar czf - -C /tmp/out . | base64 -w 1000; echo END
+            exit 0
+          fi
+          get "$SRC/$D/thumbnails.sha256" /tmp/reviewed
+          sha256sum -c /tmp/reviewed   # the images are the reviewed ones
+          for p in $(awk '{sub("/thumbnail.png$","",$2); print $2}' /tmp/sums); do
+            rclone cat "nrp:$p/collection.json" > /tmp/live.json
+            python3 /tmp/guard.py "$p/collection.json" /tmp/live.json
+            rclone copyto "$p/thumbnail.png" "nrp:$p/thumbnail.png" $R
+            rclone copyto "$p/collection.json" "nrp:$p/collection.json" $R
+            echo "DONE $p"
+          done
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 8Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 8Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
