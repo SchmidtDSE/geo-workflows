@@ -148,7 +148,10 @@ class Package:
     def __init__(self, key, d):
         self.key, self.d = key, d
         self.con = duckdb.connect()
-        self.con.execute(f"SET memory_limit='{os.environ.get('DUCKDB_MEMORY_LIMIT', '4GB')}'; "
+        # DuckDB takes the node's core count, not the pod's CPU limit, and per-thread state for every
+        # column outgrew 4 GB on 128 million rows (move.3361).
+        self.con.execute(f"SET threads={os.environ.get('DUCKDB_THREADS', '2')}; "
+                         f"SET memory_limit='{os.environ.get('DUCKDB_MEMORY_LIMIT', '4GB')}'; "
                          f"SET temp_directory='{d}/duck'; SET preserve_insertion_order=true")
         self.con.execute("INSTALL spatial; LOAD spatial; SET geometry_always_xy = true")
         self.parts = {"event": [], "reference": []}

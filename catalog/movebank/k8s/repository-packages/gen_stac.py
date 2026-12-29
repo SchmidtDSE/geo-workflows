@@ -243,7 +243,9 @@ def main(work, out):
                 f"collection movebank/repository-locations, which has the columns common to every study, H3 hex "
                 f"cells and track lines.")
     cat = {
-        "type": "Catalog", "stac_version": "1.1.0", "id": f"movebank/{DS}", "title": title,
+        "type": "Catalog", "stac_version": "1.1.0",
+        "stac_extensions": ["https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json"],
+        "id": f"movebank/{DS}", "title": title,
         "description": cat_desc,
         "links": [
             {"rel": "self", "href": f"{PUB}/{DS}/catalog.json", "type": "application/json"},
