@@ -1836,7 +1836,7 @@ def check_portolan_metadata(doc: dict) -> list[Finding]:
     assets = doc.get("assets") or {}
 
     if doc.get("stac_version") != "1.1.0":
-        out.append(Finding(ADVISORY, "portolan-stac-version",
+        out.append(Finding(HARD, "portolan-stac-version",
                            f"stac_version is {doc.get('stac_version')!r}; Portolan requires "
                            f"'1.1.0' (rashid PTL-STR-001)."))
     if not any(PORTOLAN_SCHEMA_URI.match(e) for e in exts):
