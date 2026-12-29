@@ -1,3 +1,5 @@
+# DEVIATION from generated output (#1223): renamed -2 for the rebuild, and no GPU-node affinity: the
+# generator requires a non-GPU node, which opportunistic pods need not (nrp-kubernetes skill).
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -86,12 +88,3 @@ spec:
         secret:
           secretName: rclone-config
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: feature.node.kubernetes.io/pci-10de.present
-                operator: NotIn
-                values:
-                - 'true'
