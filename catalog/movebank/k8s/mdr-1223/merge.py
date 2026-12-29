@@ -41,11 +41,16 @@ def main(manifest, out):
     con = duckdb.connect()
     con.execute(f"SET memory_limit='{os.environ.get('DUCKDB_MEMORY_LIMIT', '12GB')}'")
     con.execute(f"SET temp_directory='{os.environ.get('DUCKDB_TEMP', '/tmp/duck')}'")
+    if os.environ.get("DUCKDB_THREADS"):  # DuckDB sizes itself to the node's cores, not the pod's
+        con.execute(f"SET threads={int(os.environ['DUCKDB_THREADS'])}")
     # No global sort: sorting ~490 million rows with their geometry outgrew a 16 GiB pod. Rows
     # keep the order of the part files (grouped by package, then in each file's own order).
     con.execute("SET preserve_insertion_order=true")
     con.execute("INSTALL spatial; LOAD spatial")
-    if "AWS_ACCESS_KEY_ID" in os.environ:
+    if os.environ.get("MDR_S3_PUBLIC"):  # off NRP (cirrus): read the public bucket anonymously over HTTPS
+        con.execute(f"""CREATE SECRET nrp_public (TYPE s3, PROVIDER config, ENDPOINT '{os.environ["MDR_S3_PUBLIC"]}',
+            USE_SSL true, URL_STYLE 'path', SCOPE 's3://public-movebank')""")
+    elif "AWS_ACCESS_KEY_ID" in os.environ:
         con.execute(f"""CREATE SECRET nrp (TYPE s3, KEY_ID '{os.environ["AWS_ACCESS_KEY_ID"]}',
             SECRET '{os.environ["AWS_SECRET_ACCESS_KEY"]}', ENDPOINT 'rook-ceph-rgw-nautiluss3.rook',
             USE_SSL false, URL_STYLE 'path')""")
