@@ -7,9 +7,10 @@
 # place on NRP, and armada-cirrus-handoff-cleanup-locations.yaml empties the handoff.
 # The run log goes to the public handoff too (logs/), so it can be read from the lab Jupyter pod, which
 # holds no cirrus key; it holds nothing secret. -2: -1 failed at exit 1 with its log in the private bucket.
+# -3: both stopped after the merge on DuckDB 2.0, whose relations have no fetchone(); the count uses a connection.
 # Submit: armadactl -c cirrus submit armada-cirrus-merge-convert.yaml
 queue: cboettig
-jobSetId: movebank-mdr-1223-merge-convert-2
+jobSetId: movebank-mdr-1223-merge-convert-3
 jobs:
 - namespace: armada-jobs
   priority: 1
@@ -50,7 +51,7 @@ jobs:
         env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL MDR_S3_PUBLIC=s3-west.nrp-nautilus.io \
           python3 -I merge.py manifest.json /work/locations.parquet
         date -u
-        N=$(python3 -I -c "import duckdb; print(duckdb.sql(\"SELECT count(*) FROM '/work/locations.parquet'\").fetchone()[0])")
+        N=$(python3 -I -c "import duckdb; print(duckdb.connect().execute(\"SELECT count(*) FROM '/work/locations.parquet'\").fetchone()[0])")
         echo "merged rows $N"
         env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
           cng-convert-to-parquet /work/locations.parquet /work/out/repository-locations.parquet \
