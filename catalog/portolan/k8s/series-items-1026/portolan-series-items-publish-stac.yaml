@@ -42,8 +42,7 @@ spec:
           get "$SRC/scripts/series_items.py" /tmp/series_items.py
           get "$SRC/scripts/stac-publish-guard.py" /tmp/guard.py
           get "$SRC/catalog/portolan/k8s/series-items-1026/collections.txt" /tmp/collections.txt
-          python3 -m venv --system-site-packages /tmp/venv
-          /tmp/venv/bin/pip install --quiet stac-geoparquet==0.9.1
+          python3 -m pip install --quiet --target /tmp/lib stac-geoparquet==0.9.1
           mkdir -p /tmp/out && cd /tmp/out
           for c in $(cat /tmp/collections.txt); do
             rclone cat "nrp:$c/collection.json" > /tmp/live.json
@@ -51,7 +50,7 @@ spec:
               echo "SAME $c"; continue
             fi
             rclone cat "nrp:$c/README.md" > /tmp/README.md
-            /tmp/venv/bin/python /tmp/series_items.py /tmp/live.json --out /tmp/out --readme /tmp/README.md
+            PYTHONPATH=/tmp/lib python3 /tmp/series_items.py /tmp/live.json --out /tmp/out --readme /tmp/README.md
             python3 /tmp/guard.py "$c/collection.json" /tmp/live.json
             [ "$DRY_RUN" = 1 ] && continue
             # items, mirror and README first, so the collection never links a file that is not there

@@ -64,9 +64,9 @@ spec:
 
           python3 gen_stac.py --out out --measured measured.json
           # The yearly COGs of the change series are STAC items (#1026).
-          python3 -m venv --system-site-packages venv && venv/bin/pip install --quiet stac-geoparquet==0.9.1
+          python3 -m pip install --quiet --target lib stac-geoparquet==0.9.1
           for d in $(cd out/$B && find ghm-v3/change -mindepth 2 -name collection.json); do
-            venv/bin/python series_items.py out/$B/$d --out out --readme out/$B/$(dirname $d)/README.md
+            PYTHONPATH=lib python3 series_items.py out/$B/$d --out out --readme out/$B/$(dirname $d)/README.md
           done
           find out -type f | sort
 
