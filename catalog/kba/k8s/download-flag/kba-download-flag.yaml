@@ -1,0 +1,60 @@
+# HAND-ROLLED: the generator does not write STAC. KBA's terms forbid redistribution, and Carl decided on
+# 2026-12-29 that such a dataset says so in its STAC record (geo-query#388). Edits the live collection in
+# place: adds "glen:download": false after `license`, and changes nothing else.
+#   kubectl create -n geo-workflows -f catalog/kba/k8s/download-flag/kba-download-flag.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: kba-download-flag-
+  namespace: geo-workflows
+  labels: {k8s-app: kba-download-flag}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: kba-download-flag}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 600
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        env:
+        - {name: SHA, value: c4722cadfdd10b54d99a5e716c738e2d29e0da03}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          C=nrp:public-kba/kba-2026-03/sites/collection.json
+          cd /tmp
+          curl -fsSL "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/scripts/stac-publish-guard.py" -o guard.py
+          rclone copyto $C live.json $R
+          python3 - <<'PY'
+          import json
+          live = json.load(open("live.json"))
+          assert live["id"] == "kba/kba-2026-03/sites", live["id"]
+          new = {}
+          for k, v in live.items():
+              if k != "glen:download":
+                  new[k] = v
+              if k == "license":
+                  new["glen:download"] = False
+          assert {k: v for k, v in new.items() if k != "glen:download"} == {
+              k: v for k, v in live.items() if k != "glen:download"} and new["glen:download"] is False
+          with open("new.json", "w") as f:
+              f.write(json.dumps(new, indent=2, ensure_ascii=False) + "\n")
+          PY
+          python3 guard.py new.json live.json
+          diff live.json new.json || true
+          rclone copyto new.json $C $R
+          rclone cat $C | cmp - new.json && echo PUBLISHED
+        resources:
+          requests: {cpu: 500m, memory: 512Mi}
+          limits:   {cpu: 500m, memory: 512Mi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
