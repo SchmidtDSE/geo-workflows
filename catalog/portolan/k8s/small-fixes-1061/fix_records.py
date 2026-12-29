@@ -146,7 +146,7 @@ def williamson(year):
     sha = hashlib.sha256(png).hexdigest()
     doc["assets"]["thumbnail"].update({
         "description": f"Preview of the {year} parcels coloured by contract type: prime dark green, nonprime "
-                       "light green, Farmland Security Zone orange, nonrenewal red, mixed purple, other gray.",
+                       "light green, Farmland Security Zone orange, nonrenewal red, mixed purple.",
         "file:size": len(png), "file:checksum": "1220" + sha})
     write(f"{p}/thumbnail.png", png)
     dump(f"{p}/collection.json", doc)
