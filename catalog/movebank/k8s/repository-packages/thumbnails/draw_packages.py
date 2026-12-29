@@ -10,7 +10,8 @@ colours repeat). The packages have no map tiles, so there is no style to draw fr
 - Records with no geometry or at exactly 0, 0 are left out, and so are those the study owners marked
   `visible = false`, unless a package has no others.
 - The frame holds the middle 99.8% of records in each direction, or all of them where that is not
-  much wider, so a few stray fixes do not shrink the rest to a dot.
+  much wider, so a few stray fixes do not shrink the rest to a dot. Where every record is at one
+  place, it shows the region around it.
 - Longitudes are unrolled at the widest empty gap, so tracks across the antimeridian stay whole.
 """
 import json
@@ -28,7 +29,9 @@ W, H, SS, MARGIN = 512, 384, 2, 0.06      # drawn at SS times the size, then ave
 WATER, LAND = (232, 238, 242), (250, 249, 245)
 PALETTE = ["#4e79a7", "#f28e2b", "#e15759", "#499894", "#59a14f", "#b6992d", "#b07aa1", "#d37295",
            "#9d7660", "#79706e"]
-MIN_SPAN = 200.0                           # metres of map, for a package recorded at one place
+MIN_SPAN = 60.0                            # metres of map across the frame, at least
+ONE_PLACE, REGION = 20.0, 600e3            # records all within ONE_PLACE metres: show the REGION around them
+BINS = 20000
 R = 6378137.0
 
 
@@ -41,16 +44,21 @@ def frame(con):
     lons = np.array([r[0] for r in con.execute("SELECT DISTINCT floor(lon)::INT FROM p ORDER BY 1").fetchall()])
     gaps = np.diff(np.append(lons, lons[0] + 360))
     start = float(lons[(int(gaps.argmax()) + 1) % len(lons)])
-    q = con.execute(f"""
-        WITH m AS (SELECT radians((lon - {start} + 720) % 360) * {R} AS x,
-                          ln(tan(pi() / 4 + radians(greatest(-85, least(85, lat))) / 2)) * {R} AS y FROM p)
-        SELECT min(x), max(x), min(y), max(y), quantile_cont(x, 0.001), quantile_cont(x, 0.999),
-               quantile_cont(y, 0.001), quantile_cont(y, 0.999) FROM m""").fetchone()
+    xy = {"x": f"radians((lon - {start} + 720) % 360) * {R}",
+          "y": f"ln(tan(pi() / 4 + radians(greatest(-85, least(85, lat))) / 2)) * {R}"}
     out = []
-    for lo, hi, a, b in ((q[0], q[1], q[4], q[5]), (q[2], q[3], q[6], q[7])):
+    for e in xy.values():
+        lo, hi = con.execute(f"SELECT min({e}), max({e}) FROM p").fetchone()
+        step = max(hi - lo, 1e-6) / BINS   # a histogram: exact quantiles hold every record in memory
+        n = con.execute(f"SELECT least(floor(({e} - {lo}) / {step}), {BINS - 1})::INT AS b, count(*) AS n "
+                        f"FROM p GROUP BY 1 ORDER BY 1").fetchnumpy()
+        cum = np.cumsum(n["n"]) / n["n"].sum()
+        a = lo + step * int(n["b"][np.searchsorted(cum, 0.001)])
+        b = lo + step * (int(n["b"][np.searchsorted(cum, 0.999)]) + 1)
         out += [lo, hi] if hi - lo <= 1.5 * max(b - a, MIN_SPAN) else [a, b]
     x0, x1, y0, y1 = out
-    res = max((x1 - x0) / W, (y1 - y0) / H, MIN_SPAN / W) * (1 + 2 * MARGIN)
+    least = REGION if max(x1 - x0, y1 - y0) < ONE_PLACE else MIN_SPAN
+    res = max((x1 - x0) / W, (y1 - y0) / H, least / W) * (1 + 2 * MARGIN)
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     return start, cx - res * W / 2, cy + res * H / 2, res
 
@@ -73,7 +81,7 @@ def land_layer(path):
     con.execute("INSTALL spatial; LOAD spatial")
     rows = con.execute(f"""SELECT ST_AsWKB(ST_Transform(ST_Intersection(geom,
         ST_MakeEnvelope(-180, -85, 180, 85)), 'EPSG:4326', 'EPSG:3857', true)) FROM '{path}'""").fetchall()
-    ds = ogr.GetDriverByName("Memory").CreateDataSource("land")
+    ds = ogr.GetDriverByName("MEM").CreateDataSource("land")
     lay = ds.CreateLayer("land")
     for (wkb,) in rows:
         f = ogr.Feature(lay.GetLayerDefn())
