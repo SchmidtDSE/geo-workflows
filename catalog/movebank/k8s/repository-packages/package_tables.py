@@ -93,7 +93,7 @@ def wanted(profile):
     for x in profile["files"]:
         m = SPLIT.match(Path(x["source"]).name)
         if m and int(m.group(2)) == 1:
-            series_first[(str(Path(x["source"]).parent), m.group(1).lower())] = x
+            series_first[m.group(1).lower()] = x
     out = {}
     for src, x in by_src.items():
         if x.get("event_table") and x.get("rows_with_coordinates"):
@@ -103,7 +103,7 @@ def wanted(profile):
         elif "error" in x:
             m = SPLIT.match(Path(src).name)
             if m and int(m.group(2)) > 1:
-                first = series_first.get((str(Path(src).parent), m.group(1).lower()))
+                first = series_first.get(m.group(1).lower())
                 if first is not None and first.get("event_table") is False:
                     continue  # a sensor series with no coordinates
             out[src] = "retry"
@@ -128,11 +128,12 @@ def first_line(path):
         return f.readline(100000).decode("utf-8", "replace")
 
 
-def csv_rel(path, names=None):
+def csv_rel(path, names=None, serial=False):
+    opts = CSV + (", parallel=false" if serial else "")
     if names:
         cols = ", ".join("'" + c.replace("'", "''") + "'" for c in names)
-        return f"read_csv('{path}', header=false, names=[{cols}], {CSV})"
-    return f"read_csv('{path}', header=true, {CSV})"
+        return f"read_csv('{path}', header=false, names=[{cols}], {opts})"
+    return f"read_csv('{path}', header=true, {opts})"
 
 
 def q(c):
@@ -157,15 +158,29 @@ class Package:
     def read_csv(self, path, source, kind):
         norm = self.d / "n.csv"
         normalise(path, norm)
+        try:
+            try:
+                self._read(norm, source, kind, serial=False)
+            except duckdb.Error as e:
+                if "parallel=false" not in str(e):
+                    raise
+                # Quoted newlines (multi-line comment fields) defeat the parallel reader.
+                self._read(norm, source, kind, serial=True)
+        except Exception as e:
+            self.log.append({"source": source, "error": str(e)[:1000]})
+        finally:
+            norm.unlink(missing_ok=True)
+
+    def _read(self, norm, source, kind, serial):
         names = None
         m = SPLIT.match(Path(source).name)
-        series = (str(Path(source).parent), m.group(1).lower()) if m else None
+        series = m.group(1).lower() if m else None
         try:
             if m and int(m.group(2)) > 1 and "location-long" not in first_line(norm):
                 names = self.headers.get(series)
                 if not names:
                     raise ValueError("split part with no header, and no part 1 read")
-            rel = csv_rel(norm, names)
+            rel = csv_rel(norm, names, serial)
             cols = [c for (c,) in self.con.execute(
                 f"SELECT column_name FROM (DESCRIBE SELECT * FROM {rel})").fetchall()]
             if m and int(m.group(2)) == 1:
@@ -186,11 +201,9 @@ class Package:
                              f"TO '{part}' (FORMAT parquet, COMPRESSION zstd)")
             n = self.con.execute(f"SELECT count(*) FROM '{part}'").fetchone()[0]
             self.parts[kind].append(part)
-            self.log.append({"source": source, "kind": kind, "rows": n})
-        except Exception as e:
+            self.log.append({"source": source, "kind": kind, "rows": n, **({"serial": True} if serial else {})})
+        except ValueError as e:
             self.log.append({"source": source, "error": str(e)[:1000]})
-        finally:
-            norm.unlink(missing_ok=True)
 
     def types(self, rel, cols):
         """One lossless type per column, from one pass over the text values."""
