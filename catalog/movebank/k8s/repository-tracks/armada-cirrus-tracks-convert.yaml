@@ -1,0 +1,74 @@
+# HAND-ROLLED (#1223): the track lines (mdr-1223/tracks.py, as in mdr-1223/tracks.yaml) and their convert
+# (cng-convert-to-parquet, as in repository-tracks-convert.yaml) are one long pod each, and NRP preempts
+# such pods at opportunistic priority, so both run in one pod on cirrus Armada, which cng-datasets
+# cannot target for a step. The input is the rebuilt repository-locations.parquet, read from the
+# cirrus handoff that armada-cirrus-merge-convert.yaml wrote; the output, repository-tracks.parquet with
+# its sha256 and feature count, goes to the handoff for repository-tracks-cirrus-copy.yaml.
+# Submit: armadactl -c cirrus submit armada-cirrus-tracks-convert.yaml
+queue: cboettig
+jobSetId: movebank-mdr-1223-tracks-convert-1
+jobs:
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: SHA, value: 46bf2fa359bff4571b368faf66a89c55a6c63690}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 27GiB}
+      - {name: DUCKDB_TEMP, value: /work/duck}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-tracks
+        mkdir -p /work/duck /work/out /work/parts && cd /work
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/tracks-convert-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        curl -fsSL -o tracks.py "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/catalog/movebank/k8s/mdr-1223/tracks.py"
+        rclone copy rustfs:public-armada/cboettig/movebank-mdr-1223-locations/ /work/in/ --include 'repository-locations.parquet*'
+        (cd /work/in && sha256sum -c repository-locations.parquet.sha256)
+        # tracks.py reads S3 only when given AWS keys; the rustfs key is for the handoff.
+        env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL           python3 -I tracks.py /work/in/repository-locations.parquet /work/parts
+        rm /work/in/repository-locations.parquet
+        python3 -I - <<'PY'
+        import duckdb
+        c = duckdb.connect(); c.execute("LOAD spatial; SET memory_limit='27GiB'; SET temp_directory='/work/duck'; SET threads=8; SET preserve_insertion_order=false")
+        c.execute("COPY (SELECT * FROM read_parquet('/work/parts/*.parquet')) "
+                  "TO '/work/tracks.parquet' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 2000)")
+        print(c.execute("SELECT count(*) animals, count(DISTINCT package) packages, sum(n_locations) locations, "
+                        "sum(n_pieces) pieces, sum(ST_NPoints(geom)) vertices FROM '/work/tracks.parquet'").fetchall())
+        PY
+        N=$(python3 -I -c "import duckdb; print(duckdb.connect().execute(\"SELECT count(*) FROM '/work/tracks.parquet'\").fetchone()[0])")
+        echo "tracks $N"
+        env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL           cng-convert-to-parquet /work/tracks.parquet /work/out/repository-tracks.parquet             --row-group-size 2000 --expect-features "$N" --no-spatial-order
+        (cd /work/out && sha256sum repository-tracks.parquet > repository-tracks.parquet.sha256 && echo "$N" > features.txt)
+        rclone copy /work/out/ rustfs:public-armada/cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "8", memory: 32Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "8", memory: 32Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 200Gi}}
