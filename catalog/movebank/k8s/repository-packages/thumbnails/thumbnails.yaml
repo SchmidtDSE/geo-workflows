@@ -30,7 +30,7 @@ spec:
       - name: draw
         image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
         env:
-        - {name: SHA, value: PINNED}
+        - {name: SHA, value: c09eba299bb94331ba82e29ea89cdf0d6964d0a4}
         - {name: DRY_RUN, value: "0"}
         - {name: KEYS, value: ""}
         volumeMounts:
