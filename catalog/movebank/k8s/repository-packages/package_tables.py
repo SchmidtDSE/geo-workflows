@@ -217,11 +217,14 @@ class Package:
                 f"count(*) FILTER (WHERE {v} IS NOT NULL AND TRY_CAST({v} AS DOUBLE) IS NULL) AS f{i}",
                 f"count(*) FILTER (WHERE {v} IS NOT NULL AND lower({v}) NOT IN ('true', 'false')) AS b{i}",
                 f"count(*) FILTER (WHERE {v} IS NOT NULL AND TRY_CAST({v} AS TIMESTAMP) IS NULL) AS t{i}",
+                f"approx_count_distinct({v}) AS a{i}",
             ]
         row = self.con.execute(f"SELECT {', '.join(checks)} FROM {rel}").fetchone()
         out = {}
+        self.approx = {}
         for i, c in enumerate(cols):
-            n, bad_i, bad_f, bad_b, bad_t = row[5 * i:5 * i + 5]
+            n, bad_i, bad_f, bad_b, bad_t, approx = row[6 * i:6 * i + 6]
+            self.approx[c] = approx
             if c == "source_file" or n == 0:
                 out[c] = "VARCHAR"
             elif bad_i == 0:
@@ -261,9 +264,18 @@ class Package:
             src = rel
         self.con.execute(f"COPY (SELECT {', '.join(sel)} FROM {src}) TO '{out}' "
                          f"(FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)")
+        # Distinct values of the low-cardinality columns, for the STAC's coded-column lists.
+        few = [c for c in cols if c != "source_file" and 0 < self.approx[c] <= 60]
+        values = {}
+        if few:
+            row = self.con.execute("SELECT " + ", ".join(
+                f"list(DISTINCT CAST({q(c)} AS VARCHAR) ORDER BY CAST({q(c)} AS VARCHAR)) FILTER (WHERE {q(c)} IS NOT NULL)"
+                for c in few) + f" FROM '{out}'").fetchone()
+            values = {c: v for c, v in zip(few, row) if v is not None and len(v) <= 50}
         info = {"rows": self.con.execute(f"SELECT count(*) FROM '{out}'").fetchone()[0],
-                "columns": [{"name": c, "type": t[c]} for c in cols],
-                "file:size": out.stat().st_size, "file:checksum": sha256(out)}
+                "columns": [{"name": c, "type": t[c], **({"values": values[c]} if c in values else {})} for c in cols],
+                "file:size": out.stat().st_size, "file:checksum": sha256(out),
+                "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         if kind == "event":
             info["columns"] = [{"name": "_cng_fid", "type": "BIGINT"}] + info["columns"] + [
                 {"name": "geom", "type": "GEOMETRY"}]
