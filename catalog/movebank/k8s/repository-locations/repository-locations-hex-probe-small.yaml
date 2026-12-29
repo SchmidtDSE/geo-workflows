@@ -1,0 +1,91 @@
+# DEVIATION from generated output (#1223): a probe of one hex chunk (191) at default priority with
+# 1 CPU and 2Gi, inside NRP's usage policy without a measured-use annotation, and DuckDB capped at
+# 1400MiB so it spills to disk rather than pass the limit. It measures whether the chunks fit and how
+# long they take, before the remaining chunks run this way instead of being preempted at opportunistic.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: repository-locations-hex-probe-small
+  namespace: geo-workflows
+  labels:
+    k8s-app: repository-locations-hex
+spec:
+  completions: 1
+  parallelism: 1
+  completionMode: Indexed
+  backoffLimitPerIndex: 2
+  maxFailedIndexes: 1
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata:
+      labels:
+        k8s-app: repository-locations-hex
+    spec:
+      restartPolicy: Never
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: feature.node.kubernetes.io/pci-10de.present
+                operator: NotIn
+                values: ['true']
+      containers:
+      - name: hex-task
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: TMPDIR
+          value: /tmp
+        - name: BUCKET
+          value: public-movebank
+        - name: DATASET
+          value: repository-locations
+        - name: DUCKDB_MEMORY_LIMIT
+          value: 1400MiB
+        - name: CHUNKS
+          value: "191"
+        - name: CNG_POD_CPU
+          value: '1'
+        command:
+        - bash
+        - -c
+        - |-
+          set -e
+          read -ra C <<< "$CHUNKS"; CHUNK=${C[$JOB_COMPLETION_INDEX]}; echo "chunk $CHUNK"
+          cng-datasets vector --input s3://public-movebank/repository-locations.parquet --output s3://public-movebank/repository-locations/chunks --chunk-id ${CHUNK} --chunk-size 2500000 --intermediate-chunk-size 10 --resolution 10 --parent-resolutions 9,8,0
+        resources:
+          requests:
+            cpu: '1'
+            memory: 2Gi
+            ephemeral-storage: 10Gi
+          limits:
+            cpu: '1'
+            memory: 2Gi
+            ephemeral-storage: 10Gi
