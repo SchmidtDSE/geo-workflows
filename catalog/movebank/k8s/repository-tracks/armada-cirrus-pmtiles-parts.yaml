@@ -1,0 +1,490 @@
+# HAND-ROLLED (#1223): the 8 high-zoom (7-11) PMTiles parts of repository-tracks-pmtiles-parts.yaml, one
+# cirrus Armada job each, with the same commands. On 2026-12-29 NRP had no node for the 4-CPU 16Gi
+# opportunistic pods (all 8 Pending for 74 minutes), and cng-datasets cannot send a step to another
+# cluster. Each job reads the tracks from NRP anonymously over HTTPS and writes its part with a sha256
+# to cirrus's public handoff; repository-tracks-pmtiles-parts-cirrus-copy.yaml copies them into
+# repository-tracks/pmtiles-parts/ for repository-tracks-pmtiles-merge.yaml.
+# Submit: armadactl -c cirrus submit armada-cirrus-pmtiles-parts.yaml
+queue: cboettig
+jobSetId: movebank-mdr-1223-pmtiles-parts-1
+jobs:
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: INDEX, value: "0"}
+      - {name: TMPDIR, value: /work}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-parts
+        PART=part-$(printf %05d $INDEX)
+        mkdir -p /work/out && cd /work
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$PART-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        echo "node $NODE_NAME $PART"; grep -m1 'model name' /proc/cpuinfo; date -u
+        curl -fL --retry 5 -o /work/tracks.parquet https://s3-west.nrp-nautilus.io/public-movebank/repository-tracks.parquet
+        env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+          cng-datasets pmtiles-chunk --input /work/tracks.parquet --output /work/$PART.parquet --chunks 8 --index $INDEX
+        rm /work/tracks.parquet
+        if [ ! -f /work/$PART.parquet ]; then
+          touch /work/out/$PART.empty
+        else
+          ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /work/$PART.geojsonl /work/$PART.parquet
+          rm /work/$PART.parquet
+          export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+          ulimit -n 65536 || true
+          tippecanoe -t /work -o /work/out/$PART.pmtiles -l repository-tracks -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force --no-tile-size-limit -Z 7 -z 11 /work/$PART.geojsonl
+          cng-datasets pmtiles-check /work/out/$PART.pmtiles
+          (cd /work/out && sha256sum $PART.pmtiles > $PART.pmtiles.sha256)
+        fi
+        rclone copy /work/out/ rustfs:public-armada/cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 100Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: INDEX, value: "1"}
+      - {name: TMPDIR, value: /work}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-parts
+        PART=part-$(printf %05d $INDEX)
+        mkdir -p /work/out && cd /work
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$PART-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        echo "node $NODE_NAME $PART"; grep -m1 'model name' /proc/cpuinfo; date -u
+        curl -fL --retry 5 -o /work/tracks.parquet https://s3-west.nrp-nautilus.io/public-movebank/repository-tracks.parquet
+        env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+          cng-datasets pmtiles-chunk --input /work/tracks.parquet --output /work/$PART.parquet --chunks 8 --index $INDEX
+        rm /work/tracks.parquet
+        if [ ! -f /work/$PART.parquet ]; then
+          touch /work/out/$PART.empty
+        else
+          ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /work/$PART.geojsonl /work/$PART.parquet
+          rm /work/$PART.parquet
+          export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+          ulimit -n 65536 || true
+          tippecanoe -t /work -o /work/out/$PART.pmtiles -l repository-tracks -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force --no-tile-size-limit -Z 7 -z 11 /work/$PART.geojsonl
+          cng-datasets pmtiles-check /work/out/$PART.pmtiles
+          (cd /work/out && sha256sum $PART.pmtiles > $PART.pmtiles.sha256)
+        fi
+        rclone copy /work/out/ rustfs:public-armada/cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 100Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: INDEX, value: "2"}
+      - {name: TMPDIR, value: /work}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-parts
+        PART=part-$(printf %05d $INDEX)
+        mkdir -p /work/out && cd /work
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$PART-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        echo "node $NODE_NAME $PART"; grep -m1 'model name' /proc/cpuinfo; date -u
+        curl -fL --retry 5 -o /work/tracks.parquet https://s3-west.nrp-nautilus.io/public-movebank/repository-tracks.parquet
+        env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+          cng-datasets pmtiles-chunk --input /work/tracks.parquet --output /work/$PART.parquet --chunks 8 --index $INDEX
+        rm /work/tracks.parquet
+        if [ ! -f /work/$PART.parquet ]; then
+          touch /work/out/$PART.empty
+        else
+          ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /work/$PART.geojsonl /work/$PART.parquet
+          rm /work/$PART.parquet
+          export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+          ulimit -n 65536 || true
+          tippecanoe -t /work -o /work/out/$PART.pmtiles -l repository-tracks -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force --no-tile-size-limit -Z 7 -z 11 /work/$PART.geojsonl
+          cng-datasets pmtiles-check /work/out/$PART.pmtiles
+          (cd /work/out && sha256sum $PART.pmtiles > $PART.pmtiles.sha256)
+        fi
+        rclone copy /work/out/ rustfs:public-armada/cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 100Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: INDEX, value: "3"}
+      - {name: TMPDIR, value: /work}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-parts
+        PART=part-$(printf %05d $INDEX)
+        mkdir -p /work/out && cd /work
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$PART-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        echo "node $NODE_NAME $PART"; grep -m1 'model name' /proc/cpuinfo; date -u
+        curl -fL --retry 5 -o /work/tracks.parquet https://s3-west.nrp-nautilus.io/public-movebank/repository-tracks.parquet
+        env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+          cng-datasets pmtiles-chunk --input /work/tracks.parquet --output /work/$PART.parquet --chunks 8 --index $INDEX
+        rm /work/tracks.parquet
+        if [ ! -f /work/$PART.parquet ]; then
+          touch /work/out/$PART.empty
+        else
+          ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /work/$PART.geojsonl /work/$PART.parquet
+          rm /work/$PART.parquet
+          export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+          ulimit -n 65536 || true
+          tippecanoe -t /work -o /work/out/$PART.pmtiles -l repository-tracks -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force --no-tile-size-limit -Z 7 -z 11 /work/$PART.geojsonl
+          cng-datasets pmtiles-check /work/out/$PART.pmtiles
+          (cd /work/out && sha256sum $PART.pmtiles > $PART.pmtiles.sha256)
+        fi
+        rclone copy /work/out/ rustfs:public-armada/cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 100Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: INDEX, value: "4"}
+      - {name: TMPDIR, value: /work}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-parts
+        PART=part-$(printf %05d $INDEX)
+        mkdir -p /work/out && cd /work
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$PART-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        echo "node $NODE_NAME $PART"; grep -m1 'model name' /proc/cpuinfo; date -u
+        curl -fL --retry 5 -o /work/tracks.parquet https://s3-west.nrp-nautilus.io/public-movebank/repository-tracks.parquet
+        env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+          cng-datasets pmtiles-chunk --input /work/tracks.parquet --output /work/$PART.parquet --chunks 8 --index $INDEX
+        rm /work/tracks.parquet
+        if [ ! -f /work/$PART.parquet ]; then
+          touch /work/out/$PART.empty
+        else
+          ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /work/$PART.geojsonl /work/$PART.parquet
+          rm /work/$PART.parquet
+          export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+          ulimit -n 65536 || true
+          tippecanoe -t /work -o /work/out/$PART.pmtiles -l repository-tracks -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force --no-tile-size-limit -Z 7 -z 11 /work/$PART.geojsonl
+          cng-datasets pmtiles-check /work/out/$PART.pmtiles
+          (cd /work/out && sha256sum $PART.pmtiles > $PART.pmtiles.sha256)
+        fi
+        rclone copy /work/out/ rustfs:public-armada/cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 100Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: INDEX, value: "5"}
+      - {name: TMPDIR, value: /work}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-parts
+        PART=part-$(printf %05d $INDEX)
+        mkdir -p /work/out && cd /work
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$PART-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        echo "node $NODE_NAME $PART"; grep -m1 'model name' /proc/cpuinfo; date -u
+        curl -fL --retry 5 -o /work/tracks.parquet https://s3-west.nrp-nautilus.io/public-movebank/repository-tracks.parquet
+        env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+          cng-datasets pmtiles-chunk --input /work/tracks.parquet --output /work/$PART.parquet --chunks 8 --index $INDEX
+        rm /work/tracks.parquet
+        if [ ! -f /work/$PART.parquet ]; then
+          touch /work/out/$PART.empty
+        else
+          ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /work/$PART.geojsonl /work/$PART.parquet
+          rm /work/$PART.parquet
+          export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+          ulimit -n 65536 || true
+          tippecanoe -t /work -o /work/out/$PART.pmtiles -l repository-tracks -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force --no-tile-size-limit -Z 7 -z 11 /work/$PART.geojsonl
+          cng-datasets pmtiles-check /work/out/$PART.pmtiles
+          (cd /work/out && sha256sum $PART.pmtiles > $PART.pmtiles.sha256)
+        fi
+        rclone copy /work/out/ rustfs:public-armada/cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 100Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: INDEX, value: "6"}
+      - {name: TMPDIR, value: /work}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-parts
+        PART=part-$(printf %05d $INDEX)
+        mkdir -p /work/out && cd /work
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$PART-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        echo "node $NODE_NAME $PART"; grep -m1 'model name' /proc/cpuinfo; date -u
+        curl -fL --retry 5 -o /work/tracks.parquet https://s3-west.nrp-nautilus.io/public-movebank/repository-tracks.parquet
+        env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+          cng-datasets pmtiles-chunk --input /work/tracks.parquet --output /work/$PART.parquet --chunks 8 --index $INDEX
+        rm /work/tracks.parquet
+        if [ ! -f /work/$PART.parquet ]; then
+          touch /work/out/$PART.empty
+        else
+          ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /work/$PART.geojsonl /work/$PART.parquet
+          rm /work/$PART.parquet
+          export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+          ulimit -n 65536 || true
+          tippecanoe -t /work -o /work/out/$PART.pmtiles -l repository-tracks -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force --no-tile-size-limit -Z 7 -z 11 /work/$PART.geojsonl
+          cng-datasets pmtiles-check /work/out/$PART.pmtiles
+          (cd /work/out && sha256sum $PART.pmtiles > $PART.pmtiles.sha256)
+        fi
+        rclone copy /work/out/ rustfs:public-armada/cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 100Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: INDEX, value: "7"}
+      - {name: TMPDIR, value: /work}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-parts
+        PART=part-$(printf %05d $INDEX)
+        mkdir -p /work/out && cd /work
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$PART-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        echo "node $NODE_NAME $PART"; grep -m1 'model name' /proc/cpuinfo; date -u
+        curl -fL --retry 5 -o /work/tracks.parquet https://s3-west.nrp-nautilus.io/public-movebank/repository-tracks.parquet
+        env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+          cng-datasets pmtiles-chunk --input /work/tracks.parquet --output /work/$PART.parquet --chunks 8 --index $INDEX
+        rm /work/tracks.parquet
+        if [ ! -f /work/$PART.parquet ]; then
+          touch /work/out/$PART.empty
+        else
+          ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /work/$PART.geojsonl /work/$PART.parquet
+          rm /work/$PART.parquet
+          export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+          ulimit -n 65536 || true
+          tippecanoe -t /work -o /work/out/$PART.pmtiles -l repository-tracks -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force --no-tile-size-limit -Z 7 -z 11 /work/$PART.geojsonl
+          cng-datasets pmtiles-check /work/out/$PART.pmtiles
+          (cd /work/out && sha256sum $PART.pmtiles > $PART.pmtiles.sha256)
+        fi
+        rclone copy /work/out/ rustfs:public-armada/cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 100Gi}}
