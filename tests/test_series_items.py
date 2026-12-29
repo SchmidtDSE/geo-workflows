@@ -126,6 +126,21 @@ class GuardAndVerifier(unittest.TestCase):
         self.new["renders"]["old"] = {"assets": ["d-1990-cog"]}
         self.assertEqual(self.codes(self.new), {"render-asset-missing"})
 
+    def test_range_check_measures_the_newest_item(self):
+        _, items = si.convert(coll())
+        asked = []
+        doc = vs.with_newest_item(self.new, load=lambda u: asked.append(u) or items[-1])
+        self.assertEqual(asked, [f"{BASE}/d-2000/d-2000.json"])
+        doc["renders"]["data"]["colormap_name"] = "viridis"
+        seen = []
+        vs.check_render_range(doc, stats=lambda href, nd: seen.append(href) or
+                              {"percentile_2": 0, "percentile_98": 1})
+        self.assertEqual(seen, [f"{BASE}-2000-cog.tif"])
+
+    def test_column_checks_skip_the_item_list(self):
+        self.new["assets"]["items"] = {"roles": ["collection-mirror"]}
+        self.assertEqual(set(vs.without_item_list(self.new)["assets"]), {"d-hex", "thumbnail"})
+
 
 if __name__ == "__main__":
     unittest.main()

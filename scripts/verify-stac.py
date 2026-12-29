@@ -1658,8 +1658,7 @@ THUMBNAIL_TYPES = {"image/png", "image/jpeg", "image/webp"}
 def _series_item_ok(url: str, coll_id: str, asset_keys: set[str]) -> str | None:
     """Why the item at `url` is wrong, or None."""
     try:
-        with urllib.request.urlopen(url, timeout=30) as r:
-            item = json.load(r)
+        item = _get_json(url)
     except Exception as e:
         return f"not readable ({e})"
     if item.get("type") != "Feature" or item.get("collection") != coll_id:
@@ -1667,6 +1666,32 @@ def _series_item_ok(url: str, coll_id: str, asset_keys: set[str]) -> str | None:
     if not asset_keys <= set(item.get("assets") or {}):
         return f"lacks the asset(s) {sorted(asset_keys - set(item.get('assets') or {}))} item_assets declares"
     return None
+
+
+def without_item_list(doc: dict) -> dict:
+    """The collection without its items.parquet: the column checks are about the dataset's
+    tables, and would read the item list's nested fields as undocumented columns."""
+    return {**doc, "assets": {k: a for k, a in (doc.get("assets") or {}).items()
+                              if "collection-mirror" not in (a.get("roles") or [])}}
+
+
+def _get_json(url: str) -> dict:
+    with urllib.request.urlopen(url, timeout=30) as r:
+        return json.load(r)
+
+
+def with_newest_item(doc: dict, load=_get_json) -> dict:
+    """The collection with its newest item's assets added, so a render on an item asset has a
+    COG to measure (#1026). An unreadable item is reported by check_series_items."""
+    links = [l for l in doc.get("links", []) if l.get("rel") == "item"]
+    if not links:
+        return doc
+    self_ = next((l.get("href", "") for l in doc.get("links", []) if l.get("rel") == "self"), "")
+    try:
+        item = load(urllib.parse.urljoin(self_, links[-1].get("href", "")))
+    except Exception:  # noqa: BLE001
+        return doc
+    return {**doc, "assets": {**(item.get("assets") or {}), **(doc.get("assets") or {})}}
 
 
 def check_series_items(doc: dict, item_problem=None) -> list[Finding]:
@@ -3127,6 +3152,7 @@ def verify(source: str, do_data: bool = True, do_recall: bool = True,
         if linted != source:
             os.unlink(linted)
     doc = resolved  # the data-backed checks compare effective columns with the files
+    tables = without_item_list(doc)
 
     if do_data or do_recall:
         client = mcp
@@ -3160,15 +3186,15 @@ def verify(source: str, do_data: bool = True, do_recall: bool = True,
                         ("polygon-row-dup", check_polygon_row_dup),          # #309 §1
                 ):
                     try:
-                        findings.extend(fn(doc, client))
+                        findings.extend(fn(tables, client))
                     except MCPError as e:
                         findings.append(Finding(HARD, "data-check-failed",
                             f"the '{label}' data check could not run ({e}) — this collection "
                             f"is UNVERIFIED for that check, not clean. Re-run it."))
             if do_recall:
-                findings.extend(recall_pass(doc, client))
+                findings.extend(recall_pass(tables, client))
     if do_data:
-        findings.extend(check_render_range(doc))  # TiTiler, not the MCP (#881)
+        findings.extend(check_render_range(with_newest_item(doc)))  # TiTiler, not the MCP (#881)
         findings.extend(check_sibling_docs(doc))  # S3, not the MCP (#1061)
         findings.extend(check_file_size(doc))  # S3 HEADs (#1058)
         findings.extend(check_series_items(doc, _series_item_ok))  # S3 (#1026)
