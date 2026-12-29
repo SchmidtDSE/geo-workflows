@@ -107,14 +107,14 @@ def draw(con, key, countries, out):
         return {"key": key, "drawn": 0}
     start, x0, y0, res = frame(con)
     w, h, r = W * SS, H * SS, res / SS
-    # One row per occupied pixel, coloured by the animal with the most records there.
+    # One row per occupied pixel, coloured by the animal with the most records there (ties: the lower rank).
     px = con.execute(f"""
         WITH rank AS (SELECT animal, row_number() OVER (ORDER BY count(*) DESC, animal) - 1 AS k FROM p GROUP BY 1),
         c AS (SELECT floor((radians((lon - {start} + 720) % 360) * {R} - {x0}) / {r})::BIGINT AS i,
                      floor(({y0} - ln(tan(pi() / 4 + radians(greatest(-85, least(85, lat))) / 2)) * {R}) / {r})::BIGINT AS j,
                      k, count(*) AS n
               FROM p JOIN rank ON p.animal IS NOT DISTINCT FROM rank.animal GROUP BY ALL)
-        SELECT i, j, arg_max(k, n) FROM c WHERE i BETWEEN 0 AND {w - 1} AND j BETWEEN 0 AND {h - 1}
+        SELECT i, j, arg_max(k, n * 1000000 - k) FROM c WHERE i BETWEEN 0 AND {w - 1} AND j BETWEEN 0 AND {h - 1}
         GROUP BY 1, 2""").fetchnumpy()
     i, j, k = (np.asarray(v).astype(int) for v in px.values())
     animals = con.execute("SELECT count(DISTINCT animal) FROM p").fetchone()[0]

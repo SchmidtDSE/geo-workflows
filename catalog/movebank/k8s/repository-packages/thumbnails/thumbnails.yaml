@@ -1,7 +1,10 @@
 # HAND-ROLLED (#1061): the packages have no map tiles, so `cng-datasets vector-thumbnail` has no style to
 # draw. draw_packages.py draws each package's location records; add_thumbnail.py adds the asset to the live
-# collection.json, which goes through stac-publish-guard.py. Each index takes every 8th package.
+# collection.json, which goes through stac-publish-guard.py. Each index takes every 16th package.
 # Scripts are fetched at a pinned commit; no ConfigMap. Run after repository-packages-publish-stac.
+#
+# The images are those reviewed in the PR: a redrawn image whose checksum is not in thumbnails.sha256 stops
+# the index before it uploads anything.
 #
 # DRY_RUN=1 uploads nothing and prints a tar of the images between BEGIN and END. KEYS limits the packages.
 #   kubectl create -n geo-workflows -f catalog/movebank/k8s/repository-packages/thumbnails/thumbnails.yaml
@@ -13,8 +16,8 @@ metadata:
   labels: {k8s-app: movebank-package-thumbnails}
 spec:
   completionMode: Indexed
-  completions: 8
-  parallelism: 8
+  completions: 16
+  parallelism: 16
   backoffLimitPerIndex: 2
   ttlSecondsAfterFinished: 10800
   template:
@@ -41,13 +44,13 @@ spec:
           DS=nrp:public-movebank/repository-packages
           RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
           mkdir -p /tmp/w/new && cd /tmp/w
-          for f in draw_packages.py add_thumbnail.py; do
+          for f in draw_packages.py add_thumbnail.py thumbnails.sha256; do
             curl -fsSL "$RAW/catalog/movebank/k8s/repository-packages/thumbnails/$f" -o $f
           done
           curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o guard.py
           rclone copyto nrp:public-naturalearth/admin-0-countries.parquet countries.parquet $R
           rclone copyto $DS/catalog.json catalog.json $R
-          export N=8
+          export N=16
           mine=$(python3 - <<'PY'
           import json, os
           keys = os.environ["KEYS"].split() or sorted(
@@ -61,6 +64,7 @@ spec:
             echo BEGIN; tar cf - -C png . | base64 -w 1000; echo END
             exit 0
           fi
+          (cd png && for k in $mine; do grep -F "  $k.png" ../thumbnails.sha256; done | sha256sum --strict -c - | tail -1)
           # Every collection passes the guard before anything is uploaded.
           for k in $mine; do
             rclone copyto $DS/$k/collection.json live.json $R
