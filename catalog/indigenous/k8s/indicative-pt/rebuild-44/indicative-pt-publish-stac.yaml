@@ -1,0 +1,71 @@
+# HAND-ROLLED: the generator does not write STAC (#44, #1061). After the convert and pmtiles jobs:
+# builds the default style (by Category) and the thumbnail, updates the live collection with
+# set_stac.py, and uploads the style, thumbnail, README and collection through the publish guard.
+# The script is fetched at a pinned commit; no ConfigMap.
+#
+# DRY_RUN=1 uploads nothing and prints a tar of the files between BEGIN/END markers, to run
+# scripts/verify-stac.py --no-data on the collection first.
+#   kubectl create -n geo-workflows -f catalog/indigenous/k8s/indicative-pt/rebuild-44/indicative-pt-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: indicative-pt-publish-stac-
+  namespace: geo-workflows
+  labels: {k8s-app: indicative-pt-publish-stac}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: indicative-pt-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1200
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: PINNED}
+        - {name: DRY_RUN, value: "0"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          L=nrp:public-indigenous/landmark
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/w && cd /tmp/w
+          curl -fsSL "$RAW/catalog/indigenous/k8s/indicative-pt/rebuild-44/set_stac.py" -o set_stac.py
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o guard.py
+          rclone copyto $L/indicative-pt.parquet indicative-pt.parquet $R
+          rclone copyto $L/indicative-pt.pmtiles indicative-pt.pmtiles $R
+          rclone copyto $L/indicative-pt/collection.json live.json $R
+          cng-datasets style https://s3-west.nrp-nautilus.io/public-indigenous/landmark/indicative-pt.pmtiles \
+            --parquet indicative-pt.parquet --output style.json \
+            --column Category --kind categorical --title "Indicative areas points" --label "category" \
+            --why "The category separates Indigenous communities from the locations of peoples living in isolation." \
+            --colors '{"Indicative":"#4e79a7","Isolated Indigenous peoples":"#b5532a"}' \
+            --labels '{"Indicative":"Indigenous community","Isolated Indigenous peoples":"Isolated Indigenous peoples"}' \
+            --tooltip Name,Ethncty_1,Country,Category
+          cng-datasets vector-thumbnail --style style.json --parquet indicative-pt.parquet --output thumbnail.png
+          python3 set_stac.py live.json /tmp/w /tmp/out
+          python3 guard.py /tmp/out/collection.json live.json
+          cp style.json thumbnail.png /tmp/out/
+          if [ "$DRY_RUN" = 1 ]; then
+            echo BEGIN; tar czf - -C /tmp/out . | base64 -w 1000; echo END
+            exit 0
+          fi
+          rclone copyto style.json $L/indicative-pt/styles/indicative-pt-category.json $R
+          rclone copyto thumbnail.png $L/indicative-pt/thumbnail.png $R
+          rclone copyto /tmp/out/README.md $L/indicative-pt/README.md $R
+          rclone copyto /tmp/out/collection.json $L/indicative-pt/collection.json $R
+          echo PUBLISHED
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 1Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
