@@ -40,6 +40,16 @@ OURS = {
     "source_file": "Name of the package file the row was read from (for a file inside a zip, the zip name and the file name).",
     "geom": "The location as a point (longitude and latitude, OGC:CRS84). Empty where the longitude or latitude is outside the valid range.",
 }
+# Notes added to the dictionary's definitions where it leaves a reader guessing what the values are.
+NOTES = {
+    "habitat": "Free text as the study owners wrote it.",
+    "habitat-according-to": "Free text as the study owners wrote it.",
+    "behavior-according-to": "Free text as the study owners wrote it.",
+    "data-decoding-software": "Free text as the study owners wrote it.",
+    "gsm:mcc-mnc": "Each value is a unique identifier of a mobile network operator in the ITU-T E.212 numbering plan.",
+    "sigfox:country": "The values are ISO 3166-1 numeric country codes (for example 276 = Germany, 250 = France).",
+}
+CODED = re.compile(r"\bcategor|class code\b|code\b", re.I)  # as lint-stac-categorical.py reads a description
 NOT_IN_DICTIONARY = ("A column the study owners named themselves; it is not in the Movebank Attribute Dictionary. "
                      "The package's README file, at its DOI, may explain it.")
 
@@ -70,8 +80,12 @@ def describe(col, voc):
         return OURS[col]
     for k in (norm(col), norm(col.split(":", 1)[-1]), norm(col.replace("-date", "-timestamp"))):
         if k in voc:
-            return voc[k]
+            return voc[k] + (" " + NOTES[col] if col in NOTES else "")
     return NOT_IN_DICTIONARY
+
+
+def typed(v, ty):
+    return int(v) if ty == "BIGINT" else float(v) if ty == "DOUBLE" else (v == "true") if ty == "BOOLEAN" else v
 
 
 def strip_html(s):
@@ -127,10 +141,23 @@ def collection(p, t, voc, accessed):
     desc.append(f"Downloaded from the Movebank Data Repository on {accessed[:10]}; the repository publishes no "
                 f"edition label. Package files: {files}.")
 
-    cols = {}
+    cols, measured = {}, {}
     for c in loc["columns"] + (ref["columns"] if ref else []):
         cols.setdefault(c["name"], c["type"])
-    dict_cols = [{"name": c, "type": STAC_TYPE[ty], "description": describe(c, voc)} for c, ty in cols.items()]
+        if "values" in c:
+            measured.setdefault(c["name"], set()).update(typed(v, c["type"]) for v in c["values"])
+    dict_cols = []
+    for c, ty in cols.items():
+        e = {"name": c, "type": STAC_TYPE[ty], "description": describe(c, voc)}
+        # A coded column carries its values, as measured; a controlled-list column with no value
+        # in this package carries an empty list.
+        free_text = NOTES.get(c, "").startswith("Free text")
+        if c not in OURS and not free_text and (CODED.search(e["description"]) or re.search(r"(num|code|class)$", c, re.I)):
+            if c in measured:
+                e["values"] = sorted(measured[c], key=str)
+            elif "controlled list" in e["description"]:
+                e["values"] = []
+        dict_cols.append(e)
     asset_cols = lambda info: [{"name": c["name"], "type": STAC_TYPE[c["type"]]} for c in info["columns"]]
 
     assets = {
