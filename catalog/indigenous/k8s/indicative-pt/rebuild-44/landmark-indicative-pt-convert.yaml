@@ -1,0 +1,90 @@
+# Generation command: cng-datasets workflow --dataset landmark/indicative-pt --source-url https://s3-west.nrp-nautilus.io/public-indigenous/raw/Indicative_v202509/LandMark_Indicative_pt_public_v202509.shp --bucket public-indigenous --namespace geo-workflows --h3-resolution 10 --parent-resolutions "9,8,0" --row-group-size 2000 --convert-memory 2Gi --convert-storage 5Gi --pmtiles-memory 2Gi --hex-memory 4Gi --expect-features 2062
+# Only the convert and pmtiles steps are kept: no hex is planned for this layer (#44).
+# DEVIATION from generated output (#44): 1 CPU and 2Gi at default priority. The layer is 2,062 points, and
+# opportunistic pods were stopped before they started; the generator has no CPU flag for these steps.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: landmark-indicative-pt-convert-2d
+  namespace: geo-workflows
+  labels:
+    k8s-app: landmark-indicative-pt-convert
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata:
+      labels:
+        k8s-app: landmark-indicative-pt-convert
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: convert-task
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: BUCKET
+          value: public-indigenous
+        - name: DUCKDB_MEMORY_LIMIT
+          value: 1500MiB
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -e
+          # DEVIATION from generated output (#44): the source has Z and M values, and the tool's own
+          # flattening renames the source id OGC_FID, a published column, to fid. Flatten it first.
+          ogr2ogr -dim XY -lco ENCODING=UTF-8 /tmp/flat.shp \
+            /vsicurl/https://s3-west.nrp-nautilus.io/public-indigenous/raw/Indicative_v202509/LandMark_Indicative_pt_public_v202509.shp
+          cng-convert-to-parquet /tmp/flat.shp \
+            s3://public-indigenous/landmark/indicative-pt.parquet \
+            --row-group-size 2000 \
+            --expect-features 2062
+        resources:
+          requests:
+            cpu: '1'
+            memory: 2Gi
+            ephemeral-storage: 5Gi
+          limits:
+            cpu: '1'
+            memory: 2Gi
+            ephemeral-storage: 5Gi
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: feature.node.kubernetes.io/pci-10de.present
+                operator: NotIn
+                values:
+                - 'true'
