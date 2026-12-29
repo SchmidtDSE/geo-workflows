@@ -1,7 +1,7 @@
 # DEVIATION from generated output (#1223): priorityClassName opportunistic, 8Gi, no GPU-node affinity, and a
 # gap-fill of the 175 chunks repository-locations-hex-2 had not written (index i builds chunk CHUNKS[i]).
 # hex-2 carried the generator's required "not a GPU node" affinity, which shut out 162 of 541 nodes while NRP
-# was full; opportunistic pods may use idle GPU-node CPU (nrp-kubernetes skill), and a started Job's
+# was full (datasets#421); opportunistic pods may use idle GPU-node CPU (nrp-kubernetes skill), and a started Job's
 # affinity cannot be changed, so hex-2 is suspended after 17 chunks.
 apiVersion: batch/v1
 kind: Job

@@ -1,5 +1,5 @@
 # DEVIATION from generated output (#1223): renamed -2 for the rebuild, and no GPU-node affinity: the
-# generator requires a non-GPU node, which opportunistic pods need not (nrp-kubernetes skill).
+# generator requires a non-GPU node, which opportunistic pods need not (nrp-kubernetes skill; datasets#421).
 apiVersion: batch/v1
 kind: Job
 metadata:
