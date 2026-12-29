@@ -5,7 +5,8 @@
 
 WORK holds indicative-pt.parquet, indicative-pt.pmtiles, style.json and thumbnail.png. Writes
 OUT/collection.json and OUT/README.md: the PMTiles asset and link, the default style, the thumbnail,
-the measured extent and types, and descriptions that no longer say the tiles are unavailable.
+the measured extent and types, and the descriptions. The tiles, style and thumbnail leave out the
+locations of isolated Indigenous peoples; the GeoParquet keeps them.
 """
 import gzip
 import hashlib
@@ -21,13 +22,16 @@ BASE = "https://s3-west.nrp-nautilus.io/public-indigenous/landmark"
 SELF = f"{BASE}/indicative-pt/collection.json"
 FILE_EXT = "https://stac-extensions.github.io/file/v2.1.0/schema.json"
 LINK_EXT = "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
-STYLE = "indicative-pt-category"
+STYLE = "indicative-pt-ethncty-1"
+RETIRED_STYLE = "style-indicative-pt-category"  # coloured the isolated peoples' locations
 DESCRIPTION = (
     "Point locations of Indigenous communities and peoples in South America whose land boundaries "
     "LandMark does not map. {n:,} points in seven countries, of two kinds: {ind:,} Indigenous communities "
     "in Argentina, from the Instituto Nacional de Asuntos Indígenas (category Indicative), and {iso} "
     "locations of isolated Indigenous peoples in Brazil, Peru, Bolivia, Colombia, Venezuela and "
-    "Ecuador, from members of the RAISG network (category Isolated Indigenous peoples). Use with "
+    "Ecuador, from members of the RAISG network (category Isolated Indigenous peoples). The map "
+    "tiles, default style and thumbnail show the communities in Argentina only: the locations of peoples "
+    "living in isolation are left out of them to protect those peoples, and are in the GeoParquet. Use with "
     "indicative-poly for the full indicative layer. The points carry no area: Area_Ofcl is 0 in "
     "every row and does not mean a measured area of zero. There is no H3 hex version of this layer. "
     "Data version: September 2025 (v202509). Source: LandMark (https://landmarkmap.org). License: "
@@ -98,12 +102,15 @@ def main(live, work, out):
     a["indicative-pt-pmtiles"] = {
         "href": f"{BASE}/indicative-pt.pmtiles", "type": "application/vnd.pmtiles",
         "title": "Indicative Areas Point PMTiles (vector tiles)", "roles": ["data", "visual"],
-        "description": "Vector tiles of the points for web maps, with the same attributes.",
+        "description": (f"Vector tiles of the {ind:,} Indigenous communities in Argentina, for web maps. The {iso} "
+                        "locations of isolated Indigenous peoples are left out."),
         "vector:layers": ["indicative-pt"], "created": now, "table:columns": tile_fields(pm), **facts(pm)}
+    a.pop(RETIRED_STYLE, None)
     style = json.load(open(f"{work}/style.json"))
+    assert "solated" not in json.dumps(style)
     a[f"style-{STYLE}"] = {
         "href": f"{BASE}/indicative-pt/styles/{STYLE}.json", "type": "application/vnd.mapbox.style+json",
-        "title": "Indicative areas points by category", "description": style["metadata"]["description"],
+        "title": "Indigenous communities in Argentina by people", "description": style["metadata"]["description"],
         "roles": ["style", "default"], **facts(f"{work}/style.json")}
     a["thumbnail"] = {
         "href": f"{BASE}/indicative-pt/thumbnail.png", "type": "image/png", "roles": ["thumbnail"],
