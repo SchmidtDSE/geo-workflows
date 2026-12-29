@@ -128,8 +128,8 @@ def first_line(path):
         return f.readline(100000).decode("utf-8", "replace")
 
 
-def csv_rel(path, names=None, serial=False):
-    opts = CSV + (", parallel=false" if serial else "")
+def csv_rel(path, names=None, serial=False, encoding=None):
+    opts = CSV + (", parallel=false" if serial else "") + (f", encoding='{encoding}'" if encoding else "")
     if names:
         cols = ", ".join("'" + c.replace("'", "''") + "'" for c in names)
         return f"read_csv('{path}', header=false, names=[{cols}], {opts})"
@@ -162,19 +162,28 @@ class Package:
         norm = self.d / "n.csv"
         normalise(path, norm)
         try:
-            try:
-                self._read(norm, source, kind, serial=False)
-            except duckdb.Error as e:
-                if "parallel=false" not in str(e):
-                    raise
-                # Quoted newlines (multi-line comment fields) defeat the parallel reader.
-                self._read(norm, source, kind, serial=True)
+            # Quoted newlines (multi-line comment fields) defeat the parallel reader; a few files are
+            # Latin-1, not UTF-8 (move.377). Try the plain read, then each fix the error asks for.
+            serial, encoding = False, None
+            for _ in range(3):
+                try:
+                    self._read(norm, source, kind, serial, encoding)
+                    break
+                except duckdb.Error as e:
+                    if "parallel=false" in str(e) and not serial:
+                        serial = True
+                    elif "not utf-8 encoded" in str(e) and not encoding:
+                        encoding = "latin-1"
+                    else:
+                        raise
+            else:
+                raise RuntimeError("read failed after the serial and Latin-1 retries")
         except Exception as e:
             self.log.append({"source": source, "error": str(e)[:1000]})
         finally:
             norm.unlink(missing_ok=True)
 
-    def _read(self, norm, source, kind, serial):
+    def _read(self, norm, source, kind, serial, encoding):
         names = None
         m = SPLIT.match(Path(source).name)
         series = m.group(1).lower() if m else None
@@ -183,7 +192,7 @@ class Package:
                 names = self.headers.get(series)
                 if not names:
                     raise ValueError("split part with no header, and no part 1 read")
-            rel = csv_rel(norm, names, serial)
+            rel = csv_rel(norm, names, serial, encoding)
             cols = [c for (c,) in self.con.execute(
                 f"SELECT column_name FROM (DESCRIBE SELECT * FROM {rel})").fetchall()]
             if m and int(m.group(2)) == 1:
@@ -204,7 +213,8 @@ class Package:
                              f"TO '{part}' (FORMAT parquet, COMPRESSION zstd)")
             n = self.con.execute(f"SELECT count(*) FROM '{part}'").fetchone()[0]
             self.parts[kind].append(part)
-            self.log.append({"source": source, "kind": kind, "rows": n, **({"serial": True} if serial else {})})
+            self.log.append({"source": source, "kind": kind, "rows": n, **({"serial": True} if serial else {}),
+                             **({"encoding": encoding} if encoding else {})})
         except ValueError as e:
             self.log.append({"source": source, "error": str(e)[:1000]})
 
