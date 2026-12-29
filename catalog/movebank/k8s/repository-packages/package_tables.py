@@ -17,13 +17,15 @@ raw/mdr/<key>/_TABLES. A package with _TABLES is skipped, so the job can be reru
 
 Which files to read comes from profile.json (stage_extract.py). A file staging could not read is
 tried again, unless it is a later part of a split series whose first part is not an event table
-(acceleration, barometer, magnetometer). Line endings are normalised first: a file with an LF header
-and CRLF rows defeats DuckDB's dialect detection (move.258).
+(acceleration, barometer, magnetometer). Each CSV is normalised to UTF-8 with LF line endings first:
+a file with an LF header and CRLF rows defeats DuckDB's dialect detection (move.258), and one is a
+Mac OS 9 export, Mac Roman with bare CR line endings (move.377).
 
 Columns are read as text and then typed per package: BIGINT, DOUBLE, BOOLEAN or TIMESTAMP when every
 non-empty value converts (a BIGINT must also print back unchanged, so identifiers with leading zeros
 stay text; a DOUBLE must have none either), otherwise VARCHAR. Empty strings become NULL.
 """
+import codecs
 import hashlib
 import json
 import os
@@ -111,16 +113,33 @@ def wanted(profile):
 
 
 def normalise(src, dst):
-    """Copy a CSV with CRLF line endings turned into LF (only at line ends)."""
-    with open(src, "rb") as f, open(dst, "wb") as g:
-        prev = b""
+    """Copy a CSV as UTF-8 with LF line endings. CRLF and bare CR (classic Mac OS) both become LF.
+    A file that is not valid UTF-8 is transcoded: from Mac Roman when its lines end in bare CR (the
+    Mac OS 9 export move.377 is), otherwise from Windows-1252. Returns the source encoding."""
+    dec = codecs.getincrementaldecoder("utf-8")()
+    lf = cr = 0
+    ok = True
+    with open(src, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 22), b""):
-            chunk = prev + chunk
-            prev = b""
-            if chunk.endswith(b"\r"):
-                chunk, prev = chunk[:-1], b"\r"
-            g.write(chunk.replace(b"\r\n", b"\n"))
-        g.write(prev)
+            lf += chunk.count(b"\n")
+            cr += chunk.count(b"\r")
+            if ok:
+                try:
+                    dec.decode(chunk)
+                except UnicodeDecodeError:
+                    ok = False
+    enc = "utf-8" if ok else ("mac_roman" if cr and not lf else "cp1252")
+    dec = codecs.getincrementaldecoder(enc)()
+    with open(src, "rb") as f, open(dst, "w", encoding="utf-8", newline="") as g:
+        prev = ""
+        for chunk in iter(lambda: f.read(1 << 22), b""):
+            text = prev + dec.decode(chunk)
+            prev = ""
+            if text.endswith("\r"):
+                text, prev = text[:-1], "\r"
+            g.write(text.replace("\r\n", "\n").replace("\r", "\n"))
+        g.write((prev + dec.decode(b"", final=True)).replace("\r", "\n"))
+    return enc
 
 
 def first_line(path):
@@ -128,8 +147,8 @@ def first_line(path):
         return f.readline(100000).decode("utf-8", "replace")
 
 
-def csv_rel(path, names=None, serial=False, encoding=None):
-    opts = CSV + (", parallel=false" if serial else "") + (f", encoding='{encoding}'" if encoding else "")
+def csv_rel(path, names=None, serial=False):
+    opts = CSV + (", parallel=false" if serial else "")
     if names:
         cols = ", ".join("'" + c.replace("'", "''") + "'" for c in names)
         return f"read_csv('{path}', header=false, names=[{cols}], {opts})"
@@ -160,30 +179,21 @@ class Package:
 
     def read_csv(self, path, source, kind):
         norm = self.d / "n.csv"
-        normalise(path, norm)
+        enc = normalise(path, norm)
         try:
-            # Quoted newlines (multi-line comment fields) defeat the parallel reader; a few files are
-            # Latin-1, not UTF-8 (move.377). Try the plain read, then each fix the error asks for.
-            serial, encoding = False, None
-            for _ in range(3):
-                try:
-                    self._read(norm, source, kind, serial, encoding)
-                    break
-                except duckdb.Error as e:
-                    if "parallel=false" in str(e) and not serial:
-                        serial = True
-                    elif "not utf-8 encoded" in str(e) and not encoding:
-                        encoding = "latin-1"
-                    else:
-                        raise
-            else:
-                raise RuntimeError("read failed after the serial and Latin-1 retries")
+            # Quoted newlines (multi-line comment fields) defeat the parallel reader.
+            try:
+                self._read(norm, source, kind, False, enc)
+            except duckdb.Error as e:
+                if "parallel=false" not in str(e):
+                    raise
+                self._read(norm, source, kind, True, enc)
         except Exception as e:
             self.log.append({"source": source, "error": str(e)[:1000]})
         finally:
             norm.unlink(missing_ok=True)
 
-    def _read(self, norm, source, kind, serial, encoding):
+    def _read(self, norm, source, kind, serial, encoding):  # encoding: of the source, for the log
         names = None
         m = SPLIT.match(Path(source).name)
         series = m.group(1).lower() if m else None
@@ -192,7 +202,7 @@ class Package:
                 names = self.headers.get(series)
                 if not names:
                     raise ValueError("split part with no header, and no part 1 read")
-            rel = csv_rel(norm, names, serial, encoding)
+            rel = csv_rel(norm, names, serial)
             cols = [c for (c,) in self.con.execute(
                 f"SELECT column_name FROM (DESCRIBE SELECT * FROM {rel})").fetchall()]
             if m and int(m.group(2)) == 1:
@@ -214,7 +224,7 @@ class Package:
             n = self.con.execute(f"SELECT count(*) FROM '{part}'").fetchone()[0]
             self.parts[kind].append(part)
             self.log.append({"source": source, "kind": kind, "rows": n, **({"serial": True} if serial else {}),
-                             **({"encoding": encoding} if encoding else {})})
+                             **({"encoding": encoding} if encoding != "utf-8" else {})})
         except ValueError as e:
             self.log.append({"source": source, "error": str(e)[:1000]})
 
