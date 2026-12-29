@@ -39,9 +39,12 @@ spec:
       - name: tables
         image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
         env:
-        - {name: SHA, value: PLACEHOLDER}
+        - {name: SHA, value: a24fa5a7b33a4374279751c24728543b437c2593}
         - {name: DUCKDB_MEMORY_LIMIT, value: 4GB}
         - {name: WORK, value: /tmp/pkg}
+        # FORCE: the six test packages (move.258, 275, 331, 461, 1684, 3361) were built before
+        # tables.json carried build times and value lists.
+        - {name: FORCE, value: "1"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         command:
