@@ -1,7 +1,10 @@
 # HAND-ROLLED: the generator does not write STAC (#44, #1061). After the convert and pmtiles jobs:
-# builds the default style (by Category) and the thumbnail, updates the live collection with
+# builds the default style (by people, Ethncty_1) and the thumbnail, updates the live collection with
 # set_stac.py, and uploads the style, thumbnail, README and collection through the publish guard.
 # The script is fetched at a pinned commit; no ConfigMap.
+# The style and thumbnail are drawn from the communities in Argentina only, like the tiles: the 206
+# locations of isolated Indigenous peoples are not mapped. The earlier style by Category is retired, so it
+# is taken out of the copy of the live file the guard reads; otherwise the guard would keep it.
 #
 # DRY_RUN=1 uploads nothing and prints a tar of the files between BEGIN/END markers, to run
 # scripts/verify-stac.py --no-data on the collection first.
@@ -26,7 +29,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 8c4f9568b5644255b140430a5588c35cce955aeb}
+        - {name: SHA, value: 28fb3e15c728283b9a2316ccf30624ec7f5b10e9}
         - {name: DRY_RUN, value: "0"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
@@ -44,22 +47,31 @@ spec:
           rclone copyto $L/indicative-pt.parquet indicative-pt.parquet $R
           rclone copyto $L/indicative-pt.pmtiles indicative-pt.pmtiles $R
           rclone copyto $L/indicative-pt/collection.json live.json $R
+          python3 - <<'PY'
+          import duckdb, json
+          con = duckdb.connect(); con.execute("INSTALL spatial; LOAD spatial")
+          con.execute("COPY (SELECT * FROM 'indicative-pt.parquet' WHERE Category = 'Indicative') TO 'mapped.parquet' (FORMAT parquet)")
+          n = con.execute("SELECT count(*) FROM 'mapped.parquet'").fetchone()[0]
+          assert n == 1856, n
+          live = json.load(open("live.json"))
+          live["assets"].pop("style-indicative-pt-category", None)
+          json.dump(live, open("live-guard.json", "w"))
+          PY
           cng-datasets style https://s3-west.nrp-nautilus.io/public-indigenous/landmark/indicative-pt.pmtiles \
-            --parquet indicative-pt.parquet --output style.json \
-            --column Category --kind categorical --title "Indicative areas points" --label "category" \
-            --why "The category separates Indigenous communities from the locations of peoples living in isolation." \
-            --colors '{"Indicative":"#4e79a7","Isolated Indigenous peoples":"#b5532a"}' \
-            --labels '{"Indicative":"Indigenous community","Isolated Indigenous peoples":"Isolated Indigenous peoples"}' \
-            --tooltip Name,Ethncty_1,Country,Category
-          cng-datasets vector-thumbnail --style style.json --parquet indicative-pt.parquet --output thumbnail.png
+            --parquet mapped.parquet --output style.json \
+            --column Ethncty_1 --kind categorical --title "Indigenous communities in Argentina" --label "people" \
+            --max-classes 7 --nodata S/D \
+            --why "The people is the main attribute recorded for each community. Light grey marks communities with none recorded (S/D)." \
+            --tooltip Name,Ethncty_1,Country
+          cng-datasets vector-thumbnail --style style.json --parquet mapped.parquet --output thumbnail.png
           python3 set_stac.py live.json /tmp/w /tmp/out
-          python3 guard.py /tmp/out/collection.json live.json
+          python3 guard.py /tmp/out/collection.json live-guard.json
           cp style.json thumbnail.png /tmp/out/
           if [ "$DRY_RUN" = 1 ]; then
             echo BEGIN; tar czf - -C /tmp/out . | base64 -w 1000; echo END
             exit 0
           fi
-          rclone copyto style.json $L/indicative-pt/styles/indicative-pt-category.json $R
+          rclone copyto style.json $L/indicative-pt/styles/indicative-pt-ethncty-1.json $R
           rclone copyto thumbnail.png $L/indicative-pt/thumbnail.png $R
           rclone copyto /tmp/out/README.md $L/indicative-pt/README.md $R
           rclone copyto /tmp/out/collection.json $L/indicative-pt/collection.json $R

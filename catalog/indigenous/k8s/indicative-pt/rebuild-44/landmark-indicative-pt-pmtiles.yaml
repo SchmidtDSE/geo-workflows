@@ -2,6 +2,8 @@
 # Only the convert and pmtiles steps are kept: no hex is planned for this layer (#44).
 # DEVIATION from generated output (#44): 1 CPU and 2Gi at default priority. The layer is 2,062 points, and
 # opportunistic pods were stopped before they started; the generator has no CPU flag for these steps.
+# DEVIATION from generated output (#44): the tiles leave out the 206 locations of isolated Indigenous
+# peoples, so the layer does not map them. The generator has no row filter. The GeoParquet keeps every row.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -61,7 +63,9 @@ spec:
         - |
           set -e
           # Use optimized GeoParquet (has ID column) from convert job
-          ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /tmp/$DATASET.geojsonl /vsis3/public-indigenous/landmark/indicative-pt.parquet -progress
+          ogr2ogr -wrapdateline -datelineoffset 15 -where "Category = 'Indicative'" -f GeoJSONSeq /tmp/$DATASET.geojsonl /vsis3/public-indigenous/landmark/indicative-pt.parquet -progress
+          [ "$(wc -l < /tmp/$DATASET.geojsonl)" = 1856 ] || { echo "expected 1856 features"; exit 1; }
+          if grep -qi 'isolated' /tmp/$DATASET.geojsonl; then echo "isolated peoples in the tiles"; exit 1; fi
 
           # Generate PMTiles from GeoJSONSeq
           # TIPPECANOE_MAX_THREADS must be a power of 2; Kubernetes nodes can expose
