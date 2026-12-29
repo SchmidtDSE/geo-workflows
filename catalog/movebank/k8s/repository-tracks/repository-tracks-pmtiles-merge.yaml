@@ -1,7 +1,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-tracks-pmtiles-merge
+  name: repository-tracks-pmtiles-merge-2
   namespace: geo-workflows
   labels:
     k8s-app: repository-tracks-pmtiles-merge

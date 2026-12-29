@@ -9,9 +9,11 @@
 # Topology is irrelevant for tracks drawn at zoom 0-6. Not filed upstream: the longest single track
 # (3.86M vertices) simplifies in 35 s with ST_SimplifyPreserveTopology and in 38 s through
 # pmtiles-chunk, so the 15 hours does not reproduce on one track (tested on cirrus, 2026-12-28).
+# -3, the rebuild from the per-package tables: reads the tracks from the cirrus handoff that
+# armada-cirrus-tracks-convert.yaml wrote, checked against its sha256, instead of from NRP.
 # Submit: armadactl -c cirrus submit armada-cirrus-pmtiles-overview.yaml
 queue: cboettig
-jobSetId: movebank-mdr-1223-overview-2
+jobSetId: movebank-mdr-1223-overview-3
 jobs:
 - namespace: armada-jobs
   priority: 1
@@ -45,7 +47,8 @@ jobs:
         exec > >(tee /work/run.log) 2>&1
         trap 'rclone copy /work/run.log rustfs:armada-cboettig/$P/logs/overview-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
         echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
-        curl -fL --retry 5 -o /work/tracks.parquet https://s3-west.nrp-nautilus.io/public-movebank/repository-tracks.parquet
+        rclone copy rustfs:public-armada/cboettig/movebank-mdr-1223-tracks/ /work/in/ --include 'repository-tracks.parquet*'
+        (cd /work/in && sha256sum -c repository-tracks.parquet.sha256) && mv /work/in/repository-tracks.parquet /work/tracks.parquet
         python3 - <<'PY'
         import duckdb, time
         t = time.time()
