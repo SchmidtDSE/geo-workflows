@@ -1604,6 +1604,11 @@ class TestPortolanMetadata(unittest.TestCase):
         # undecidable provenance (no host) is skipped, as rashid does
         self.assertEqual(self.codes(self.clean(providers=self.MIRROR[:1], updated=None)), {})
 
+    def test_download_flag_is_a_namespaced_boolean(self):
+        self.assertEqual(self.codes(self.clean(**{"glen:download": False})), {})
+        for bad in ({"glen:download": "false"}, {"glen:download": 0}, {"glen:download": None}, {"download": False}):
+            self.assertEqual(self.codes(self.clean(**bad)), {"download-flag": vs.HARD})
+
     def test_mirror_can_state_why_it_has_no_via_or_updated(self):
         doc = self.clean(updated=None)
         doc["links"] = [l for l in doc["links"] if l["rel"] != "via"]

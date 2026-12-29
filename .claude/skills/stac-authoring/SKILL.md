@@ -181,6 +181,11 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
     host it in an ordinary `public-*` bucket and let the licence travel with the data (field, link,
     terms in the description). If the provider requires a login before the first download, the data
     goes behind an equivalent gate here, and that is a scoping question for the issue.
+  - **`"glen:download": false`, beside `license`, where the terms forbid downloads** (geo-query#388).
+    Apps and the query server read it and offer no download of the dataset's own rows; summaries and
+    map display stay allowed. Leave the field out everywhere else: absent means allowed. Carl decides
+    which datasets carry it, so do not set it from a licence alone. It is not access control. The
+    publish guard keeps a live flag, and `verify-stac.py` fails a value that is not a boolean.
   - **Obligations on the licensee are Carl's, as PI** ("notify the Director", "request permission
     for commercial use", "cite as …"). State them in the description and note them in the issue
     for Carl. Do not block the build on them or treat a published layer as a breach.
