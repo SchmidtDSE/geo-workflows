@@ -1,0 +1,66 @@
+# HAND-ROLLED: the generator does not write STAC. Models the yearly COGs of the collections in
+# collections.txt as STAC items with an items.parquet mirror (#1026); scripts/series_items.py says
+# what it writes. Reads and rewrites STAC only: no COG or hex file is touched. Scripts are fetched
+# at a pinned commit; no ConfigMap. A collection already converted is reported SAME.
+# DRY_RUN=1 uploads nothing and prints a tar of the new files between BEGIN/END markers.
+#   kubectl create -n geo-workflows -f catalog/portolan/k8s/series-items-1026/portolan-series-items-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: portolan-series-items-
+  namespace: geo-workflows
+  labels: {k8s-app: portolan-series-items}
+spec:
+  backoffLimit: 1
+  podFailurePolicy:  # a preempted pod is replaced and does not count as a failure
+    rules:
+    - {action: Ignore, onPodConditions: [{type: DisruptionTarget}]}
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: portolan-series-items}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/43296bc28ef89ecf8c58f2abe8bfaed7e0ca67b8"}
+        - {name: DRY_RUN, value: "0"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          get() { curl -fsSL --retry 5 --retry-all-errors "$1" -o "$2"; }
+          get "$SRC/scripts/series_items.py" /tmp/series_items.py
+          get "$SRC/scripts/stac-publish-guard.py" /tmp/guard.py
+          get "$SRC/catalog/portolan/k8s/series-items-1026/collections.txt" /tmp/collections.txt
+          python3 -m pip install --quiet --target /tmp/lib stac-geoparquet==0.9.1
+          mkdir -p /tmp/out && cd /tmp/out
+          for c in $(cat /tmp/collections.txt); do
+            rclone cat "nrp:$c/collection.json" > /tmp/live.json
+            if python3 -c 'import json,sys; sys.exit(not any(l["rel"]=="item" for l in json.load(open("/tmp/live.json"))["links"]))'; then
+              echo "SAME $c"; continue
+            fi
+            rclone cat "nrp:$c/README.md" > /tmp/README.md
+            PYTHONPATH=/tmp/lib python3 /tmp/series_items.py /tmp/live.json --out /tmp/out --readme /tmp/README.md
+            python3 /tmp/guard.py "$c/collection.json" /tmp/live.json
+            [ "$DRY_RUN" = 1 ] && continue
+            # items, mirror and README first, so the collection never links a file that is not there
+            rclone copy "$c" "nrp:$c" --exclude /collection.json $R
+            rclone copyto "$c/collection.json" "nrp:$c/collection.json" $R
+            echo "DONE $c"
+          done
+          if [ "$DRY_RUN" = 1 ]; then echo BEGIN; tar czf - . | base64 -w 1000; echo END; fi
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

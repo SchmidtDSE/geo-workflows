@@ -623,6 +623,25 @@ not exactly one `default` per PMTiles file), a `style-fallback-*` default, and a
 default with no `glen:single_colour_reason`; it advises `pmtiles-no-style` on a PMTiles
 collection without one.
 
+### A raster per date: STAC items
+
+A collection that holds one COG per year, month or period models each COG as an **item**, not a
+collection asset (PORTO-CORE-071, PTL-COL-004, #1026). Write the collection with its COG assets and
+renders as usual, then run the converter as the last step before the guard:
+
+```bash
+pip install stac-geoparquet==0.9.1
+scripts/series_items.py collection.json --out out --readme README.md
+```
+
+It writes `<item id>/<item id>.json` per COG, the `items.parquet` mirror (role `collection-mirror`),
+and the collection with `item` links, `item_assets` and one render on the item asset `data`. Every
+date must share one colormap and range. Upload items and mirror before the collection. Hex assets
+stay on the collection. `--keep-assets` adds items without removing the COG assets, for a series
+that apps still pin by asset key. An app plays the series with
+`"control": {"bind": "frame", "frames": "items"}` (glen core). The guard refuses a regenerated
+collection that drops the items, and `verify-stac.py` checks the mirror, the renders and each item.
+
 ### Thumbnail
 
 Every collection with a default style or render carries a thumbnail drawn from it
@@ -654,6 +673,8 @@ These findings are intentional. Do not "fix" them:
   defaults (PTL-VIZ-006).
 - **Ids with capitals or a dot** (PTL-COL-003), inherited from folder names such as
   `overturemaps/2026-02-18.0/counties`: renaming the folder would move the data.
+- **Several COGs of different variables, species or scenarios stay collection assets**
+  (PTL-COL-004): they are not scenes of one series. #1026 lists the 20 collections.
 - **A COG is styled through `renders`**, not a style file (PTL-VIZ-002). Portolan has not
   defined raster style files yet (portolan-spec#41).
 - **The hex asset's href is a glob, and it has no checksum** (PTL-AST-012, PTL-AST-003),

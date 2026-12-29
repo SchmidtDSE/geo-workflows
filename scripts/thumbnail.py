@@ -110,6 +110,16 @@ def default_style(doc: dict) -> tuple[str, dict] | None:
     return None
 
 
+def newest_item(doc: dict, base: str) -> dict:
+    """The collection with its newest item's assets added, when its rasters are STAC items
+    (#1026), so a render on an item asset draws. scripts/series_items.py links them oldest first."""
+    links = [l for l in doc.get("links", []) if l.get("rel") == "item"]
+    if not links or cog_render(doc):
+        return doc
+    item = json.loads(fetch(absolute(base, links[-1]["href"])))
+    return {**doc, "assets": {**item["assets"], **doc.get("assets", {})}}
+
+
 def cog_render(doc: dict) -> tuple[str, dict, dict] | None:
     assets = doc.get("assets", {})
     renders = list((doc.get("renders") or {}).items())
@@ -246,7 +256,7 @@ def thumbnail(url: str, size: int, fresh: bool = False,
         if view:
             how += f", over a part of its extent ({', '.join(f'{v:g}' for v in view)})"
     else:
-        cr = cog_render(doc)
+        cr = cog_render(newest_item(doc, base))
         if not cr:
             return None
         name, render, asset = cr
