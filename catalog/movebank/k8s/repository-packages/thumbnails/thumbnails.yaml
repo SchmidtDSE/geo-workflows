@@ -1,0 +1,83 @@
+# HAND-ROLLED (#1061): the packages have no map tiles, so `cng-datasets vector-thumbnail` has no style to
+# draw. draw_packages.py draws each package's location records; add_thumbnail.py adds the asset to the live
+# collection.json, which goes through stac-publish-guard.py. Each index takes every 16th package.
+# Scripts are fetched at a pinned commit; no ConfigMap. Run after repository-packages-publish-stac.
+#
+# The images are those reviewed in the PR: a redrawn image whose checksum is not in thumbnails.sha256 stops
+# the index before it uploads anything.
+#
+# DRY_RUN=1 uploads nothing and prints a tar of the images between BEGIN and END. KEYS limits the packages.
+#   kubectl create -n geo-workflows -f catalog/movebank/k8s/repository-packages/thumbnails/thumbnails.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: movebank-package-thumbnails-
+  namespace: geo-workflows
+  labels: {k8s-app: movebank-package-thumbnails}
+spec:
+  completionMode: Indexed
+  completions: 16
+  parallelism: 16
+  backoffLimitPerIndex: 2
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: movebank-package-thumbnails}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3300
+      automountServiceAccountToken: false
+      containers:
+      - name: draw
+        image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+        env:
+        - {name: SHA, value: c09eba299bb94331ba82e29ea89cdf0d6964d0a4}
+        - {name: DRY_RUN, value: "0"}
+        - {name: KEYS, value: ""}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          DS=nrp:public-movebank/repository-packages
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/w/new && cd /tmp/w
+          for f in draw_packages.py add_thumbnail.py thumbnails.sha256; do
+            curl -fsSL "$RAW/catalog/movebank/k8s/repository-packages/thumbnails/$f" -o $f
+          done
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o guard.py
+          rclone copyto nrp:public-naturalearth/admin-0-countries.parquet countries.parquet $R
+          rclone copyto $DS/catalog.json catalog.json $R
+          export N=16
+          mine=$(python3 - <<'PY'
+          import json, os
+          keys = os.environ["KEYS"].split() or sorted(
+              l["href"].split("/")[-2] for l in json.load(open("catalog.json"))["links"] if l["rel"] == "child")
+          print(" ".join(keys[int(os.environ["JOB_COMPLETION_INDEX"])::int(os.environ["N"])]))
+          PY
+          )
+          [ -n "$mine" ] || { echo "nothing for this index"; exit 0; }
+          python3 draw_packages.py countries.parquet png $mine
+          if [ "$DRY_RUN" = 1 ]; then
+            echo BEGIN; tar cf - -C png . | base64 -w 1000; echo END
+            exit 0
+          fi
+          (cd png && for k in $mine; do grep -F "  $k.png" ../thumbnails.sha256; done | sha256sum --strict -c - | tail -1)
+          # Every collection passes the guard before anything is uploaded.
+          for k in $mine; do
+            rclone copyto $DS/$k/collection.json live.json $R
+            mkdir -p new/$k
+            python3 add_thumbnail.py live.json png/$k.png $k new/$k/collection.json
+            python3 guard.py new/$k/collection.json live.json
+            cp png/$k.png new/$k/thumbnail.png
+          done
+          rclone copy new $DS --include "*/thumbnail.png" --transfers 8 $R
+          rclone copy new $DS --include "*/collection.json" --transfers 8 $R
+          echo "PUBLISHED $(echo $mine | wc -w)"
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 20Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 20Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
