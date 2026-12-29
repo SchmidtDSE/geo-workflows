@@ -29,7 +29,7 @@ spec:
         imagePullPolicy: Always
         env:
         - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/fcaa5eb9feebe52a7c9430d0d58b6167c4ecff58"}
-        - {name: DRY_RUN, value: "1"}
+        - {name: DRY_RUN, value: "0"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         command:
