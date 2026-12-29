@@ -4,7 +4,8 @@
 Usage: draw_thumbnail.py STYLE.json TRACKS.parquet OUT.png
 
 `cng-datasets vector-thumbnail` buffers every line into a polygon before rasterizing, and for
-20,540 continent-spanning tracks that ran past 24 GiB even on a 1.7M-vertex copy. Lines need no
+20,540 continent-spanning tracks that ran past 24 GiB even on a 1.7M-vertex copy
+(boettiger-lab/datasets#408: one 3.86M-vertex track alone runs past 32 GiB). Lines need no
 buffer: this rasterizes them directly in Web Mercator, one colour class at a time, in the style's
 order (Other and no data first, so named classes draw on top), with the colours of the style's `line-color`
 match expression. Same 800 x 600 frame as cng-datasets, fitted to the data.

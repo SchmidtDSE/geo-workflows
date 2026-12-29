@@ -10,7 +10,8 @@
 #   kubectl apply -n geo-workflows -f catalog/movebank/k8s/repository-locations/repository-locations-publish-stac.yaml
 # Renamed -2 after the first run ran out of memory: the simplify step now spills to disk on 2 threads, and the
 # thumbnail draws a 5 km copy holding only sensor_types, in a 24Gi pod (#1223). Renamed -3: -2's
-# `cng-datasets vector-thumbnail` still ran past 24Gi, because it buffers every line into a polygon;
+# `cng-datasets vector-thumbnail` still ran past 24Gi, because it buffers every line into a polygon
+# (datasets#408);
 # draw_thumbnail.py rasterizes the lines directly with the style's colours. -4: it reads the style's
 # case-wrapped match. -5: a stated location count of "10,623" stopped gen_stac.py.
 # -6: the thumbnail paints the largest classes first, so solar-geolocator tracks no longer cover the rest.
