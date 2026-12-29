@@ -21,6 +21,12 @@ spec:
       activeDeadlineSeconds: 1800
       priorityClassName: opportunistic
       automountServiceAccountToken: false
+      affinity:  # this node hung on the image pull, 2026-12-29
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - {key: kubernetes.io/hostname, operator: NotIn, values: [pas.losa.net.internet2.edu]}
       containers:
       - name: publish
         image: ghcr.io/boettiger-lab/datasets:latest
