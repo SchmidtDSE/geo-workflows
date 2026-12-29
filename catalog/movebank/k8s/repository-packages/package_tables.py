@@ -22,7 +22,7 @@ and CRLF rows defeats DuckDB's dialect detection (move.258).
 
 Columns are read as text and then typed per package: BIGINT, DOUBLE, BOOLEAN or TIMESTAMP when every
 non-empty value converts (a BIGINT must also print back unchanged, so identifiers with leading zeros
-stay text), otherwise VARCHAR. Empty strings become NULL.
+stay text; a DOUBLE must have none either), otherwise VARCHAR. Empty strings become NULL.
 """
 import hashlib
 import json
@@ -214,7 +214,9 @@ class Package:
                 f"count({v}) AS n{i}",
                 f"count(*) FILTER (WHERE {v} IS NOT NULL AND (TRY_CAST({v} AS BIGINT) IS NULL "
                 f"OR CAST(TRY_CAST({v} AS BIGINT) AS VARCHAR) <> {v})) AS i{i}",
-                f"count(*) FILTER (WHERE {v} IS NOT NULL AND TRY_CAST({v} AS DOUBLE) IS NULL) AS f{i}",
+                # a leading zero ("0012") would be lost as a number: such a column stays text
+                f"count(*) FILTER (WHERE {v} IS NOT NULL AND (TRY_CAST({v} AS DOUBLE) IS NULL "
+                f"OR regexp_matches({v}, '^\\s*[+-]?0[0-9]'))) AS f{i}",
                 f"count(*) FILTER (WHERE {v} IS NOT NULL AND lower({v}) NOT IN ('true', 'false')) AS b{i}",
                 f"count(*) FILTER (WHERE {v} IS NOT NULL AND TRY_CAST({v} AS TIMESTAMP) IS NULL) AS t{i}",
                 f"approx_count_distinct({v}) AS a{i}",
