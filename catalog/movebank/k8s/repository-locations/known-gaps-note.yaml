@@ -1,0 +1,54 @@
+# HAND-ROLLED (#1223): edits the live movebank/repository-locations collection and README in place,
+# adding (NOTE=add) or removing (NOTE=remove) known_gaps_note.py's paragraph on the three packages the
+# combined table, hex and tracks misrepresent (move.258, move.377, move.1394). The collection goes
+# through stac-publish-guard.py. The combined rebuild's publish replaces both files; run remove only
+# if that publish does not.
+#   kubectl apply -n geo-workflows -f catalog/movebank/k8s/repository-locations/known-gaps-note.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: repository-locations-known-gaps-note
+  namespace: geo-workflows
+  labels: {k8s-app: repository-locations-known-gaps-note}
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: repository-locations-known-gaps-note}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 1800
+      automountServiceAccountToken: false
+      containers:
+      - name: note
+        image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+        env:
+        - {name: SHA, value: 01b23e93295233e0465a853a3a642c0ff4e0c9b6}
+        - {name: NOTE, value: add}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          P=nrp:public-movebank/repository-locations
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/w && cd /tmp/w
+          curl -fsSL "$RAW/catalog/movebank/k8s/repository-locations/known_gaps_note.py" -o note.py
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o guard.py
+          rclone copyto $P/collection.json live.json $R
+          rclone copyto $P/README.md README.md $R
+          cp live.json collection.json
+          python3 -I note.py "$NOTE" collection.json README.md
+          python3 guard.py collection.json live.json
+          rclone copyto README.md $P/README.md $R
+          rclone copyto collection.json $P/collection.json $R
+          echo OK
+        resources:
+          requests: {cpu: 250m, memory: 512Mi, ephemeral-storage: 1Gi}
+          limits:   {cpu: 500m, memory: 512Mi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
