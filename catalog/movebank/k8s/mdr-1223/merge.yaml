@@ -31,7 +31,7 @@ spec:
       - name: merge
         image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
         env:
-        - {name: SHA, value: 0c2bdf7bb7c0d3e0807d1328fa07d54183a426b3}
+        - {name: SHA, value: 8b3f25066259ebcbff4f8be7ab5f11049c22b805}
         - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
         - {name: DUCKDB_TEMP, value: /tmp/duck}
         - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
