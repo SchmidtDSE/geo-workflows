@@ -1,8 +1,10 @@
-# DEVIATION from generated output (#1223): priorityClassName opportunistic (single short pod; NRP usage policy, #1228). No GPU-node affinity (datasets#421).
+# DEVIATION from generated output (#1223): default priority at 1 CPU and 2Gi, inside NRP's usage policy without a
+# measured-use annotation (-3 at opportunistic was preempted three times within two minutes on a full cluster).
+# No GPU-node affinity (datasets#421).
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-locations-checksums-3
+  name: repository-locations-checksums-4
   namespace: geo-workflows
   labels:
     k8s-app: repository-locations-checksums
@@ -16,7 +18,6 @@ spec:
       labels:
         k8s-app: repository-locations-checksums
     spec:
-      priorityClassName: opportunistic
       restartPolicy: Never
       containers:
       - name: checksums-task
@@ -48,11 +49,11 @@ spec:
         - -c
         - |
           set -e
-          cng-datasets checksums s3://public-movebank/repository-locations.parquet s3://public-movebank/repository-locations/hex/ --output s3://public-movebank/repository-locations.checksums.json --workers 8
+          cng-datasets checksums s3://public-movebank/repository-locations.parquet s3://public-movebank/repository-locations/hex/ --output s3://public-movebank/repository-locations.checksums.json --workers 4
         resources:
           requests:
-            cpu: '4'
+            cpu: '1'
             memory: 2Gi
           limits:
-            cpu: '4'
+            cpu: '1'
             memory: 2Gi
