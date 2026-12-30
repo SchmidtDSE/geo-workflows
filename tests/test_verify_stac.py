@@ -1352,6 +1352,46 @@ class TestRenderUnits(unittest.TestCase):
                          {(vs.ADVISORY, "render-rescale-outside-statistics")})
 
 
+class TestStyleTooltipFields(unittest.TestCase):
+    """#1246: hover fields must exist in the tiles; a lone field is advisory."""
+    TILES = {"units": {"UNIT_NAME", "ACCESS_TYP", "ACRES", "_cng_fid"}}
+
+    def run_check(self, tips, tiles=None):
+        sty = {"sources": {"s": {"type": "vector", "url": "pmtiles://../units.pmtiles"}},
+               "layers": [{"type": "fill", "source-layer": "units"}],
+               "metadata": {"glen:tooltip_fields": tips}}
+        doc = {"assets": {"style-units": {"href": "https://h/b/c/styles/u.json", "roles": ["style"]}}}
+        seen = []
+
+        def fields(url):
+            seen.append(url)
+            return self.TILES if tiles is None else tiles
+        out = {(f.severity, f.code) for f in vs.check_style_tooltip_fields(doc, lambda h: sty, fields)}
+        if tips:
+            self.assertEqual(seen, ["https://h/b/c/units.pmtiles"])
+        return out
+
+    def test_fields_present_pass(self):
+        self.assertEqual(self.run_check(["UNIT_NAME", "ACCESS_TYP"]), set())
+
+    def test_missing_field_is_hard(self):
+        self.assertEqual(self.run_check(["UNIT_NAME", "year"]),
+                         {(vs.HARD, "style-tooltip-field-missing")})
+
+    def test_one_field_with_more_to_show_is_advisory(self):
+        self.assertEqual(self.run_check(["ACCESS_TYP"]), {(vs.ADVISORY, "style-tooltip-one-field")})
+
+    def test_one_field_and_nothing_else_passes(self):
+        self.assertEqual(self.run_check(["NAME"], {"units": {"NAME", "Shape__Area", "_cng_fid"}}),
+                         set())
+
+    def test_no_list_is_not_checked(self):
+        self.assertEqual(self.run_check([]), set())
+
+    def test_unreadable_tiles_are_advisory(self):
+        self.assertEqual(self.run_check(["UNIT_NAME"], {}), {(vs.ADVISORY, "style-tooltip-unchecked")})
+
+
 class TestDefaultStylePaint(unittest.TestCase):
     def run_check(self, sty):
         doc = {"assets": {"style-d": {"href": "x", "roles": ["style", "default"]},

@@ -402,6 +402,12 @@ def build(doc: dict, coll: str, key: str, args) -> tuple[dict, str, dict, list[s
         sty["metadata"]["glen:single_colour_reason"] = desc
     if tooltip:
         sty["metadata"]["glen:tooltip_fields"] = tooltip
+    others = [x for x in attrs if x not in tooltip
+              and not re.match(r"^(_cng_fid|ogc_fid|fid|objectid\w*|shape_+(area|len\w*)|globalid)$", x, re.I)]
+    if len(tooltip) == 1 and others:
+        # glen treats a one-field list as empty and guesses, often poorly (#1246).
+        report.append(f"{key}: WARNING hover lists only {tooltip}; pass --tooltip with what a "
+                      f"reader wants, name first (fields: {', '.join(sorted(others)[:12])})")
 
     fname = f"{stem}-{slugc}.json" if slugc else f"{stem}.json"
     skey = f"style-{stem}-{slugc}" if slugc else f"style-{stem}"

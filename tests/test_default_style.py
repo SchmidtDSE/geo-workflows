@@ -184,3 +184,27 @@ class Defaults(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HoverFields(unittest.TestCase):
+    """#1246: a style that names only its colour field on hover is reported."""
+
+    def run_build(self, tooltip=None):
+        with mock.patch.object(ds, "pmtiles_meta", return_value=META), \
+                mock.patch.object(ds, "mcp", return_value=FakeMCP([])), \
+                mock.patch.object(ds, "OFFLINE", True):
+            _, _, sty, report = ds.build(doc(), COLL, "d-pmtiles",
+                                         args(column="kind", kind="categorical", tooltip=tooltip,
+                                              colors='{"A": "#111111", "B": "#222222"}'))
+        return sty["metadata"]["glen:tooltip_fields"], [r for r in report if "WARNING hover" in r]
+
+    def test_colour_field_alone_warns(self):
+        tips, warn = self.run_build()
+        self.assertEqual(tips, ["kind"])
+        self.assertEqual(len(warn), 1)
+        self.assertIn("n, pop", warn[0])
+
+    def test_named_fields_do_not_warn(self):
+        tips, warn = self.run_build("n,pop")
+        self.assertEqual(tips, ["kind", "n", "pop"])
+        self.assertEqual(warn, [])
