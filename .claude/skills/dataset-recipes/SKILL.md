@@ -93,7 +93,8 @@ See `catalog/census/k8s/tract/preprocess-tract.yaml` for a complete k8s job.
 # One-time raw staging, in a job (AGENTS.md Step 1b), never from your machine:
 #   rclone copy PADUS4_1Geodatabase.gdb nrp:public-padus/raw/PADUS4_1Geodatabase.gdb
 
-# Generate per-layer workflows
+# Generate per-layer workflows. An https FileGDB on the job's own store is copied through the
+# s3:// remote since hexbuild 0.22.4 (hexbuild#405); before that, this --source-url failed in convert.
 for args in \
   "padus-4-1/fee PADUS4_1Fee" \
   "padus-4-1/easement PADUS4_1Easement" \

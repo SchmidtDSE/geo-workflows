@@ -199,11 +199,16 @@ empty joins). So encode the joins into the data, don't hope the model derives th
 |---|---|---|
 | `--h3-resolution` | 10 | Lower (8, 6) for large polygons. Halving res ≈ 6× fewer cells. |
 | `--hex-memory` | 8Gi | Tune from OOM signals. Start low. Smaller chunks (more `--max-completions`) are the first lever, before more memory: a small request places on far more nodes. Measure a probe of a few chunks before a big fan-out. |
-| `--max-completions` | 200 | Number of hex chunks. **200 is the k8s backend's cap only; with Armada never leave it at 200** (the generator keeps the default and packs everything into 200 fat chunks, #1104). With armada: at least feature count / 1000, or feature count for chunk-size 1. The old silent 200k-feature cap (data-workflows #494) is gone: chunk size now grows to fit `max-completions` (hexbuild#144), an unreadable source fails generation instead of fabricating a count (#235), and by default a post-convert `plan` step sizes chunks by estimated H3 cells (`--cells-per-chunk`, default 5M; #124). `--chunk-size N` fixes features per chunk instead (few huge features → small N; #237) and is raised, with a warning, if it would exceed `--max-completions`. `--expect-features N` fails convert on a count mismatch. **Always** confirm coverage post-build: `COUNT(DISTINCT _cng_fid)` on the hex must equal the flat parquet's feature count (not just that h0 partitions exist). |
+| `--max-completions` | 200 (k8s) / unset (armada) | Number of hex chunks. **200 is the k8s backend's cap only.** With `--backend armada` leave it unset: since 0.22.0 the plan decides and `armada-hex` writes the jobs (hexbuild#373; earlier recipes kept 200 and packed everything into 200 fat chunks, #1104). The old silent 200k-feature cap (data-workflows #494) is gone: chunk size now grows to fit `max-completions` (hexbuild#144), an unreadable source fails generation instead of fabricating a count (#235), and by default a post-convert `plan` step sizes chunks by estimated H3 cells (`--cells-per-chunk`, default 5M; #124). `--chunk-size N` fixes features per chunk instead (few huge features → small N; #237) and is raised, with a warning, if it would exceed `--max-completions`. `--expect-features N` fails convert on a count mismatch. **Always** confirm coverage post-build: `COUNT(DISTINCT _cng_fid)` on the hex must equal the flat parquet's feature count (not just that h0 partitions exist). |
 | `--max-parallelism` | 50 | k8s only — capped by pod quota. Unused with armada. |
 | `--parent-resolutions` | "9,8,0" | Use `"0"` when `--h3-resolution 8` (9/8 would duplicate target). |
 | `--hex-retries` / `--max-failed-indexes` | 2 / 1 | Emitted as `backoffLimitPerIndex` / `maxFailedIndexes` (hexbuild#201). |
 | `--intermediate-chunk-size` | 10 | Decrease if hex OOMs during unnest — try this before raising memory. |
+
+**Read the last build's measured use before sizing a rebuild.** Since hexbuild 0.22.5 a vector
+build writes `<dataset>.usage.json` beside the outputs, as raster builds chunked below h0 already
+did: each hex pod's measured memory, CPU and runtime, a suggested `--hex-memory`/`--hex-cpu`, and
+memory fitted against the plan's estimated cells (`usage.memory_fit`).
 
 ## Reprocessing Failed Chunks
 

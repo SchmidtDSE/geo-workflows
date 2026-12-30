@@ -7,8 +7,9 @@ and compacted cells. The measurements were taken on the live catalog in December
 `duckdb-geo` MCP server, and the queries that produced them are listed at the end.
 
 Rollups built so far: PAD-US `combined-rollup-h8` (#1081, #1089), the ten layers of #1128
-(#1134), the California 30x30 land grid (#1158) and the high seas pair of #1162. Making them a
-default pipeline output is tracked in #1163 and SchmidtDSE/hexbuild#391.
+(#1134), the California 30x30 land grid (#1158) and the high seas pair of #1162. Since hexbuild
+0.22.7 a rollup is an optional pipeline step (hexbuild#391, "Building a rollup" below); making
+one a default output is tracked in #1163.
 
 ## Mechanics
 
@@ -155,7 +156,26 @@ rollups.
 
 ## Building a rollup
 
-`scripts/rollup.py` builds coverage and sum rollups from a JSON spec, one source h0 partition per
+**In the pipeline (hexbuild 0.22.7 and later).** `workflow` and `raster-workflow` take
+`--rollup-resolution R[,R...]`, which adds an indexed Job of 122 pods, one per h0, after the
+hex. It writes `<dataset>/rollup-h<R>/h0=*/data_0.parquet` and
+`<dataset>/rollup-h<R>.stac-asset.json`, the asset to add to the collection.
+
+- Coverage is the default: `n_h<native>`, `covered_km2`, `covered_share`.
+- `--rollup-value-column` sums a column instead.
+- `--rollup-group-column`, repeated `--rollup-union NAME=WHERE`, `--rollup-where`,
+  `--rollup-cover-combine max|sum` (default max) and `--rollup-memory` shape it.
+- Each pod checks that the rollup adds up to its source before it writes.
+- `hexbuild rollup` runs one partition by hand.
+
+On `ebsa-2023-high-seas` h0=576882964768489471 it reproduces the published #1128 `rollup-h6`
+file: all 9,732 rows match, `n_h8` identical, `covered_km2` and `covered_share` within 3e-14.
+
+It does not cover groups labelled on two columns, such as WDPA's protection × realm (one label
+column only; a union per combination works), sums across several datasets such as the carbon
+pools, or `--years` raster builds, which generation refuses. Those still use the script below.
+
+**By hand.** `scripts/rollup.py` builds coverage and sum rollups from a JSON spec, one source h0 partition per
 job index, and checks each output against its source (the whole-layer group holds every native
 cell once; sums match the source). `catalog/rollups/k8s/rollups-1162/` is the template: a
 `specs.json`, an indexed Job per spec that fetches the script at a pinned commit, and a publish

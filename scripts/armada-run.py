@@ -30,7 +30,8 @@ What it relies on:
     pod size, K times the runtime, 1/K the pods). A bundle runs every command even when one
     fails, then exits non-zero, and a failed bundle is retried whole. A step that would submit
     more than --max-jobs pods (default 1000) is refused: bundle it, or raise the limit
-    knowingly. Generator-side fix: hexbuild#393.
+    knowingly. A step the generator already bundled (hexbuild 0.22.6+ `--chunks-per-job`, jobs
+    carrying CNG_UNIT_SCRIPT; hexbuild#411) is left as it is.
   * The window needs this process alive while a step is being fed. If it dies, what was
     submitted runs to completion and nothing more is submitted: it fails safe, never floods.
     Rerunning the step resubmits all of it, so for chunked hex resume with a gap-fill instead.
@@ -183,9 +184,25 @@ def argv(job):
     return list(c.get("command") or []) + list(c.get("args") or [])
 
 
+def prebundled(jobs):
+    """True when the generator already runs several chunks per job (hexbuild#411): such a job
+    loops over CNG_UNIT_SCRIPT, and bundling it again would multiply its runtime."""
+    return any(e.get("name") == "CNG_UNIT_SCRIPT"
+               for j in jobs for e in j["podSpec"]["containers"][0].get("env") or [])
+
+
+def per_job(jobs, k):
+    """The bundle size to apply to a step: 1 for a step the generator already bundled."""
+    return 1 if prebundled(jobs) else k
+
+
 def bundle(jobs, k, step):
     """Merge each run of k consecutive jobs into one job that runs their commands in turn.
     Only jobs that differ in nothing but their first container's command/args can share a pod."""
+    if k > 1 and prebundled(jobs):
+        print(f"armada-run: [{step}] the generator already runs several chunks per job; "
+              f"not bundling it again with --per-job {k}", file=sys.stderr)
+        return jobs
     if k <= 1:
         return jobs
 
@@ -307,8 +324,9 @@ def main():
     run_id = dt.datetime.now().strftime("%m%d%H%M%S")
     too_many = []
     for s in order:
-        jobs = len(load_step(steps[s])["jobs"])
-        pods = math.ceil(jobs / max(a.per_job, 1))
+        step_jobs = load_step(steps[s])["jobs"]
+        jobs = len(step_jobs)
+        pods = math.ceil(jobs / max(per_job(step_jobs, a.per_job), 1))
         files = ", ".join(os.path.basename(p) for p in steps[s])
         print(f"  {s:18s} {jobs:6d} job(s) -> {pods:6d} pod(s)  after: {', '.join(d for d in after[s] if d in order) or '-'}  ({files})")
         if pods > a.max_jobs:
