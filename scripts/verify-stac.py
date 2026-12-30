@@ -2258,9 +2258,24 @@ class MCPClient:
         except Exception:
             pass  # some servers don't require / don't reply to this
 
+    MEMORY_WAITS = (5, 20)  # seconds before each new try on a full server
+
     def query(self, sql: str) -> list[dict]:
         """Run SQL via the `query` tool; return rows as a list of dicts (best-effort).
-        Retried once on a transport failure, which is typically transient.
+        Tried again when the shared server is out of memory: other queries hold it for a
+        moment, and the same query passes seconds later. Running out of temporary disk
+        ("failed to offload") is the query's own size, so it is raised at once."""
+        for wait in self.MEMORY_WAITS:
+            try:
+                return self._query_once(sql)
+            except MCPError as e:
+                if "Out of Memory" not in str(e) or "failed to offload" in str(e):
+                    raise
+                time.sleep(wait)
+        return self._query_once(sql)
+
+    def _query_once(self, sql: str) -> list[dict]:
+        """One query, retried once on a transport failure, which is typically transient.
 
         The server caches results by exact SQL text for up to an hour (geo-query#619),
         so a verify run right after a republish would read the previous object. A
@@ -2553,19 +2568,6 @@ def _too_big_for_one_query(mcp: MCPClient, s3: str) -> bool:
         return False
 
 
-def _query_retrying_memory(mcp: MCPClient, sql: str, waits=(5, 20)) -> list[dict]:
-    """mcp.query, tried again when the shared server is out of memory: other queries hold it
-    for a moment, and the same partition passes seconds later. Other errors are raised."""
-    for wait in waits:
-        try:
-            return mcp.query(sql)
-        except MCPError as e:
-            if "Out of Memory" not in str(e):
-                raise
-            time.sleep(wait)
-    return mcp.query(sql)
-
-
 def _uniqueness_by_partition(mcp: MCPClient, s3: str, sql: str) -> tuple[int, int]:
     """Evaluate the (feature, cell) uniqueness counts one h0 partition at a time.
 
@@ -2606,7 +2608,7 @@ def _uniqueness_by_partition(mcp: MCPClient, s3: str, sql: str) -> tuple[int, in
     total = pairs = 0
     for v in vals:
         src = _H0_GLOB.sub(f"h0={v}", s3)
-        row = _query_retrying_memory(mcp, sql.format(src=src))[0]
+        row = mcp.query(sql.format(src=src))[0]
         total += int(row["total"])
         pairs += int(row["pairs"])
     return total, pairs
@@ -2685,7 +2687,7 @@ def check_hex_row_uniqueness(doc: dict, mcp: MCPClient) -> list[Finding]:
                 # execute is UNVERIFIED, not clean. Reporting it softly is how an unchecked
                 # collection reads as a pass — the failure mode this issue exists to kill
                 # (data-workflows#509). MCPClient.query retries a transport failure once and
-                # _query_retrying_memory a full server, so a transient blip does not reach here.
+                # a full server twice, so a transient blip does not reach here.
                 out.append(Finding(HARD, "hex-row-uniqueness-check-failed",
                                    f"asset '{key}': could not check (feature, cell) "
                                    f"uniqueness ({e}; per-partition fallback: {e2})."))

@@ -878,6 +878,29 @@ if __name__ == "__main__":
 
 # --- #509: an MCP transport failure must not be scored as a pass -------------
 
+class FullServerRetry(unittest.TestCase):
+    """The shared server runs out of memory for seconds at a time (iucn-ranges-2025, wdpa)."""
+
+    def _run(self, message, failures):
+        client = vs.MCPClient(token="t")
+        client.MEMORY_WAITS = (0, 0)
+        replies = [vs.MCPError(message)] * failures + [[{"n": "1"}]]
+        with mock.patch.object(client, "_query_once", side_effect=replies) as once:
+            try:
+                return client.query("q"), once.call_count
+            except vs.MCPError:
+                return None, once.call_count
+
+    def test_full_server_is_tried_again(self):
+        full = "SQL Error: Out of Memory Error: failed to allocate data"
+        self.assertEqual(self._run(full, 2), ([{"n": "1"}], 3))
+        self.assertEqual(self._run(full, 3), (None, 3))
+
+    def test_other_errors_are_not(self):
+        self.assertEqual(self._run("SQL Error: Binder Error", 1), (None, 1))
+        self.assertEqual(self._run("SQL Error: Out of Memory Error: failed to offload data block", 1), (None, 1))
+
+
 class HexRowUniquenessPartitionFallback(unittest.TestCase):
     """data-workflows#577: the whole-asset COUNT(DISTINCT) cannot execute on the largest
     hexes (iucn/iucn-ranges-2025, 4,077,008,576 rows, reproducible IncompleteRead), which
@@ -930,29 +953,6 @@ class HexRowUniquenessPartitionFallback(unittest.TestCase):
         doc = {"assets": {"d-hex": hex_asset(["_cng_fid", "h10", "h0"])}}
         self.assertEqual(vs.check_hex_row_uniqueness(doc, mcp), [])
         self.assertFalse([s for s in mcp.sql if "AS pairs" in s and "h0=*" in s])
-
-    def _flaky(self, message, failures):
-        class Flaky:
-            calls = 0
-
-            def query(self, sql):
-                self.calls += 1
-                if self.calls <= failures:
-                    raise vs.MCPError(message)
-                return [{"total": 1}]
-        return Flaky()
-
-    def test_full_server_is_tried_again(self):
-        mcp = self._flaky("SQL Error: Out of Memory Error: failed to allocate", 2)
-        self.assertEqual(vs._query_retrying_memory(mcp, "q", waits=(0, 0)), [{"total": 1}])
-        with self.assertRaises(vs.MCPError):
-            vs._query_retrying_memory(self._flaky("SQL Error: Out of Memory Error", 3), "q", waits=(0, 0))
-
-    def test_other_errors_are_not_tried_again(self):
-        mcp = self._flaky("SQL Error: Binder Error", 1)
-        with self.assertRaises(vs.MCPError):
-            vs._query_retrying_memory(mcp, "q", waits=(0, 0))
-        self.assertEqual(mcp.calls, 1)
 
     def test_non_glob_href_cannot_decompose_and_stays_hard(self):
         # Nothing to decompose: the finding must remain UNVERIFIED, not silently pass.
