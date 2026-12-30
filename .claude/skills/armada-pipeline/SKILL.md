@@ -494,6 +494,18 @@ office store under the `private-ingest` skill.
 - **State:** `armadactl -c cirrus watch cboettig <jobset> --raw` never exits. Run it as
   `timeout -s INT 20 armadactl ... > file` and read the file afterwards, because a pipe loses the
   output when `timeout` kills it.
+- **Temporary files outside the volume count against `ephemeral-storage`.** Tools that write to
+  `/tmp` (the hex and repartition steps do) are evicted at the limit, so mount the scratch volume
+  there too: `{name: work, mountPath: /tmp, subPath: tmp}`, with `TMPDIR=/tmp`.
+- **Anonymous reads:** the queue's Secret sets `AWS_*` for rustfs, which breaks anonymous reads of
+  NRP. Unset them per command (`env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u
+  AWS_ENDPOINT_URL ...`), not for the whole script, since the final `rclone copy` to rustfs needs
+  them. DuckDB lists an NRP glob with an empty-key secret: `CREATE SECRET (TYPE s3, KEY_ID '',
+  SECRET '', ENDPOINT 's3-west.nrp-nautilus.io', USE_SSL true, URL_STYLE 'path')`.
+- **Steps that publish:** run the heavy half on cirrus and hand its outputs over as one archive
+  with a sha256. A small NRP job (1 CPU, 2Gi, default priority) checks it, runs the publish guard
+  and uploads. Worked example: `catalog/movebank/k8s/repository-locations/armada-cirrus-publish-prep.yaml`
+  and `repository-locations-publish-stac.yaml` (-9).
 - **A step that is slow on cirrus is slow on NRP too.** Profile it before blaming the cluster:
   the first overview attempt sat for 15 hours in `ST_SimplifyPreserveTopology`, and plain
   `ST_Simplify` did the same file in about a minute.
@@ -512,8 +524,10 @@ office store under the `private-ingest` skill.
     long loops resumable (for example with claim markers on S3), and run anything longer as a k8s
     Job. Queue waits of ~30 min before a pod starts are normal.
 
-- **cirrus Armada** — right for one long pod that NRP keeps preempting or killing at 6 hours, on
-  public data: build on cirrus and hand the output over through `public-armada` (above).
+- **cirrus Armada** — right for one long pod that NRP keeps preempting or killing at 6 hours, for
+  any large request NRP cannot place, and for the tail of a fan-out NRP keeps preempting, on public
+  data: build on cirrus and hand the output over through `public-armada` (above). The triggers are in
+  the `pod-preemption` skill. The cirrus host runs about 22 two-CPU jobs at once.
 
 `--backend auto` makes that choice on chunk count alone (~200), which is a reasonable proxy but
 only a proxy — it does not know how long a unit runs or how expensive losing one is. Override it
