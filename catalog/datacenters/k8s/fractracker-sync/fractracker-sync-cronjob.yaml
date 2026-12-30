@@ -1,10 +1,7 @@
 # HAND-ROLLED: the generator emits no CronJob and no change-detecting refresh (#931).
 #
 # Weekly FracTracker sync. Mondays 17:00 UTC, sync.sh downloads the FracTracker sheets named in
-# SHEETS and stops if none changed. SHEETS is "mo" (moratoriums) alone: FracTracker stopped
-# offering the data centers sheet as a public download in December 2026, so that layer stays at its snapshot of 2026-12-07 (#1270).
-# With access again it is "dc,mo"; stage.sh then needs the new address and, if the columns changed,
-# gen_stac.py the new header. Otherwise it stages the new snapshot (kept under
+# SHEETS and stops if none changed. If one did, it stages the new snapshot (kept under
 # s3://public-datacenters/raw/fractracker/snapshots/), reruns the generated convert, pmtiles, hex
 # and repartition jobs for each changed layer, and republishes its STAC with counts measured from
 # the new data. A sheet with new columns or coded values, or far fewer rows, fails the stage step
@@ -12,6 +9,11 @@
 # `kubectl get jobs -n geo-workflows -l k8s-app=fractracker-sync`. Extend gen_stac.py's code
 # lists, then rerun with:
 #   kubectl create job -n geo-workflows --from=cronjob/fractracker-sync fractracker-sync-manual
+#
+# SHEETS is "mo" (moratoriums) alone. FracTracker stopped offering the data centers sheet as a
+# public download in December 2026, so that layer stays at its snapshot of 2026-12-07 (#1270). With
+# access again, set it to "dc,mo"; stage.sh then needs the new address, and gen_stac.py the new
+# header if the columns changed.
 #
 # No ConfigMap: this pod and the two jobs it creates fetch the committed scripts and the generated
 # job files from GitHub at the commit in REPO_SRC. (One it used to mount disappeared
