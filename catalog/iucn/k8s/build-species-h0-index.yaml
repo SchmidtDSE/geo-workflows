@@ -38,7 +38,7 @@ spec:
                 - 'true'
       containers:
       - name: build-index
-        image: ghcr.io/schmidtdse/hexbuild:latest
+        image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         resources:
           requests:
