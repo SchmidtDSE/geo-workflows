@@ -340,6 +340,14 @@ class TruncationGuard(unittest.TestCase):
         with self.assertRaisesRegex(vs.MCPError, "Out of Memory"):
             vs._rows_from_tool_result(self._result(text))
 
+    def test_server_stop_and_cancel_raise(self):
+        # geo-query's own failure messages, also plain text with isError false.
+        for text in ("Query stopped: it used too much memory on this server and was "
+                     "interrupted so the server could keep running.",
+                     "Query cancelled: the client stopped waiting for it."):
+            with self.assertRaises(vs.MCPError):
+                vs._rows_from_tool_result(self._result(text))
+
     def test_full_result_parses(self):
         text = "| name | nf |\n|:--|--:|\n| a | 2 |\n| b | 2 |"
         self.assertEqual(vs._rows_from_tool_result(self._result(text)),
@@ -895,6 +903,8 @@ class FullServerRetry(unittest.TestCase):
         full = "SQL Error: Out of Memory Error: failed to allocate data"
         self.assertEqual(self._run(full, 2), ([{"n": "1"}], 3))
         self.assertEqual(self._run(full, 3), (None, 3))
+        stopped = "Query stopped: it used too much memory on this server"
+        self.assertEqual(self._run(stopped, 1), ([{"n": "1"}], 2))
 
     def test_other_errors_are_not(self):
         self.assertEqual(self._run("SQL Error: Binder Error", 1), (None, 1))

@@ -2262,14 +2262,16 @@ class MCPClient:
 
     def query(self, sql: str) -> list[dict]:
         """Run SQL via the `query` tool; return rows as a list of dicts (best-effort).
-        Tried again when the shared server is out of memory: other queries hold it for a
+        Tried again when the shared server is out of memory (DuckDB's "Out of Memory" or the
+        server's "Query stopped"): other queries hold it for a
         moment, and the same query passes seconds later. Running out of temporary disk
         ("failed to offload") is the query's own size, so it is raised at once."""
         for wait in self.MEMORY_WAITS:
             try:
                 return self._query_once(sql)
             except MCPError as e:
-                if "Out of Memory" not in str(e) or "failed to offload" in str(e):
+                full = "Out of Memory" in str(e) or "Query stopped:" in str(e)
+                if not full or "failed to offload" in str(e):
                     raise
                 time.sleep(wait)
         return self._query_once(sql)
@@ -2316,9 +2318,10 @@ def _first_text(result: dict) -> str:
 # (aggregate / set-diff) so the row count stays small, or it degrades to an advisory here.
 _TRUNCATED_PREVIEW_RE = re.compile(r"first\s+\d+\s+rows only", re.I)
 
-# A failed query comes back as ordinary text ("SQL Error: Out of Memory Error: ...") with
-# isError false. Parsed as a table it has no rows, which some checks read as "nothing wrong".
-_SQL_ERROR_RE = re.compile(r"\s*SQL Error:")
+# A failed query comes back as ordinary text with isError false: "SQL Error: ...", or the
+# server's own "Query stopped: ..." (memory-killed) and "Query cancelled: ..." (geo-query
+# queryworker.py). Parsed as a table it has no rows, which some checks read as "nothing wrong".
+_SQL_ERROR_RE = re.compile(r"\s*(SQL Error|Query stopped|Query cancelled):")
 
 
 def _rows_from_tool_result(result: dict):
