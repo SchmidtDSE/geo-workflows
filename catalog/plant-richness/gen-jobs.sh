@@ -24,7 +24,7 @@ set -euo pipefail
 cd "$(dirname "$0")/k8s"
 
 BUCKET=public-ca30x30
-IMAGE=ghcr.io/boettiger-lab/datasets:latest
+IMAGE=ghcr.io/schmidtdse/hexbuild:latest
 
 # dataset-segment | source-raster-filename | value-column
 # Source rasters carry a valid CA-Albers WKT but no EPSG authority code ("unnamed"

@@ -124,7 +124,7 @@ def pod(script, memory, cpu, ephemeral, extra_env=None):
     return {
         "restartPolicy": "Never", "terminationGracePeriodSeconds": 30,
         "containers": [{
-            "name": "task", "image": "ghcr.io/boettiger-lab/datasets:latest",
+            "name": "task", "image": "ghcr.io/schmidtdse/hexbuild:latest",
             "imagePullPolicy": "Always", "env": env, "command": ["bash", "-c", script],
             "volumeMounts": [
                 {"name": "rclone-config", "mountPath": "/root/.config/rclone", "readOnly": True},

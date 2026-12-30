@@ -95,7 +95,7 @@ def make_pod(h0idx, var, gcm, col, ssp, period, staging, memory, cpu):
         "terminationGracePeriodSeconds": 30,
         "containers": [{
             "name": "hex",
-            "image": "ghcr.io/boettiger-lab/datasets:latest",
+            "image": "ghcr.io/schmidtdse/hexbuild:latest",
             "imagePullPolicy": "Always",
             "env": [
                 {"name": "AWS_ACCESS_KEY_ID", "valueFrom": {"secretKeyRef": {"name": "aws", "key": "AWS_ACCESS_KEY_ID"}}},

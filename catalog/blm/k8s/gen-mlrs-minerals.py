@@ -188,7 +188,7 @@ spec:
         - 1.1.1.1
       containers:
       - name: stage-raw
-        image: ghcr.io/boettiger-lab/datasets:latest
+        image: ghcr.io/schmidtdse/hexbuild:latest
         imagePullPolicy: Always
         env:
         - name: AWS_ACCESS_KEY_ID
