@@ -51,7 +51,9 @@ def stage(url: str, root: Path) -> Path:
         raise ValueError(f"not an NRP collection URL: {url}")
     bucket, _, key = url[len(NRP) + 1:].partition("/")
     base = f"{NRP}/{bucket}/"
-    coll_dir = posixpath.dirname(key)                    # '' for a bucket-root collection
+    coll_dir = posixpath.dirname(key)
+    if not coll_dir:  # a bucket-root collection: beside catalog.json its items would count as the catalog's
+        base, coll_dir = f"{NRP}/", bucket
     doc = json.loads(fetch(url) or b"null")
     if doc is None:
         raise FileNotFoundError("collection not readable (not published yet?)")
@@ -71,7 +73,7 @@ def stage(url: str, root: Path) -> Path:
         elif r in ("root", "parent"):
             link["href"] = to_root
         elif r == "item":  # #1026: stage the item too, so the item and mirror rules see it
-            url_ = urllib.parse.urljoin(url, href)  # coll_dir is empty at a bucket root
+            url_ = urllib.parse.urljoin(url, href)
             item = json.loads(fetch(url_) or b"null")
             path = rel(url_)
             link["href"] = path
