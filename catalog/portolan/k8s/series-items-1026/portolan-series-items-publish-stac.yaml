@@ -29,7 +29,7 @@ spec:
         imagePullPolicy: Always
         env:
         - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/fcaa5eb9feebe52a7c9430d0d58b6167c4ecff58"}
-        - {name: DRY_RUN, value: "0"}
+        - {name: DRY_RUN, value: "1"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         command:
@@ -50,7 +50,7 @@ spec:
               echo "SAME $c"; continue
             fi
             rclone cat "nrp:$c/README.md" > /tmp/README.md
-            PYTHONPATH=/tmp/lib python3 /tmp/series_items.py /tmp/live.json --out /tmp/out --readme /tmp/README.md
+            PYTHONPATH=/tmp/lib python3 /tmp/series_items.py /tmp/live.json --out /tmp/out --readme /tmp/README.md --summary median
             python3 /tmp/guard.py "$c/collection.json" /tmp/live.json
             [ "$DRY_RUN" = 1 ] && continue
             # items, mirror and README first, so the collection never links a file that is not there

@@ -55,6 +55,8 @@ spec:
           mkdir -p /work/sums /tmp/stac-guard && cd /work
           curl -fsSL $GH/scripts/stac-publish-guard.py -o /tmp/stac-guard/guard.py
           curl -fsSL $GH/catalog/phenology/k8s/mcd12q2-061/gen_stac.py -o gen_stac.py
+          curl -fsSL $GH/scripts/series_items.py -o series_items.py
+          python3 -m pip install --quiet --target lib stac-geoparquet==0.9.1
           curl -fsSL $GH/catalog/portolan/k8s/agents-md-1057/catalog-agents.md -o AGENTS.md
           guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
             rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
@@ -94,10 +96,17 @@ spec:
           assert len(new["links"]) - len(old["links"]) in (0, 1), "more than one link added"
           print("gate OK:", len(old["links"]), "->", len(new["links"]), "root links")
           PY
-          find out -type f | sort
+          # The yearly COGs and the median are STAC items (#1026).
+          for l in $LAYERS; do
+            PYTHONPATH=lib:$PYTHONPATH python3 series_items.py out/$P/$l/collection.json --out items \
+              --readme out/$P/$l/README.md --summary median
+            cp items/$B/$P/$l/collection.json items/$B/$P/$l/README.md out/$P/$l/
+          done
+          find out items -type f | sort
 
           for l in $LAYERS; do
             rclone copyto out/$P/$l/thumbnail.png nrp:$B/$P/$l/thumbnail.png $R
+            rclone copy items/$B/$P/$l nrp:$B/$P/$l --exclude /collection.json --exclude /README.md $R
             rclone copyto out/$P/$l/README.md nrp:$B/$P/$l/README.md $R
             rclone copyto AGENTS.md nrp:$B/$P/$l/AGENTS.md $R
             guard_stac out/$P/$l/collection.json nrp:$B/$P/$l/collection.json

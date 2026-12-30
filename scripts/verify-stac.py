@@ -1663,8 +1663,8 @@ def _series_item_ok(url: str, coll_id: str, asset_keys: set[str]) -> str | None:
         return f"not readable ({e})"
     if item.get("type") != "Feature" or item.get("collection") != coll_id:
         return f"is not an Item of this collection (collection {item.get('collection')!r})"
-    if not asset_keys <= set(item.get("assets") or {}):
-        return f"lacks the asset(s) {sorted(asset_keys - set(item.get('assets') or {}))} item_assets declares"
+    if asset_keys and not asset_keys & set(item.get("assets") or {}):
+        return f"has none of the assets {sorted(asset_keys)} that item_assets declares"
     return None
 
 
@@ -1682,16 +1682,22 @@ def _get_json(url: str) -> dict:
 
 def with_newest_item(doc: dict, load=_get_json) -> dict:
     """The collection with its newest item's assets added, so a render on an item asset has a
-    COG to measure (#1026). An unreadable item is reported by check_series_items."""
+    COG to measure (#1026). A summary asset (a median) is on the first item. An unreadable item
+    is reported by check_series_items."""
     links = [l for l in doc.get("links", []) if l.get("rel") == "item"]
     if not links:
         return doc
     self_ = next((l.get("href", "") for l in doc.get("links", []) if l.get("rel") == "self"), "")
-    try:
-        item = load(urllib.parse.urljoin(self_, links[-1].get("href", "")))
-    except Exception:  # noqa: BLE001
-        return doc
-    return {**doc, "assets": {**(item.get("assets") or {}), **(doc.get("assets") or {})}}
+    assets = dict(doc.get("assets") or {})
+    for l in [links[-1], links[0]]:
+        if set(doc.get("item_assets") or {"": 0}) <= set(assets):
+            break
+        try:
+            item = load(urllib.parse.urljoin(self_, l.get("href", "")))
+        except Exception:  # noqa: BLE001
+            continue
+        assets = {**(item.get("assets") or {}), **assets}
+    return {**doc, "assets": assets}
 
 
 def check_series_items(doc: dict, item_problem=None) -> list[Finding]:
