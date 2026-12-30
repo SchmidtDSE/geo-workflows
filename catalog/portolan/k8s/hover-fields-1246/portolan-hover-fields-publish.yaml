@@ -1,0 +1,48 @@
+# HAND-ROLLED: the generator does not write STAC. Sets `glen:tooltip_fields` on 121 published
+# MapLibre styles whose hover list named only the field they colour by, or (utah/udogm
+# coal-permits) a field its tiles lack (#1246). spec.json holds each new list, chosen from the
+# PMTiles fields and column descriptions (choices.py) and checked against the tiles;
+# set_tooltips.py reads each live style, refuses one whose list changed since the spec was made,
+# rechecks the fields against the tiles, and rewrites only that key. Styles only: no collection
+# is written. Scripts and spec are fetched at a pinned commit; no ConfigMap. DRY=1 writes nothing
+# (a DRY=1 run, job portolan-hover-fields-publish, reported 121 WOULD and 0 FAIL on 2026-12-30).
+#   kubectl apply -n geo-workflows -f catalog/portolan/k8s/hover-fields-1246/portolan-hover-fields-publish.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: portolan-hover-fields-apply
+  namespace: geo-workflows
+  labels: {k8s-app: portolan-hover-fields-apply}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: portolan-hover-fields-apply}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/schmidtdse/hexbuild:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/cdbbe134b21b6243ead61a8837c2be7373df2032/catalog/portolan/k8s/hover-fields-1246"}
+        - {name: DRY, value: "0"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          get() { curl -fsSL --retry 5 --retry-all-errors "$1" -o "$2"; }
+          get "$SRC/set_tooltips.py" /tmp/set_tooltips.py
+          get "$SRC/spec.json" /tmp/spec.json
+          python3 /tmp/set_tooltips.py /tmp/spec.json
+        resources:
+          requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 1Gi}
+          limits:   {cpu: 500m, memory: 512Mi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
