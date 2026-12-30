@@ -35,6 +35,7 @@ CATEGORIES = {
 STYLE = f"{DS}-categoria"
 COLUMNS = {
     "_cng_fid": "Row id assigned at conversion, one per polygon.",
+    "OGC_FID": "Row number given when the source file was read. Use _cng_fid to identify a polygon.",
     "id": "Feature id given by the ministry's map service.",
     "nombre": "Name of the reserve or of the requested reserve. Kakataibo Norte y Sur has two polygons with the same name.",
     "categoria": "Legal category. Values: " + ", ".join(f"{k}={v}" for k, v in CATEGORIES.items()),
