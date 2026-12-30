@@ -29,7 +29,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/57f4b83e53c957c6974a55f1b9f7336c3015592c"}
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/47c41872d23a26332d2499acf461145866589382"}
         - {name: DRY_RUN, value: "1"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}

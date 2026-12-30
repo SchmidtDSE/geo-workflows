@@ -51,7 +51,7 @@ spec:
           e=$((y + 4 > BACKFILL_END ? BACKFILL_END : y + 4))
           exec bash /scripts/update-annual.sh "$y" "$e"
         env:
-        - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/3e0be77573852924c9d31ef261e511adb40bebee"}
+        - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/47c41872d23a26332d2499acf461145866589382"}
         - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
         - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
         - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
