@@ -313,7 +313,11 @@ done
 
 if [ "$COMPACT" = 1 ]; then
   for p in "${PRODUCTS[@]}"; do compact "$p"; done
-  if [[ "${CELL_SHARD:-0/1}" == 0/* ]]; then compact_blob; fi  # one shard only
+  if [[ "${CELL_SHARD:-0/1}" == 0/* ]]; then  # one shard only
+    compact_blob
+    # its file is replaced in place, so its size and checksum go into the collection now (#1058)
+    python3 "$(dirname "$0")/cog-assets.py" "$BUCKET" "$PREFIX" files ne-pacific-blob
+  fi
 fi
 
 if [ "$PRUNE" = 1 ]; then

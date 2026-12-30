@@ -6,6 +6,7 @@
 # Idempotent: a rerun continues from the cells already compacted. Run after the backfill finishes and
 # outside the 18:00 UTC CronJob run. Pod shape follows crw-5km-daily-cronjob.yaml.
 # DEVIATION (#802): default priority, not opportunistic, since pods can run over an hour.
+# Sized under NRP's usage check, as the monthly compaction (0.3-1.9 GiB measured there).
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -34,10 +35,16 @@ spec:
         - -c
         - |
           set -euo pipefail
+          mkdir -p /scripts
+          # the committed scripts, at the commit in REPO_SRC; bump it deliberately after editing one
+          for f in daily/update-daily.sh cog-assets.py; do
+            curl -fsSL --retry 5 --retry-all-errors "$REPO_SRC/catalog/coral-reef-watch/k8s/$f" -o "/scripts/${f##*/}"
+          done
           products=(sst ssta hs dhw baa baa-max-7d)
           export ONLY_PRODUCTS=${products[$((JOB_COMPLETION_INDEX / 8))]} CELL_SHARD=$((JOB_COMPLETION_INDEX % 8))/8
           exec bash /scripts/update-daily.sh 2000-01-02 2000-01-01
         env:
+        - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/@@SHA@@"}
         - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
         - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
         - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
@@ -49,14 +56,12 @@ spec:
         - {name: PRUNE, value: '0'}
         - {name: REWRITE_ALL, value: '1'}  # also rewrite cells with nothing new: removes rows repeated by stale daily files (2026-10-27)
         resources:
-          requests: {cpu: '2', memory: 3Gi, ephemeral-storage: 10Gi}
-          limits: {cpu: '2', memory: 3584Mi, ephemeral-storage: 10Gi}
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 10Gi}
+          limits: {cpu: 1200m, memory: 2457Mi, ephemeral-storage: 10Gi}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
-        - {name: script, mountPath: /scripts, readOnly: true}
       volumes:
       - {name: rclone-config, secret: {secretName: rclone-config}}
-      - {name: script, configMap: {name: crw-5km-daily-script, defaultMode: 0755}}
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:

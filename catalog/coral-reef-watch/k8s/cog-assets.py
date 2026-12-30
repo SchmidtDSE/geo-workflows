@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Publish the CRW COGs as STAC assets, so map apps can find them (data-workflows#802).
 
-    cog-assets.py <bucket> <tier prefix> <daily|monthly|annual> <product> [<product> ...]
+    cog-assets.py <bucket> <tier prefix> <daily|monthly|annual|files> <product> [<product> ...]
 
 The hex table is each product collection's only other asset; GLEN builds a raster layer
 only from a STAC asset, so the COGs need entries of their own.
@@ -14,6 +14,12 @@ only from a STAC asset, so the COGs need entries of their own.
   with a five-minute cache lifetime, so a new day shows up without a long wait.
 - annual: one asset per published year, <product>-cog-YYYY. Years are separate composites
   published side by side, not one refreshed edition, so the year belongs in the key.
+- files: changes no asset, and only refreshes the file fields below. For a collection without COGs
+  whose file a job has just rewritten (ne-pacific-blob).
+
+Every single-file asset, thumbnails included, carries `file:size` and `file:checksum` (#1058).
+They are computed from the stored bytes on every run, so a file replaced in place never keeps an
+old checksum. Not the hex assets, whose href is a glob.
 
 Idempotent: it rebuilds every COG asset from the bucket listing on each run, leaves the hex
 asset and everything else in the collection untouched, and skips the upload when nothing changed.
@@ -21,12 +27,14 @@ Uses only the standard library and rclone (remote `nrp`), so it runs in the buil
 """
 # STAC-PUBLISH-GUARD: not needed: reads each live collection, edits its COG assets and renders
 # in place, and uploads the result, so nothing added to the collection since is lost.
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 
@@ -72,6 +80,7 @@ EXT = {
     "raster": "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
     "classification": "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
     "render": "https://stac-extensions.github.io/render/v2.0.0/schema.json",
+    "file": "https://stac-extensions.github.io/file/v2.1.0/schema.json",
 }
 # Bleaching Alert Area colours. Levels 0-4 follow Coral Reef Watch's published map colours;
 # levels 5-7 (the five-level annual product only) extend the ramp to darker reds and purple.
@@ -80,6 +89,31 @@ BAA_COLOURS = ["C8FAFA", "FFF000", "FAAA0A", "F00000", "960000", "640000", "5000
 
 def rclone(*args, check=True):
     return subprocess.run(["rclone", *args], check=check, capture_output=True, text=True).stdout
+
+
+def checksum(remote):
+    """(file:size, file:checksum) of one object, read once; the checksum is a sha256 multihash."""
+    h, n = hashlib.sha256(), 0
+    with subprocess.Popen(["rclone", "cat", remote], stdout=subprocess.PIPE) as proc:
+        while block := proc.stdout.read(1 << 20):
+            h.update(block)
+            n += len(block)
+    if proc.returncode or not n:
+        raise OSError(f"cannot read {remote}")
+    return n, "1220" + h.hexdigest()
+
+
+def set_file_fields(coll, known):
+    """Set file:size and file:checksum on every single-file asset stored on NRP. `known` maps an
+    href to its (size, checksum) where the object does not hold the new bytes yet (a dry run)."""
+    todo = {k: a["href"] for k, a in coll.get("assets", {}).items()
+            if a.get("href", "").startswith(PUBLIC + "/") and not re.search(r"[*{]", a["href"])}
+    with ThreadPoolExecutor(8) as pool:
+        sums = pool.map(lambda h: known.get(h) or checksum("nrp:" + h[len(PUBLIC) + 1:]), todo.values())
+        for k, (size, digest) in zip(todo, sums):
+            coll["assets"][k].update({"file:size": size, "file:checksum": digest})
+    if todo and EXT["file"] not in coll.setdefault("stac_extensions", []):
+        coll["stac_extensions"].append(EXT["file"])
 
 
 def band(product, values_note):
@@ -134,7 +168,8 @@ def encoding_note(product):
 
 
 def write_frames(bucket, base, tier, dated, local):
-    """Write cog/frames.json from the dated COG names; upload only when it changed."""
+    """Write cog/frames.json from the dated COG names; upload only when it changed. Returns
+    its (size, checksum) when a dry run left a changed list unpublished."""
     frames = []
     for f in dated:
         d = f.rsplit("-", 1)[1][:-4]
@@ -147,15 +182,41 @@ def write_frames(bucket, base, tier, dated, local):
             return
     except (subprocess.CalledProcessError, json.JSONDecodeError):
         pass
-    json.dump(body, open(local, "w"), indent=1)
+    with open(local, "w") as f:
+        json.dump(body, f, indent=1)
     if not DRY_RUN:
         rclone("copyto", local, remote, "--header-upload", "Cache-Control: max-age=300",
                "--header-upload", "Content-Type: application/json")
+        return None
+    data = open(local, "rb").read()
+    return len(data), "1220" + hashlib.sha256(data).hexdigest()
+
+
+def finish(coll, before, known, remote, stac_path, now, p, failed):
+    """Set the file fields, then upload the collection if anything changed. True when uploaded."""
+    try:
+        set_file_fields(coll, known)
+    except OSError as e:
+        print(f"{p}: {e}; collection left as it is", file=sys.stderr)
+        failed.append(p)
+        return False
+    if json.dumps(coll, sort_keys=True) == before:
+        print(f"{p}: collection unchanged")
+        return False
+    coll["updated"] = now
+    with open(stac_path, "w") as f:
+        json.dump(coll, f, indent=2, ensure_ascii=False)
+    if DRY_RUN:
+        print(f"{p}: dry run, wrote {stac_path}")
+        return False
+    rclone("copyto", stac_path, remote)
+    print(f"{p}: collection updated")
+    return True
 
 
 def main():
     bucket, prefix, tier, *products = sys.argv[1:]
-    if tier not in ("daily", "monthly", "annual") or not products:
+    if tier not in ("daily", "monthly", "annual", "files") or not products:
         sys.exit(__doc__)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     work = os.environ.get("OUT_DIR") or tempfile.mkdtemp()
@@ -170,6 +231,10 @@ def main():
             continue
         coll = json.loads(text)
         before = json.dumps(coll, sort_keys=True)
+
+        if tier == "files":
+            finish(coll, before, {}, f"nrp:{bucket}/{base}/collection.json", stac_path, now, p, failed)
+            continue
 
         # The value column's description lists the BAA levels (0=No Stress, ...). It lives in the
         # collection's column dictionary since the Portolan column shape (glen#441), and on the
@@ -197,6 +262,7 @@ def main():
             failed.append(p)
             continue
 
+        known = {}
         if tier == "annual":
             for f in dated:
                 y = f[len(p) + 1:-4]
@@ -225,6 +291,8 @@ def main():
             latest = f"{p}-latest.tif"
             if not DRY_RUN:
                 rclone("copyto", f"nrp:{bucket}/{base}/cog/{newest}", f"nrp:{bucket}/{base}/cog/{latest}")
+            else:
+                known[f"{PUBLIC}/{bucket}/{base}/cog/{latest}"] = checksum(f"nrp:{bucket}/{base}/cog/{newest}")
             pattern = "YYYYMMDD" if tier == "daily" else "YYYYMM"
             unit = "day" if tier == "daily" else "month"
             assets[f"{p}-cog"] = {
@@ -237,7 +305,8 @@ def main():
                 "raster:bands": [b],
             }
             renders[p] = render(tier, p, name, f"{p}-cog", b)
-            write_frames(bucket, base, tier, dated, f"{work}/{p}-frames.json")
+            known[f"{PUBLIC}/{bucket}/{base}/cog/frames.json"] = write_frames(
+                bucket, base, tier, dated, f"{work}/{p}-frames.json")
             assets[f"{p}-cog-frames"] = {
                 "href": f"{PUBLIC}/{bucket}/{base}/cog/frames.json",
                 "type": "application/json", "roles": ["metadata"],
@@ -258,18 +327,10 @@ def main():
             if want and EXT[key] not in exts:
                 exts.append(EXT[key])
         v2_classes(coll)
-        if json.dumps(coll, sort_keys=True) == before:
-            print(f"{p}: COG assets unchanged")
-            continue
-        coll["updated"] = now
-        json.dump(coll, open(stac_path, "w"), indent=2, ensure_ascii=False)
-        if DRY_RUN:
-            print(f"{p}: dry run, wrote {stac_path}")
-            continue
-        rclone("copyto", stac_path, f"nrp:{bucket}/{base}/collection.json")
-        print(f"{p}: {len(dated)} COGs, assets {sorted(k for k in assets if '-cog' in k)[:3]}...")
+        if finish(coll, before, known, f"nrp:{bucket}/{base}/collection.json", stac_path, now, p, failed):
+            print(f"{p}: {len(dated)} COGs, assets {sorted(k for k in assets if '-cog' in k)[:3]}...")
     if failed:
-        sys.exit(f"no BAA levels found for {', '.join(failed)}")
+        sys.exit(f"collections left as they were: {', '.join(failed)}")
 
 
 if __name__ == "__main__":
