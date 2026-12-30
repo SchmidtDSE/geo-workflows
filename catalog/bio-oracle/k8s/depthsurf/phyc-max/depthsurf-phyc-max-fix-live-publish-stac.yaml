@@ -1,6 +1,6 @@
 # HAND-ROLLED: the generator does not write STAC. Runs fix_live.py once on the published
 # collection and README (#1061), through the publish guard. Reads and rewrites those two files only.
-# DRY_RUN=1 uploads nothing and prints the changes. The script is fetched at a pinned commit.
+# Run on 2026-12-30 with DRY_RUN=0. DRY_RUN=1 uploads nothing and prints the changes. The script is fetched at a pinned commit.
 #   kubectl create -n geo-workflows -f catalog/bio-oracle/k8s/depthsurf/phyc-max/depthsurf-phyc-max-fix-live-publish-stac.yaml
 apiVersion: batch/v1
 kind: Job
