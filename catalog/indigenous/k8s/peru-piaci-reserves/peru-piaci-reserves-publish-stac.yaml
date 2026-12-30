@@ -25,7 +25,7 @@ spec:
         image: ghcr.io/schmidtdse/hexbuild:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: PINNED_SHA}
+        - {name: SHA, value: ef117c3e7cb4592eea17bb17847858cf55ad0dc3}
         - {name: DRY_RUN, value: "1"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
