@@ -7,6 +7,7 @@
 4. `hex/<YYYY>/…-staging-<YYYY>-hex.yaml`: one year at a time (122 pods each). Output goes to `staging-<YYYY>/hex/`.
 5. `hex-consolidate.yaml`: staging → `extent/hex/`. **It reads the staging prefixes.** Do not purge `staging-*` until the final hex is verified. To change the final hex later without re-hexing, rewrite `extent/hex/` from itself.
 6. `national-stats.yaml`.
+7. STAC: the yearly COGs are STAC items, not collection assets (#1026). Run `scripts/series_items.py` on a collection that lists the COGs as assets; the publish guard refuses a file without the items.
 
 ## Measured (2026-09-30, final build)
 - **Hex:**

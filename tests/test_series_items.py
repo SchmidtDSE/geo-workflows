@@ -5,9 +5,11 @@ Run: python3 -m unittest discover -s tests -v
 """
 import copy
 import importlib.util
+import json
 import pathlib
 import tempfile
 import unittest
+import unittest.mock
 
 _SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "scripts"
 
@@ -60,6 +62,20 @@ class Convert(unittest.TestCase):
         new, _ = si.convert(before, keep=True)
         self.assertEqual(new["assets"], before["assets"])
         self.assertEqual(set(new["renders"]), {"data", "d-1990", "d-2000"})
+
+    def test_items_declare_the_file_extension_themselves(self):
+        before = coll()
+        before["assets"]["d-2000-cog"]["file:checksum"] = "1220ab"
+        _, items = si.convert(before)
+        self.assertEqual([any(e.startswith(si.FILE_EXT) for e in i["stac_extensions"]) for i in items],
+                         [False, True])
+
+    def test_item_titles_drop_the_file_format(self):
+        for title, want in {
+                "D, 1990 (Cloud-Optimized GeoTIFF)": "D, 1990", "D, 1990 (COG)": "D, 1990",
+                "Mangrove extent 1985 (cloud-optimized GeoTIFF, ~30 m)": "Mangrove extent 1985 (~30 m)",
+                "Burn severity 1984 (Alaska, 30 m COG)": "Burn severity 1984 (Alaska, 30 m)"}.items():
+            self.assertEqual(si.plain_title(title), want)
 
     def test_dates(self):
         self.assertEqual(si.dates("seagrass-2019-2020-cog", {})["end_datetime"], "2020-12-31T23:59:59Z")
@@ -182,6 +198,25 @@ class GuardAndVerifier(unittest.TestCase):
         vs.check_render_range(doc, stats=lambda href, nd: seen.append(href) or
                               {"percentile_2": 0, "percentile_98": 1})
         self.assertEqual(seen, [f"{BASE}-2000-cog.tif"])
+
+    def test_class_legend_on_the_items_still_defines_codes(self):
+        doc = coll()
+        for y in (1990, 2000):
+            doc["assets"][f"d-{y}-cog"]["raster:bands"] = [{"nodata": 255, "classification:classes": [
+                {"value": 1, "name": "mangrove", "title": "Mangrove", "description": "M.", "color_hint": "1B7837"}]}]
+        doc["assets"]["d-hex"].update(type=si.PARQUET, **{"table:columns": [
+            {"name": "v", "type": "int32", "description": "Class code. Always 1 (mangrove).", "values": [1]}]})
+        new, items = si.convert(doc)
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "collection.json").write_text(json.dumps(new))
+            found = lambda: {f.code for f in vs.verify(str(root / "collection.json"), False, False)[1]}
+            with unittest.mock.patch.object(vs, "_get_json", side_effect=OSError):
+                self.assertIn("categorical", found())
+                for i in items:
+                    (root / i["id"]).mkdir()
+                    (root / i["id"] / f"{i['id']}.json").write_text(json.dumps(i))
+                self.assertNotIn("categorical", found())
 
     def test_column_checks_skip_the_item_list(self):
         self.new["assets"]["items"] = {"roles": ["collection-mirror"]}
