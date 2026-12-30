@@ -28,7 +28,8 @@ done
 # NaN pixels, which every gHM v3 raster has. Render without thumbnails; the publish job draws them.
 for f in */*/*-render.yaml; do
   grep -q -- '--no-thumbnails' "$f" && continue
-  sed -i -e 's|\(cng-datasets cog-render .*\) --output \(\S*render.json\)|\1 --output \2 --no-thumbnails|' "$f"
+  sed -i -e 's#\(\(cng-datasets\|hexbuild\) cog-render .*\) --output \(\S*render.json\)#\1 --output \3 --no-thumbnails#' "$f"
+  grep -q -- '--no-thumbnails' "$f" || { echo "no cog-render command to edit in $f" >&2; exit 1; }
   sed -i '1i # DEVIATION from generated output (boettiger-lab/datasets#392): --no-thumbnails, because cog-render crashes on NaN pixels.' "$f"
 done
 

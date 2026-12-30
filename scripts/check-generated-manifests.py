@@ -18,7 +18,7 @@ this?" to "this file says why".
 
 The rule
 --------
-A recipe directory that runs `cng-datasets` must either
+A recipe directory that runs `cng-datasets` (or `hexbuild`, its new name) must either
 
   * carry the generator banner (`# Generation command: cng-datasets ...`), or
   * declare, in the manifest that deviates, why it does not:
@@ -34,8 +34,9 @@ Exit 0 clean, 1 if any recipe is undeclared.
 """
 import pathlib, re, subprocess, sys
 
-CNG_CALL = re.compile(r"\bcng-datasets\s+(raster|convert|hex|workflow|raster-workflow)\b")
-BANNER = re.compile(r"Generation command:\s*cng-datasets")
+# The command is `cng-datasets` up to 0.22.13 and `hexbuild` in later releases (SchmidtDSE/hexbuild#433).
+CNG_CALL = re.compile(r"\b(?:cng-datasets|hexbuild)\s+(raster|convert|hex|workflow|raster-workflow)\b")
+BANNER = re.compile(r"Generation command:\s*(?:cng-datasets|hexbuild)\b")
 DECLARED = re.compile(r"#\s*HAND-ROLLED:\s*(\S.*)")
 
 
