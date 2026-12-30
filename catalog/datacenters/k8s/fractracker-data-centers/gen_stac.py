@@ -24,6 +24,7 @@ scripts/stac-publish-guard.py keeps them on later republishes.
 """
 import argparse
 import csv
+import hashlib
 import importlib.util
 import json
 import os
@@ -58,6 +59,8 @@ FT_FILES = {  # FracTracker's own files in a snapshot (the rest are Census files
 EXT = [
     "https://stac-extensions.github.io/table/v1.2.0/schema.json",
     "https://stac-extensions.github.io/scientific/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json",
 ]
 PROVIDERS = [
     {"name": "FracTracker Alliance", "roles": ["producer", "licensor"], "url": LANDING},
@@ -349,6 +352,8 @@ def links(path, pm, extra):
         {"rel": "parent", "href": PARENT, "type": "application/json"},
         {"rel": "license", "href": TERMS, "type": "text/html", "title": "FracTracker Alliance Terms of Service"},
         {"rel": "about", "href": LANDING, "type": "text/html", "title": "FracTracker Alliance: U.S. Data Centers Tracker"},
+        {"rel": "describedby", "href": "./README.md", "type": "text/markdown", "title": "README"},
+        {"rel": "agents", "href": "./AGENTS.md", "type": "text/markdown", "title": "Agent guide"},
         *extra,
         {"rel": "pmtiles", "href": pm["href"], "type": "application/vnd.pmtiles", "title": pm["title"],
          "pmtiles:layers": pm["vector:layers"]},
@@ -388,6 +393,20 @@ def merge_live(doc, path):
     return doc
 
 
+def set_checksums(doc):
+    """file:size and file:checksum (a sha256 multihash) of every single-file asset, styles and
+    thumbnail included, from the bytes now published (#1058). Not the hex, whose href is a glob."""
+    for a in doc["assets"].values():
+        if not a["href"].startswith(PUB + "/") or "*" in a["href"]:
+            continue
+        h, n = hashlib.sha256(), 0
+        with urllib.request.urlopen(a["href"], timeout=60) as r:
+            while block := r.read(1 << 20):
+                h.update(block)
+                n += len(block)
+        a["file:size"], a["file:checksum"] = n, "1220" + h.hexdigest()
+
+
 def build(args):
     out = Path(args.out)
     layers = set(args.layers.split(","))
@@ -415,6 +434,7 @@ def build(args):
     def emit(path, doc, text):
         if args.merge_live:
             doc = merge_live(doc, path)
+        set_checksums(doc)
         d = out / path
         d.mkdir(parents=True, exist_ok=True)
         (d / "collection.json").write_text(json.dumps(doc, indent=2) + "\n")
