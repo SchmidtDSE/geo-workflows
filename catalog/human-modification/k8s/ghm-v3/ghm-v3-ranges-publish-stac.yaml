@@ -1,0 +1,66 @@
+# HAND-ROLLED: the generator does not write STAC. Widens the colour range of four gHM v3 change
+# collections (gen_stac.RANGE_TOP) in the live records and redraws their thumbnails. No COG or hex
+# file is touched. DRY_RUN=1 uploads nothing and prints a tar of the files between BEGIN/END.
+#   kubectl create -n geo-workflows -f catalog/human-modification/k8s/ghm-v3/ghm-v3-ranges-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: ghm-v3-ranges-
+  namespace: geo-workflows
+  labels: {k8s-app: ghm-v3-ranges}
+spec:
+  backoffLimit: 1
+  podFailurePolicy:  # a preempted pod is replaced and does not count as a failure
+    rules:
+    - {action: Ignore, onPodConditions: [{type: DisruptionTarget}]}
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: ghm-v3-ranges}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1800
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      affinity:  # this node hung on the image pull, 2026-12-29
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - {key: kubernetes.io/hostname, operator: NotIn, values: [pas.losa.net.internet2.edu]}
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/01fa209aaba24d14a18cf0213259fb95a52828d6"}
+        - {name: DRY_RUN, value: "0"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=public-human-modification
+          mkdir -p /tmp/w && cd /tmp/w
+          for f in catalog/human-modification/k8s/ghm-v3/gen_stac.py \
+                   catalog/human-modification/k8s/ghm-v3/set_ranges.py \
+                   scripts/thumbnail.py scripts/stac-publish-guard.py; do
+            curl -fsSL --retry 5 --retry-all-errors "$SRC/$f" -o "$(basename $f)"
+          done
+          python3 set_ranges.py --out out
+          for d in $(cd out && find $B -name collection.json | sort); do
+            c=$(dirname $d)
+            python3 stac-publish-guard.py out/$d out/$c/live.json
+            [ "$DRY_RUN" = 1 ] && continue
+            rclone copyto out/$c/thumbnail.png nrp:$c/thumbnail.png $R
+            rclone copyto out/$d nrp:$d $R
+            echo "DONE $c"
+          done
+          if [ "$DRY_RUN" = 1 ]; then echo BEGIN; tar czf - -C out . | base64 -w 1000; echo END; fi
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

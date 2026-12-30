@@ -139,6 +139,12 @@ def catalog(cid, path, title, desc, children, parent="../catalog.json"):
             "links": nav(path, parent) + [link("child", h, t) for h, t in children]}
 
 
+# Top of the colour range where the one cng-datasets measured is far below the data: the 98th
+# percentile of the 2020 COG, the widest of the seven years (TiTiler /cog/statistics, 2026-12-29).
+RANGE_TOP = {"ghm-v3/change/aa": 0.53, "ghm-v3/change/bu": 0.19,
+             "ghm-v3/change/ti": 0.22, "ghm-v3/change/hi": 0.078}
+
+
 def leaf(series, code, col, name, what, M):
     s = SERIES[series]
     ds = f"ghm-v3/{series}/{code}"
@@ -152,6 +158,7 @@ def leaf(series, code, col, name, what, M):
 
     assets, renders = {}, {}
     top = max((r["rescale"][0][1] for r in rend.values() if r.get("rescale")), default=1.0)
+    top = RANGE_TOP.get(ds, top)
     for y in years:
         key = f"ghm-v3/{series}/{code}-{y}-cog.tif"
         f = sums["files"][key]
