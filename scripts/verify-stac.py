@@ -2258,9 +2258,24 @@ class MCPClient:
         except Exception:
             pass  # some servers don't require / don't reply to this
 
+    MEMORY_WAITS = (5, 20)  # seconds before each new try on a full server
+
     def query(self, sql: str) -> list[dict]:
         """Run SQL via the `query` tool; return rows as a list of dicts (best-effort).
-        Retried once on a transport failure, which is typically transient.
+        Tried again when the shared server is out of memory: other queries hold it for a
+        moment, and the same query passes seconds later. Running out of temporary disk
+        ("failed to offload") is the query's own size, so it is raised at once."""
+        for wait in self.MEMORY_WAITS:
+            try:
+                return self._query_once(sql)
+            except MCPError as e:
+                if "Out of Memory" not in str(e) or "failed to offload" in str(e):
+                    raise
+                time.sleep(wait)
+        return self._query_once(sql)
+
+    def _query_once(self, sql: str) -> list[dict]:
+        """One query, retried once on a transport failure, which is typically transient.
 
         The server caches results by exact SQL text for up to an hour (geo-query#619),
         so a verify run right after a republish would read the previous object. A
@@ -2301,6 +2316,10 @@ def _first_text(result: dict) -> str:
 # (aggregate / set-diff) so the row count stays small, or it degrades to an advisory here.
 _TRUNCATED_PREVIEW_RE = re.compile(r"first\s+\d+\s+rows only", re.I)
 
+# A failed query comes back as ordinary text ("SQL Error: Out of Memory Error: ...") with
+# isError false. Parsed as a table it has no rows, which some checks read as "nothing wrong".
+_SQL_ERROR_RE = re.compile(r"\s*SQL Error:")
+
 
 def _rows_from_tool_result(result: dict):
     """The query tool returns a markdown table in a text block. We only need the
@@ -2310,6 +2329,8 @@ def _rows_from_tool_result(result: dict):
     sc = result.get("structuredContent")
     if isinstance(sc, dict) and isinstance(sc.get("rows"), list):
         return sc["rows"]
+    if _SQL_ERROR_RE.match(text or ""):
+        raise MCPError(" ".join(text.split())[:300])
     if _TRUNCATED_PREVIEW_RE.search(text or ""):
         raise MCPError("MCP returned a truncated preview (first N rows only) — the query "
                        "must aggregate / set-diff server-side, not row-parse a large table")
@@ -2530,10 +2551,27 @@ _MULTIROW_NOTE = re.compile(
 _H0_GLOB = re.compile(r"h0=\*")
 
 
+# Past this many rows the whole-asset COUNT(DISTINCT) is not tried: on iucn/iucn-ranges-2025
+# (4.1 billion) it runs for 11 minutes and then exhausts the server's temporary disk space.
+_WHOLE_QUERY_MAX_ROWS = 2_000_000_000
+
+
+def _too_big_for_one_query(mcp: MCPClient, s3: str) -> bool:
+    """True when the files' footers hold more rows than one query can check. False when
+    the count cannot be read: the whole-asset query then runs, as it does by default."""
+    if not _H0_GLOB.search(s3):
+        return False
+    try:
+        rows = mcp.query(f"SELECT SUM(num_rows)::BIGINT AS n FROM parquet_file_metadata('{s3}')")
+        return int(rows[0]["n"]) > _WHOLE_QUERY_MAX_ROWS
+    except (MCPError, ValueError, KeyError, IndexError):
+        return False
+
+
 def _uniqueness_by_partition(mcp: MCPClient, s3: str, sql: str) -> tuple[int, int]:
     """Evaluate the (feature, cell) uniqueness counts one h0 partition at a time.
 
-    Used only as a fallback when the whole-asset query cannot execute (see the caller).
+    Used when the whole-asset query cannot execute, or the asset is too big to try it.
     Not sampled: every row is still examined, and for a consistently partitioned asset the
     per-partition distinct counts sum to the global distinct count, because a
     (cell, _cng_fid) pair cannot span two h0 partitions — the cell is a descendant of the
@@ -2621,6 +2659,8 @@ def check_hex_row_uniqueness(doc: dict, mcp: MCPClient) -> list[Finding]:
         sql = (f"SELECT COUNT(*) AS total, COUNT(DISTINCT ({cell} || '-' || "
                f"_cng_fid::VARCHAR)) AS pairs FROM read_parquet('{{src}}')")
         try:
+            if _too_big_for_one_query(mcp, s3):
+                raise MCPError(f"over {_WHOLE_QUERY_MAX_ROWS:,} rows, so not tried in one query")
             rows = mcp.query(sql.format(src=s3))
             total, pairs = int(rows[0]["total"]), int(rows[0]["pairs"])
         except (MCPError, ValueError, KeyError, IndexError) as e:
@@ -2638,16 +2678,16 @@ def check_hex_row_uniqueness(doc: dict, mcp: MCPClient) -> list[Finding]:
             # counts sum to the global distinct count. Verified against iucn-ranges-2025:
             # 4,077,008,576 rows / 4,077,008,576 pairs, matching a full cluster-side run.
             #
-            # The fallback only ever runs after the single query has already failed, so
-            # behaviour on every collection that verifies today is unchanged.
+            # The fallback runs when the single query has failed, or straight away past
+            # _WHOLE_QUERY_MAX_ROWS.
             try:
                 total, pairs = _uniqueness_by_partition(mcp, s3, sql)
             except (MCPError, ValueError, KeyError, IndexError) as e2:
                 # HARD, not advisory: this is a HARD gate, so a run in which it could not
                 # execute is UNVERIFIED, not clean. Reporting it softly is how an unchecked
                 # collection reads as a pass — the failure mode this issue exists to kill
-                # (data-workflows#509). MCPClient.query already retries once, so a transient
-                # blip does not reach here.
+                # (data-workflows#509). MCPClient.query retries a transport failure once and
+                # a full server twice, so a transient blip does not reach here.
                 out.append(Finding(HARD, "hex-row-uniqueness-check-failed",
                                    f"asset '{key}': could not check (feature, cell) "
                                    f"uniqueness ({e}; per-partition fallback: {e2})."))

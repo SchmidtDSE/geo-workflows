@@ -22,6 +22,7 @@ import importlib.util
 import pathlib
 import re
 import unittest
+from unittest import mock
 
 _SRC = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "verify-stac.py"
 _spec = importlib.util.spec_from_file_location("verify_stac", _SRC)
@@ -54,6 +55,11 @@ class StubMCP:
 
 class HexRowUniquenessSQL(unittest.TestCase):
     """The NULL-safety is in the generated SQL, so assert on the SQL itself."""
+
+    def setUp(self):  # only the uniqueness SQL is under test, not the row count before it
+        p = mock.patch.object(vs, "_too_big_for_one_query", return_value=False)
+        p.start()
+        self.addCleanup(p.stop)
 
     def _sql_for(self, cols):
         doc = {"assets": {"d-hex": hex_asset(cols, **{"h3:native_resolution": 9})}}
@@ -131,6 +137,11 @@ class HexRowUniquenessBehaviour(unittest.TestCase):
 class HexRowUniquenessAgainstRealRows(unittest.TestCase):
     """Execute the generated SQL against synthetic rows — proves NULL-safety for real,
     rather than trusting that the SQL text looks right."""
+
+    def setUp(self):  # only the uniqueness SQL is under test, not the row count before it
+        p = mock.patch.object(vs, "_too_big_for_one_query", return_value=False)
+        p.start()
+        self.addCleanup(p.stop)
 
     def _run(self, rows_sql, cols):
         import duckdb
@@ -320,6 +331,13 @@ class TruncationGuard(unittest.TestCase):
         text = ("| name |\n|:--|\n| a |\n| b |\n\n"
                 "⚠️ Showing the first 50 rows only — this is a preview, not the full result.")
         with self.assertRaises(vs.MCPError):
+            vs._rows_from_tool_result(self._result(text))
+
+    def test_sql_error_text_raises(self):
+        # The server reports a failed query as plain text with isError false; as a table it
+        # has no rows, and a check that looks for bad rows would pass.
+        text = "SQL Error: Out of Memory Error: failed to allocate data\n\nPossible solutions:\n* x"
+        with self.assertRaisesRegex(vs.MCPError, "Out of Memory"):
             vs._rows_from_tool_result(self._result(text))
 
     def test_full_result_parses(self):
@@ -860,6 +878,29 @@ if __name__ == "__main__":
 
 # --- #509: an MCP transport failure must not be scored as a pass -------------
 
+class FullServerRetry(unittest.TestCase):
+    """The shared server runs out of memory for seconds at a time (iucn-ranges-2025, wdpa)."""
+
+    def _run(self, message, failures):
+        client = vs.MCPClient(token="t")
+        client.MEMORY_WAITS = (0, 0)
+        replies = [vs.MCPError(message)] * failures + [[{"n": "1"}]]
+        with mock.patch.object(client, "_query_once", side_effect=replies) as once:
+            try:
+                return client.query("q"), once.call_count
+            except vs.MCPError:
+                return None, once.call_count
+
+    def test_full_server_is_tried_again(self):
+        full = "SQL Error: Out of Memory Error: failed to allocate data"
+        self.assertEqual(self._run(full, 2), ([{"n": "1"}], 3))
+        self.assertEqual(self._run(full, 3), (None, 3))
+
+    def test_other_errors_are_not(self):
+        self.assertEqual(self._run("SQL Error: Binder Error", 1), (None, 1))
+        self.assertEqual(self._run("SQL Error: Out of Memory Error: failed to offload data block", 1), (None, 1))
+
+
 class HexRowUniquenessPartitionFallback(unittest.TestCase):
     """data-workflows#577: the whole-asset COUNT(DISTINCT) cannot execute on the largest
     hexes (iucn/iucn-ranges-2025, 4,077,008,576 rows, reproducible IncompleteRead), which
@@ -901,6 +942,17 @@ class HexRowUniquenessPartitionFallback(unittest.TestCase):
         self.assertEqual([x.code for x in f], ["hex-duplicate-feature-cell-rows"])
         self.assertEqual(f[0].severity, vs.HARD)
         self.assertIn("5", f[0].message)
+
+    def test_huge_asset_goes_straight_to_partitions(self):
+        class Huge(self.PartitionedMCP):
+            def query(self, sql):
+                if "parquet_file_metadata" in sql:
+                    return [{"n": "4077008576"}]
+                return super().query(sql)
+        mcp = Huge({"1": {"total": 60, "pairs": 60}, "2": {"total": 40, "pairs": 40}})
+        doc = {"assets": {"d-hex": hex_asset(["_cng_fid", "h10", "h0"])}}
+        self.assertEqual(vs.check_hex_row_uniqueness(doc, mcp), [])
+        self.assertFalse([s for s in mcp.sql if "AS pairs" in s and "h0=*" in s])
 
     def test_non_glob_href_cannot_decompose_and_stays_hard(self):
         # Nothing to decompose: the finding must remain UNVERIFIED, not silently pass.
