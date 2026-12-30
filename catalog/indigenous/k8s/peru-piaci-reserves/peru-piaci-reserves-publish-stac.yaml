@@ -25,8 +25,8 @@ spec:
         image: ghcr.io/schmidtdse/hexbuild:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 541a5cd76231d178937b2078f165cbb296f42859}
-        - {name: DRY_RUN, value: "1"}
+        - {name: SHA, value: 686fc2d383b1b5864394f828f2760c3a037bd7d6}
+        - {name: DRY_RUN, value: "0"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         command:
@@ -63,7 +63,7 @@ spec:
           PY
           hexbuild style https://s3-west.nrp-nautilus.io/public-indigenous/$DS.pmtiles \
             --parquet $DS.parquet --output style.json --column categoria --kind categorical \
-            --title "Reserves for peoples in isolation, Peru" --label "legal category" \
+            --title "Peru reserves for peoples in isolation" --label "legal category" \
             --colors '{"Reserva Indígena":"#7b3294","Reserva Territorial":"#c2a5cf","Solicitud de creación de Reserva Indígena":"#f1a340"}' \
             --labels '{"Reserva Indígena":"Indigenous reserve","Reserva Territorial":"Territorial reserve","Solicitud de creación de Reserva Indígena":"Requested reserve (not established)"}' \
             --why "Purple areas are established reserves; orange areas have been requested and have no reserve status." \
