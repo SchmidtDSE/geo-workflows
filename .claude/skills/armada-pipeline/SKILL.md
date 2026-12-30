@@ -286,7 +286,7 @@ resubmits failed jobs (the generic gap-fill) before stopping.
 NRP's Armada runs with default settings, so it paces nothing: small pods fit almost anywhere
 and start as fast as they are submitted. On 2026-12-16 about 29k ~75 s raster chunks went in,
 23k within two minutes, and the etcd writes of that pod churn stopped NRP's control plane for an
-hour (datasets#393). NRP tried a 1 pod/s, burst-200 queue limit and could not make it hold, so
+hour (hexbuild#393). NRP tried a 1 pod/s, burst-200 queue limit and could not make it hold, so
 the pacing is ours. NRP asked for at most ~200 pods at once and jobs of 10+ minutes.
 
 - `--max-in-flight N` (default 200): at most N jobs of a step are submitted and unfinished at
@@ -302,7 +302,7 @@ the pacing is ours. NRP asked for at most ~200 pods at once and jobs of 10+ minu
 The window needs `armada-run.py` alive while a step is fed, so run it in tmux. If it dies, the
 jobs already submitted finish and nothing more is submitted: it fails safe. Rerunning a step
 resubmits all of it; for chunked hex, resume with a gap-fill that reads the chunk markers.
-The generator-side fix (`--chunks-per-job`) is datasets#393. The manual equivalent, for reference only:
+The generator-side fix (`--chunks-per-job`) is hexbuild#393. The manual equivalent, for reference only:
 
 ```bash
 armadactl submit catalog/<dataset>/k8s/<name>/armada-<name>-setup-bucket.yaml
@@ -486,8 +486,8 @@ office store under the `private-ingest` skill.
   `cirrus-scratch`, which exists only on the host, so pin the pod with
   `nodeSelector: {kubernetes.io/hostname: cirrus}`. `ephemeral-storage` lands on the host's root
   disk.
-- **Architecture:** `ghcr.io/boettiger-lab/datasets` is built for amd64 and arm64 (checked
-  2026-12-28), so a job without the scratch pin can land on a GB10 node and needs no arch
+- **Architecture:** `ghcr.io/schmidtdse/hexbuild` is built for amd64 and arm64 (checked
+  2026-12-30), so a job without the scratch pin can land on a GB10 node and needs no arch
   selector. Pin the image by digest.
 - **Logs:** pod logs are gone once the job ends. Tee the run to a file and copy it to
   `rustfs:armada-cboettig/<project>/logs/` in an `EXIT` trap.

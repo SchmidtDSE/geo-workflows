@@ -8,7 +8,7 @@ wait on Armada's own job-set state, resubmit failed jobs, and stop on what is st
     scripts/armada-run.py <recipe-dir> --dry-run                            # print the plan
     scripts/armada-run.py <recipe-dir> -c main --per-job 12                 # 12 short jobs per pod
 
-Why it exists (#1104): Armada has no DAG (by design, datasets#39), so steps were submitted by
+Why it exists (#1104): Armada has no DAG (by design, hexbuild#39), so steps were submitted by
 hand; completion was judged from pods, which Armada deletes minutes after they finish; a
 13,000-job hex file is too large for one submit; and Armada retries nothing, so gap-fill was
 a hand-written pass. This script does all four the same way every time.
@@ -24,13 +24,13 @@ What it relies on:
     end. Submitting everything at once and letting Armada pace it (the #1104 design) is what
     flooded NRP: its queues run with Armada's default settings, so nothing paces small pods,
     and on 2026-12-16 23k jobs submitted in two minutes became pods whose etcd churn stopped
-    the control plane for an hour (datasets#393). NRP asked for at most ~200 pods at once and
+    the control plane for an hour (hexbuild#393). NRP asked for at most ~200 pods at once and
     jobs of 10+ minutes.
   * --per-job K bundles K consecutive jobs into one pod that runs their commands in turn (same
     pod size, K times the runtime, 1/K the pods). A bundle runs every command even when one
     fails, then exits non-zero, and a failed bundle is retried whole. A step that would submit
     more than --max-jobs pods (default 1000) is refused: bundle it, or raise the limit
-    knowingly. Generator-side fix: datasets#393.
+    knowingly. Generator-side fix: hexbuild#393.
   * The window needs this process alive while a step is being fed. If it dies, what was
     submitted runs to completion and nothing more is submitted: it fails safe, never floods.
     Rerunning the step resubmits all of it, so for chunked hex resume with a gap-fill instead.
@@ -315,7 +315,7 @@ def main():
             too_many.append(f"{s} ({pods} pods)")
     if too_many:
         sys.exit(f"armada-run: {', '.join(too_many)} over --max-jobs {a.max_jobs}. Thousands of short pods "
-                 "overload NRP's control plane (datasets#393): bundle with --per-job so each pod runs 10+ "
+                 "overload NRP's control plane (hexbuild#393): bundle with --per-job so each pod runs 10+ "
                  "minutes, or raise --max-jobs if the pods are already long.")
     if a.dry_run:
         return

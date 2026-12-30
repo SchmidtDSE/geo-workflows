@@ -2544,7 +2544,7 @@ def _uniqueness_by_partition(mcp: MCPClient, s3: str, sql: str) -> tuple[int, in
     wrote an inconsistent `h0`, two copies of the same (cell, _cng_fid) pair could land in
     different partitions; each partition would then see them as distinct and the sum would
     miss the duplicate. The known duplication class (the pre-2026-07-12 polyfill,
-    boettiger-lab/datasets#150) duplicates rows *within* a partition and is still caught.
+    SchmidtDSE/hexbuild#150) duplicates rows *within* a partition and is still caught.
     This path is reached only when the alternative is no check at all, so a check with one
     blind spot beats an UNVERIFIED verdict — but it is not a reason to prefer it, and the
     whole-asset query stays the default.
@@ -2581,7 +2581,7 @@ def check_hex_row_uniqueness(doc: dict, mcp: MCPClient) -> list[Finding]:
 
     The vector polyfill used to emit one row per (feature, cell, geometry PART), so any
     MultiPolygon whose parts shared a cell produced byte-identical duplicate rows. Fixed
-    upstream 2026-07-12 (boettiger-lab/datasets#150 / PR #158, Pass 2 writes
+    upstream 2026-07-12 (SchmidtDSE/hexbuild#150 / PR #158, Pass 2 writes
     `SELECT DISTINCT *`), but every vector hex built before that date still carries the
     duplication, and nothing caught it: `COUNT(DISTINCT _cng_fid)` is unaffected, so the
     documented dedup key does not rescue a consumer, and `audit-feature-dup.py` audits
@@ -2662,7 +2662,7 @@ def check_hex_row_uniqueness(doc: dict, mcp: MCPClient) -> list[Finding]:
                 f"(finest-cell, _cng_fid) pairs — one hex row must be one (feature, cell) "
                 f"pair, so COUNT(*) and any per-cell SUM over this asset are inflated. "
                 f"Almost certainly a vector hex built before the 2026-07-12 polyfill fix "
-                f"(boettiger-lab/datasets#150); remediate with a SELECT DISTINCT * rewrite "
+                f"(SchmidtDSE/hexbuild#150); remediate with a SELECT DISTINCT * rewrite "
                 f"or re-hex. See data-workflows#509."))
     return out
 

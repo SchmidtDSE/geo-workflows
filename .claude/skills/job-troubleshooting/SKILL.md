@@ -10,7 +10,7 @@ Diagnose before resubmitting — a failing job re-run unchanged fails the same w
 
 ## ⛔ Serialization standard: DuckDB httpfs `stoi` crash on oversized column chunks
 
-The MCP can abort with **`SQL Error: stoi`** when reading GeoParquet over S3/httpfs. The root cause is a **DuckDB httpfs bug on large Parquet column chunks** — not the CRS tag, writer, or geometry content. Fully diagnosed in datasets [#106](https://github.com/boettiger-lab/datasets/issues/106).
+The MCP can abort with **`SQL Error: stoi`** when reading GeoParquet over S3/httpfs. The root cause is a **DuckDB httpfs bug on large Parquet column chunks** — not the CRS tag, writer, or geometry content. Fully diagnosed in hexbuild [#106](https://github.com/SchmidtDSE/hexbuild/issues/106).
 
 ### What triggers it
 
@@ -34,7 +34,7 @@ The crash appears "plan-dependent" because queries that skip decoding the geomet
 
 ### Prevention (the real fix)
 
-**Keep row groups small enough that no single geometry column chunk exceeds ~1 GB compressed.** For large-feature geometry (complex multipolygons, national-scale data), the default `--row-group-size 100000` can pack a single chunk well past the 2.8 GB cliff. Use `--row-group-size 2000` as a safe default for geometry-heavy datasets, or estimate `avg(octet_length(ST_AsWKB(geom)))` on a sample and size accordingly. Tracked in cng-datasets [#106](https://github.com/boettiger-lab/datasets/issues/106).
+**Keep row groups small enough that no single geometry column chunk exceeds ~1 GB compressed.** For large-feature geometry (complex multipolygons, national-scale data), the default `--row-group-size 100000` can pack a single chunk well past the 2.8 GB cliff. Use `--row-group-size 2000` as a safe default for geometry-heavy datasets, or estimate `avg(octet_length(ST_AsWKB(geom)))` on a sample and size accordingly. Tracked in hexbuild [#106](https://github.com/SchmidtDSE/hexbuild/issues/106).
 
 ### Mitigation if a published file already crashes
 
@@ -124,10 +124,10 @@ preprocess-cog 50Gi (`--cog-storage`), repartition 50Gi (`--repartition-storage`
 national h10), raster merge 100Gi (`--merge-storage`).
 50Gi is what most jobs need. Go above it only with a reason recorded in the manifest (`wrc-2`
 warps a striped CONUS source at 60Gi, #592), and stay courteous on shared nodes. Size hex
-ephemeral from the localized COG plus margin: since datasets#209 an **integer** source with
+ephemeral from the localized COG plus margin: since hexbuild#209 an **integer** source with
 several `--nodata` codes is collapsed as a VRT lookup table (no raster written), only a **float**
 source materialises a ZSTD-compressed copy, and a single nodata code needs no collapse. Since
-0.11.3 the multi-tile mosaic writes compressed, sparse intermediates (datasets#277). Over-asking
+0.11.3 the multi-tile mosaic writes compressed, sparse intermediates (hexbuild#277). Over-asking
 costs too: a request no node can meet leaves the job unschedulable (skill `hex-tuning`).
 
 ⛔ **An ephemeral eviction is indistinguishable from an OOM in `kubectl get pods`.** Both report

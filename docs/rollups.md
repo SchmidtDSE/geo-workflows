@@ -8,7 +8,7 @@ and compacted cells. The measurements were taken on the live catalog in December
 
 Rollups built so far: PAD-US `combined-rollup-h8` (#1081, #1089), the ten layers of #1128
 (#1134), the California 30x30 land grid (#1158) and the high seas pair of #1162. Making them a
-default pipeline output is tracked in #1163 and boettiger-lab/datasets#391.
+default pipeline output is tracked in #1163 and SchmidtDSE/hexbuild#391.
 
 ## Mechanics
 
@@ -123,11 +123,11 @@ for ad-hoc union totals.
 Two other techniques reduce the rows of large features. Both change the native data, and both
 address a build problem rather than a query problem.
 
-**Size-stratified hexing** (`cng-datasets --resolution-by-area`, datasets#123) hexes each feature
+**Size-stratified hexing** (`cng-datasets --resolution-by-area`, hexbuild#123) hexes each feature
 at a resolution set by its area. IUCN ranges up to 12 deg² are at h8 (92,070 ranges), those of
 12 to 600 deg² at h6 (37,806) and larger ones at h5 (6,110). Every row carries h5 as a common
 floor and a `native_res` column. It was adopted because near-global marine ranges ran out of
-memory at 120 Gi and exceeded parquet's 2 GB page limit at a uniform h8 (datasets#98). It is
+memory at 120 Gi and exceeded parquet's 2 GB page limit at a uniform h8 (hexbuild#98). It is
 lossy for every query: a large range's edge is accurate only to h5, about 8.5 km. It also makes
 unions harder, since deduplicating an h8 cell of one range against an h5 cell of another requires
 working at h5 or expanding each h5 row into 343 h8 cells. The published IUCN hex still has 4.08 B
@@ -140,7 +140,7 @@ of a large polygon. The cost falls on queries: the catalog relies on every row h
 native) column for equality joins, and a compacted h5 row has none. Joins would have to match
 each resolution present, or use a range join on index bounds, and unions would first need every
 row expanded to one resolution. Compacted cells suit storage and building. The recursive
-fine-edge, coarse-interior polyfill of datasets#125 is the build-side relative that would let
+fine-edge, coarse-interior polyfill of hexbuild#125 is the build-side relative that would let
 IUCN keep h8 edges on its largest ranges.
 
 | Problem | Remedy | Effect on the native data |

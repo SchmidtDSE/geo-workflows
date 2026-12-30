@@ -291,7 +291,7 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
   - ✅ `.../census-2025/sldl/hex/h0=*/data_0.parquet`
 
 - **Hex partitions: add the partition extension fields beside the hex asset, never instead of
-  it** (Carl, 2026-11-19, datasets#340). Portolan describes partitioned data with collection-level
+  it** (Carl, 2026-11-19, hexbuild#340). Portolan describes partitioned data with collection-level
   `partition:*` fields. Add them, and keep the hex asset: consumers find hex by its asset key, a
   collection can hold several hex outputs, and only the asset carries `h3:*`, its own
   `table:columns` and `created`.

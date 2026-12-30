@@ -35,8 +35,8 @@ log (`tar czf - catalog | base64 -w0`, then decode it locally). Listing the buck
 - Armada matches only `kubernetes.io/arch`, `kubernetes.io/hostname` and
   `nvidia.com/gpu.product`. Every cirrus node carries `pci-10de.present`, so the NRP
   `gpu-avoid` affinity makes a pod wait forever: pass `--node-affinity none`.
-- The nimbus nodes are arm64 GB10s. `ghcr.io/boettiger-lab/datasets` is multi-arch
-  (datasets#374), so no arch pin is needed for it. Any other image: check its manifest first.
+- The nimbus nodes are arm64 GB10s. `ghcr.io/schmidtdse/hexbuild` is multi-arch
+  (hexbuild#374), so no arch pin is needed for it. Any other image: check its manifest first.
 - Minimum request is 1 CPU / 1Gi.
 - **Pod slots, not CPU, cap tiny pods.** Armada counts CPU and memory but not kubelet pod
   slots. At the default `max-pods=110` (cirrus runs ~70 pods of its own) it pinned more 1-CPU pods
@@ -79,7 +79,7 @@ ephemeral storage, which is NRP's usual shape. **Localize** (one sequential rclo
 reads) when the node has a slow link but fast, roomy local disk: thelio has 1 Gbit and NVMe with
 ~7 TB allocatable, and copied the 19 GB GDB in ~3 min (~105 MB/s, line rate). A FileGDB or GPKG
 read through format-level random access over a slow link is the worst case. Request ephemeral
-storage for whatever you localize (the generator sets none on convert, datasets#373).
+storage for whatever you localize (the generator sets none on convert, hexbuild#373).
 
 ## Generating
 
@@ -99,7 +99,7 @@ batches the submits.
 **Record the full generation command** in the recipe. The configmap banner drops `--profile`,
 `--backend`, `--max-completions` and the memory flags.
 
-Edits the generator cannot make yet (all tracked in datasets#373). Keep them in a script beside
+Edits the generator cannot make yet (all tracked in hexbuild#373). Keep them in a script beside
 the recipe (`patch-private.py` in the worked example), so a regeneration reapplies them, and
 declare each one with a `# DEVIATION` header:
 

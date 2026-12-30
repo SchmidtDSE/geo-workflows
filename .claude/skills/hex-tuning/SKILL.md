@@ -71,7 +71,7 @@ node"*. Aim for measured peak + ~50%, then re-measure.
 Every figure in this section is a measurement of one workload, not a constant. Peak RAM tracks the
 H3 cell count of the largest unit and the geometry or pixel density inside it, so a different
 source, resolution, or reducer moves it. The CHELSA slice peaked at 5.2 Gi; a res-10 CONUS h0 in
-the same tool peaked at ~140 GiB (datasets#173). Both are "one hex job".
+the same tool peaked at ~140 GiB (hexbuild#173). Both are "one hex job".
 
 So treat published sizings as a **starting point that must be re-measured per dataset**, and
 expect to adjust mid-campaign: probe a representative unit (ideally one dense and one sparse,
@@ -104,11 +104,11 @@ the ramp, which later reached 128.
 Most chunks are cheap and a handful cost everything: for a global raster ~116 of 122 h0 cells are
 ocean and finish in seconds while a few land cells dominate. A flat request sized for the worst
 chunk oversizes every other one, and at fine resolutions the worst chunk can be so large the
-request barely places (boettiger-lab/datasets#173: a res-10 CONUS h0 peaked at ~140 GiB, and
+request barely places (SchmidtDSE/hexbuild#173: a res-10 CONUS h0 peaked at ~140 GiB, and
 256 Gi requests chronically hit `FailedScheduling`).
 
 Prefer, in order:
-1. **finer chunks**, so the worst case shrinks (sub-h0 chunking, datasets#173);
+1. **finer chunks**, so the worst case shrinks (sub-h0 chunking, hexbuild#173);
 2. **two tiers** — the common size for most, a larger request for the known-dense few;
 3. a flat worst-case request only when neither is available, knowing it costs concurrency.
 
@@ -199,10 +199,10 @@ empty joins). So encode the joins into the data, don't hope the model derives th
 |---|---|---|
 | `--h3-resolution` | 10 | Lower (8, 6) for large polygons. Halving res ≈ 6× fewer cells. |
 | `--hex-memory` | 8Gi | Tune from OOM signals. Start low. Smaller chunks (more `--max-completions`) are the first lever, before more memory: a small request places on far more nodes. Measure a probe of a few chunks before a big fan-out. |
-| `--max-completions` | 200 | Number of hex chunks. **200 is the k8s backend's cap only; with Armada never leave it at 200** (the generator keeps the default and packs everything into 200 fat chunks, #1104). With armada: at least feature count / 1000, or feature count for chunk-size 1. The old silent 200k-feature cap (data-workflows #494) is gone: chunk size now grows to fit `max-completions` (datasets#144), an unreadable source fails generation instead of fabricating a count (#235), and by default a post-convert `plan` step sizes chunks by estimated H3 cells (`--cells-per-chunk`, default 5M; #124). `--chunk-size N` fixes features per chunk instead (few huge features → small N; #237) and is raised, with a warning, if it would exceed `--max-completions`. `--expect-features N` fails convert on a count mismatch. **Always** confirm coverage post-build: `COUNT(DISTINCT _cng_fid)` on the hex must equal the flat parquet's feature count (not just that h0 partitions exist). |
+| `--max-completions` | 200 | Number of hex chunks. **200 is the k8s backend's cap only; with Armada never leave it at 200** (the generator keeps the default and packs everything into 200 fat chunks, #1104). With armada: at least feature count / 1000, or feature count for chunk-size 1. The old silent 200k-feature cap (data-workflows #494) is gone: chunk size now grows to fit `max-completions` (hexbuild#144), an unreadable source fails generation instead of fabricating a count (#235), and by default a post-convert `plan` step sizes chunks by estimated H3 cells (`--cells-per-chunk`, default 5M; #124). `--chunk-size N` fixes features per chunk instead (few huge features → small N; #237) and is raised, with a warning, if it would exceed `--max-completions`. `--expect-features N` fails convert on a count mismatch. **Always** confirm coverage post-build: `COUNT(DISTINCT _cng_fid)` on the hex must equal the flat parquet's feature count (not just that h0 partitions exist). |
 | `--max-parallelism` | 50 | k8s only — capped by pod quota. Unused with armada. |
 | `--parent-resolutions` | "9,8,0" | Use `"0"` when `--h3-resolution 8` (9/8 would duplicate target). |
-| `--hex-retries` / `--max-failed-indexes` | 2 / 1 | Emitted as `backoffLimitPerIndex` / `maxFailedIndexes` (datasets#201). |
+| `--hex-retries` / `--max-failed-indexes` | 2 / 1 | Emitted as `backoffLimitPerIndex` / `maxFailedIndexes` (hexbuild#201). |
 | `--intermediate-chunk-size` | 10 | Decrease if hex OOMs during unnest — try this before raising memory. |
 
 ## Reprocessing Failed Chunks

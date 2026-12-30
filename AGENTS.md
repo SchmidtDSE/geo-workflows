@@ -66,7 +66,7 @@ For ANY query/scan/aggregation over S3 parquet — catalog data **and** large in
 
 A single parquet column chunk in the **~2.8–2.88 GB compressed** range makes DuckDB's httpfs
 reader abort with **`SQL Error: stoi`** — a reader bug on the `https://` path, not corrupt data
-(fully diagnosed in datasets [#106](https://github.com/boettiger-lab/datasets/issues/106)).
+(fully diagnosed in hexbuild [#106](https://github.com/SchmidtDSE/hexbuild/issues/106)).
 
 **Prevention is the fix: use `--row-group-size 2000` as the default for geometry-heavy
 datasets**, so no geometry column chunk approaches ~1 GB compressed. The default 100000 can pack
@@ -130,7 +130,14 @@ the owner's OK first.
 
 ## ⛔ HARD BOUNDARY 2: Do NOT Touch the `cng-datasets` Tool Repo
 
-Work only in this repo (`SchmidtDSE/geo-workflows`). Do not edit/commit/push/PR to `boettiger-lab/datasets` or any other repo, except the requesting app's layer config and dataset pages (below Hard Boundary 1). If `cng-datasets` has a bug: file a GitHub issue on `boettiger-lab/datasets` with a minimal reproducible example (see below), tell the user, and wait. Prior hotfixes have caused production failures — the tool has tests and a deploy pipeline, and unreviewed hotfixes bypass them.
+**`cng-datasets` lives in `SchmidtDSE/hexbuild`** (`boettiger-lab/datasets` until 2026-12-30; the
+Python package and command keep their name for now). Issue numbers did not change, so an older
+`datasets#N` is `hexbuild#N`. New work uses the image `ghcr.io/schmidtdse/hexbuild` (0.22.13 is its
+first version tag). `ghcr.io/boettiger-lab/datasets` stops at 0.22.12: its `:latest` gets no
+fixes, and its version tags and digests exist only under that name, so never rename a pinned image
+without choosing and testing a new pin. Leave the manifests of finished builds as they are.
+
+Work only in this repo (`SchmidtDSE/geo-workflows`). Do not edit/commit/push/PR to `SchmidtDSE/hexbuild` or any other repo, except the requesting app's layer config and dataset pages (below Hard Boundary 1). If `cng-datasets` has a bug: file a GitHub issue on `SchmidtDSE/hexbuild` with a minimal reproducible example (see below), tell the user, and wait. Prior hotfixes have caused production failures — the tool has tests and a deploy pipeline, and unreviewed hotfixes bypass them.
 
 ### Bug reports must include a tested MRE
 
@@ -240,7 +247,7 @@ every namespace. Unowned ConfigMaps never expire: 389 had piled up here by 2026-
   apply it with `scripts/job-configmap.py`, which applies the Job and then the ConfigMap with an
   ownerReference to it, so the Job's TTL deletes both. It refuses anything over 256 KiB. CI
   (`scripts/check-configmap-storage.py`) rejects `kubectl create configmap` and
-  `kubectl apply -f configmap.yaml` in recipes a PR touches. The generator gap is datasets#390.
+  `kubectl apply -f configmap.yaml` in recipes a PR touches. The generator gap is hexbuild#390.
 
 ⛔ **Never add any other remote or secret to a workflow namespace** (the three above are all). If a job appears to need
 one, it is out of scope — stop and ask.
@@ -275,7 +282,7 @@ SELECT ST_GeometryType(geom), COUNT(*) FROM read_parquet('s3://...') GROUP BY 1
 
 **No libgdal on this machine** (`gdal-config` missing, as on cirrus): do not install one, and do
 not reach for podman or another container runtime. Run the generator as a small pod or Armada
-job on the image `ghcr.io/boettiger-lab/datasets:latest`, and bring the YAML back through the
+job on the image `ghcr.io/schmidtdse/hexbuild:latest`, and bring the YAML back through the
 pod log (`tar czf - <dir> | base64 -w0`). Worked example: skill `private-ingest`.
 
 `cng-datasets` does `from osgeo import gdal` at **import time**, so even the pure-templating
@@ -293,7 +300,7 @@ Or by hand:
 ```bash
 uv venv && source .venv/bin/activate
 uv pip install "gdal==$(gdal-config --version)"   # match system libgdal (auto-detected via gdal-config)
-uv pip install git+https://github.com/boettiger-lab/datasets.git
+uv pip install git+https://github.com/SchmidtDSE/hexbuild.git
 ```
 
 ## How to Process a Dataset
@@ -378,7 +385,7 @@ cng-datasets workflow \
 Add `--layer <LayerName>` for multi-layer sources (one workflow per layer). The `/` in `--dataset` creates hierarchical S3 paths; `-` is used in k8s job names.
 
 **Off NRP** (cirrus, the office store), pass `--profile <file>`: the built-in defaults are NRP's
-endpoints, namespace and node affinity. Some NRP settings cannot be overridden yet (datasets#373);
+endpoints, namespace and node affinity. Some NRP settings cannot be overridden yet (hexbuild#373);
 skill `private-ingest` lists the hand edits.
 
 **Prefer `--backend armada` for hex-heavy workflows.** k8s backend caps at 200 indexed completions, and the namespace quota caps pods (300 in `geo-workflows`). Armada removes both and allows `--chunk-size 1` (one feature per job), critical when polygon sizes vary wildly (a single Russia/China chunk can run for hours while 199 others finish in minutes):
@@ -406,7 +413,7 @@ hand-submit step by step or write your own batch loop (#1104).
 
 ⛔ **Never let Armada start thousands of short pods at once.** NRP's queues run Armada's
 default settings, so nothing paces them: on 2026-12-16 23k one-minute jobs became pods whose
-etcd churn stopped NRP's control plane for an hour (datasets#393). `armada-run.py` keeps at most
+etcd churn stopped NRP's control plane for an hour (hexbuild#393). `armada-run.py` keeps at most
 `--max-in-flight` (200) jobs unfinished and refuses a step of more than `--max-jobs` (1000) pods;
 bundle short jobs with `--per-job K` so each pod runs 10+ minutes (under 30 keeps it inside
 NRP's usage-check exemption). It must stay running while it feeds a step: run it in tmux.
@@ -430,7 +437,7 @@ Rasters produce **COG + hex only** (no GeoParquet/PMTiles); a WGS84 COG is alway
 S3 first and the hex reads from that COG. Completions default to **122** (one per h0 cell); a
 regional source should pass `--h0-cells` (H3 base-cell numbers) or `--h0-subset` (h0 grid
 *positions*) — the two both run 0–121, so a base-cell list given to `--h0-subset` silently builds
-the wrong cells (datasets#191, #213).
+the wrong cells (hexbuild#191, #213).
 
 ⛔ **Two choices here silently corrupt the data if you get them wrong, and both are measurements,
 not preferences:**
@@ -676,18 +683,18 @@ and for an edit on top of generated output:
 # DEVIATION from generated output (<tracking issue>): <what and why>
 ```
 
-If the reason is a gap in the tool, **file it on `boettiger-lab/datasets` with a tested MRE**
+If the reason is a gap in the tool, **file it on `SchmidtDSE/hexbuild` with a tested MRE**
 (Hard Boundary 2) and cite the issue, so the deviation is temporary rather than permanent. Known
 open gaps that legitimately force a hand edit today:
 
 | gap | issue |
 |---|---|
-| multi-dimension fan-out (h0 × year/layer/reducer) for per-year COGs (zarr/netCDF cubes: `mdim-workflow`, #181) | datasets#172 |
-| Armada converter keeps k8s pod shape, drops retry | datasets#183 |
-| profiles cannot set https, mark a bucket private (drop setup-bucket), add a nodeSelector, or redirect the `s3://` → `s3-west.nrp-nautilus.io` rewrites; convert has no ephemeral-storage flag; Armada keeps the k8s `--max-completions 200` default and emits one full pod spec per index; the banner drops most flags | datasets#373 |
-| PMTiles `TIPPECANOE_MAX_THREADS` aborts on ≥256-CPU nodes | datasets#273 |
-| the generated `<name>-yamls` ConfigMap has no ownerReference, so it outlives its Job (apply it with `scripts/job-configmap.py`) | datasets#390 |
-| opportunistic jobs keep a required non-GPU node affinity, shutting them out of GPU nodes' idle CPU (remove it by hand) | datasets#421 |
+| multi-dimension fan-out (h0 × year/layer/reducer) for per-year COGs (zarr/netCDF cubes: `mdim-workflow`, #181) | hexbuild#172 |
+| Armada converter keeps k8s pod shape, drops retry | hexbuild#183 |
+| profiles cannot set https, mark a bucket private (drop setup-bucket), add a nodeSelector, or redirect the `s3://` → `s3-west.nrp-nautilus.io` rewrites; convert has no ephemeral-storage flag; Armada keeps the k8s `--max-completions 200` default and emits one full pod spec per index; the banner drops most flags | hexbuild#373 |
+| PMTiles `TIPPECANOE_MAX_THREADS` aborts on ≥256-CPU nodes | hexbuild#273 |
+| the generated `<name>-yamls` ConfigMap has no ownerReference, so it outlives its Job (apply it with `scripts/job-configmap.py`) | hexbuild#390 |
+| opportunistic jobs keep a required non-GPU node affinity, shutting them out of GPU nodes' idle CPU (remove it by hand) | hexbuild#421 |
 
 No longer gaps — use the flag, not a hand edit: `--convert-memory` (#275), `--namespace` (#190), `--h0-cells`/`--h0-subset`
 (#191, #213), `--hex-retries`/`--max-failed-indexes` and default priority (#201). cng-datasets emits no

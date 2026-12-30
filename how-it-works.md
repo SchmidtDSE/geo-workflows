@@ -22,7 +22,7 @@ flowchart LR
 
 ### 1. Describe the dataset
 
-You point the [`cng-datasets`](https://github.com/boettiger-lab/datasets) CLI at a
+You point the [`cng-datasets`](https://github.com/SchmidtDSE/hexbuild) CLI at a
 source and describe how it should be indexed. The package **embeds the core
 conversion logic** — the format readers, the chunking and indexing strategy, the
 memory model — so a single command captures the whole recipe. It does not process

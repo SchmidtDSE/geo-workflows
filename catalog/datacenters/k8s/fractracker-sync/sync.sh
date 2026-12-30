@@ -27,10 +27,15 @@ wait_job() {  # wait_job <job> <timeout seconds>
   done
 }
 pin() {  # pin <yaml>: the generated jobs use :latest; an unattended run uses the tested image
-  sed -e "s#image: ghcr.io/boettiger-lab/datasets:latest#image: $DATASETS_IMAGE#" \
+  local out  # buffered, so a refused manifest never reaches kubectl
+  out=$(sed -E -e "s#image: ghcr.io/(boettiger-lab/datasets|schmidtdse/hexbuild):latest#image: $DATASETS_IMAGE#" \
       -e "s#__DATASETS_IMAGE__#$DATASETS_IMAGE#" \
       -e "s#__REPO_SRC__#$REPO_SRC#" -e "s#__SHEETS__#$SHEETS#" \
-      -e "s#imagePullPolicy: Always#imagePullPolicy: IfNotPresent#" "$1"
+      -e "s#imagePullPolicy: Always#imagePullPolicy: IfNotPresent#" "$1")
+  if grep -E '^[ -]*image:' <<<"$out" | grep -vF "image: $DATASETS_IMAGE" >&2; then
+    echo "✗ $1 names an image other than $DATASETS_IMAGE; refusing to run it unpinned" >&2; exit 1
+  fi
+  printf '%s\n' "$out"
 }
 fresh() { kubectl delete job "$@" -n $NS --ignore-not-found --wait=true; }
 message() { kubectl get pods -n $NS -l job-name="$1" \

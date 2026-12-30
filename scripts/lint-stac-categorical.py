@@ -216,7 +216,7 @@ def lint(source: str) -> list[str]:
             # explicit opt-in to categorical validation and is never skipped here.
             if values_arr is None:
                 # Skip continuous fractional-coverage columns — the `frac` output of the
-                # categorical `fractions` reducer (datasets#143) is a per-cell areal
+                # categorical `fractions` reducer (hexbuild#143) is a per-cell areal
                 # weight in [0,1], NOT a coded class, even though its description names
                 # the "class"/"category"/"code" it weights (which otherwise trips the
                 # `is_coded` heuristic below). Signal: float-typed and named `frac` (the
