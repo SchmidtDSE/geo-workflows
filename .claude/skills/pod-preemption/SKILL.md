@@ -9,7 +9,7 @@ description: >-
   (default-priority pods must be sized to measured use or the whole account is blocked; short
   pods belong at opportunistic), keeping failed pods inspectable
   when backoffLimitPerIndex deletes them, and why failedIndexes is the wrong input to a remap
-  list. Use when indexed job pods die and retry for no apparent reason, when an index exhausts
+  list, and when to move a step to cirrus instead. Use when indexed job pods die and retry for no apparent reason, when a pod stays Pending on a full cluster, when an index exhausts
   its retry budget, when reconciling which indexes actually need re-running, or before
   submitting a job whose pods run over an hour.
 ---
@@ -259,6 +259,16 @@ spec:
 The probe pod itself runs at `opportunistic`. The 2026-12-22 Movebank hex (192 chunks of
 ~20 min, 8Gi requested, 1-2Gi used) should simply have been opportunistic.
 
+## ⛔ When NRP has no room, move the step to cirrus
+
+Resubmitting does not help while the cluster is full. Move a step to the lab's cirrus cluster, through the public handoff (skill `armada-pipeline`), when any of these holds:
+
+- the same opportunistic pod has been preempted twice;
+- a pod has sat `Pending` for 30 minutes;
+- a step needs more than about 16Gi or 4 CPUs on a busy cluster.
+
+The handoff carries only public data and no key crosses, so the switch costs one hand-rolled job and its copy job. Fan-outs split too: during the Movebank rebuild (#1223), NRP lost 28 of about 90 opportunistic hex pods, so cirrus took chunks from the top of the list while NRP worked from the bottom. The repartition (8 CPU, 32Gi) and the STAC build (24Gi) never got a pod on NRP; on cirrus they took 18 and 9 minutes. A step that needs NRP's write key splits in two: the heavy half on cirrus, and a small upload on NRP at 1 CPU and 2Gi, which fits the usage policy at default priority.
+
 ## Checklist before submitting a long job
 
 - [ ] Estimate pod runtime. Under ~1 hour → `opportunistic`. Over ~1 hour → default priority,
@@ -266,6 +276,8 @@ The probe pod itself runs at `opportunistic`. The 2026-12-22 Movebank hex (192 c
 - [ ] At default priority: size requests to measured use under the usage policy above, and
       check `kubectl top pod` ~30 min after launch.
 - [ ] Set parallelism to keep the total node claim reasonable as priority rises.
+- [ ] Large request on a busy cluster, or long single pod? Plan the cirrus handoff up front rather
+      than after the second preemption.
 - [ ] `backoffLimitPerIndex` + `maxFailedIndexes` so a partial run surfaces as `Failed`
       (AGENTS.md #409) — never `backoffLimit: 0` on a fan-out.
 - [ ] After it finishes, check the `succeeded` vs `failed` gap, not just the condition. If the job
