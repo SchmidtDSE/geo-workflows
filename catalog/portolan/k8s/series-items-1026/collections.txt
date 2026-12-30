@@ -1,9 +1,8 @@
-public-phenology/mcd12q2-061/dormancy
-public-phenology/mcd12q2-061/greenup
-public-phenology/mcd12q2-061/maturity
-public-phenology/mcd12q2-061/midgreendown
-public-phenology/mcd12q2-061/midgreenup
-public-phenology/mcd12q2-061/numcycles
-public-phenology/mcd12q2-061/peak
-public-phenology/mcd12q2-061/qa-overall
-public-phenology/mcd12q2-061/senescence
+public-coral-reef-watch/crw-5km-annual/baa-max
+public-coral-reef-watch/crw-5km-annual/baa5-max
+public-coral-reef-watch/crw-5km-annual/hs-max
+public-coral-reef-watch/crw-5km-annual/sst-max
+public-coral-reef-watch/crw-5km-annual/sst-mean
+public-coral-reef-watch/crw-5km-annual/sst-min
+public-coral-reef-watch/crw-5km-annual/ssta-max
+public-coral-reef-watch/crw-5km-annual/ssta-min

@@ -32,8 +32,19 @@ spec:
           - name: update
             image: ghcr.io/boettiger-lab/datasets@sha256:246dc706ea34728a75c0bf1bc8589fd8f5c2e6526876f6c7192660a272cec1b3  # DEVIATION (#802): pinned to a tested digest so an unattended run cannot pick up a broken :latest (as 04c8b5e6 did, 2026-10-26); cng-datasets 0.11.3 (datasets#278 fix); bump deliberately
             imagePullPolicy: IfNotPresent
-            command: [bash, /scripts/update-annual.sh]
+            command:
+            - bash
+            - -c
+            - |
+              set -euo pipefail
+              mkdir -p /scripts
+              # the committed scripts, at the commit in REPO_SRC; bump it deliberately after editing one
+              for f in annual/update-annual.sh annual/publish-items.sh cog-assets.py; do
+                curl -fsSL --retry 5 --retry-all-errors "$REPO_SRC/catalog/coral-reef-watch/k8s/$f" -o "/scripts/${f##*/}"
+              done
+              exec bash /scripts/update-annual.sh
             env:
+            - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/3e0be77573852924c9d31ef261e511adb40bebee"}
             - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
             - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
             - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
@@ -49,10 +60,8 @@ spec:
               limits: {cpu: '2', memory: 3584Mi, ephemeral-storage: 10Gi}
             volumeMounts:
             - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
-            - {name: script, mountPath: /scripts, readOnly: true}
           volumes:
           - {name: rclone-config, secret: {secretName: rclone-config}}
-          - {name: script, configMap: {name: crw-5km-annual-script, defaultMode: 0755}}
           affinity:
             nodeAffinity:
               requiredDuringSchedulingIgnoredDuringExecution:

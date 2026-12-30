@@ -105,6 +105,26 @@ class Convert(unittest.TestCase):
         with self.assertRaises(SystemExit):
             si.convert(d)
 
+    def test_a_new_year_rebuilds_a_converted_collection(self):
+        """What the CRW annual CronJob does: every year's COG asset is put back on the live
+        collection beside its items, and converted again."""
+        live, _ = si.convert(coll())
+        live["renders"]["data"]["colormap_name"] = "named-since"
+        grown = coll((1990, 2000, 2010))
+        live["assets"].update({k: a for k, a in grown["assets"].items() if k.endswith("-cog")})
+        live["renders"].update(grown["renders"])
+        new, items = si.convert(live)
+        self.assertEqual([i["id"] for i in items], ["d-1990", "d-2000", "d-2010"])
+        self.assertEqual(sum(l["rel"] == "item" for l in new["links"]), 3)
+        self.assertEqual(set(new["assets"]), {"d-hex", "thumbnail"})
+        self.assertEqual(set(new["renders"]), {"data"})
+        self.assertEqual(new["renders"]["data"]["colormap_name"], "named-since")
+
+    def test_readme_section_is_replaced(self):
+        first = si.with_section("# D\n\n## Files\n\nx\n\n## License\n\ny\n", "## Rasters by date\n\n2 dates\n\n")
+        self.assertEqual(si.with_section(first, "## Rasters by date\n\n3 dates\n\n"), first.replace("2 dates", "3 dates"))
+        self.assertLess(first.index("## Rasters"), first.index("## License"))
+
     def test_nothing_to_convert_is_refused(self):
         once, _ = si.convert(coll())
         with self.assertRaises(SystemExit):

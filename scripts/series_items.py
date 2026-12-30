@@ -216,6 +216,16 @@ FROM read_parquet('{base}/items.parquet'){where} ORDER BY id;
 """
 
 
+def with_section(text: str, section: str) -> str:
+    """The README with the section in it, in place of an earlier one (whose count of dates is old)."""
+    old = re.search(r"^## Rasters by date\n.*?(?=^## |\Z)", text, re.M | re.S)
+    if old:
+        return text[:old.start()] + section + text[old.end():]
+    at = re.search(r"^## (Draw|Licen[cs]e|Source|Metadata)", text, re.M)
+    cut = at.start() if at else len(text)
+    return text[:cut] + section + text[cut:]
+
+
 def write_mirror(items: list[dict], path: pathlib.Path) -> None:
     """stac-geoparquet, then read back: the rows must reproduce the items exactly (PORTO-FMT-042)."""
     import pyarrow as pa
@@ -273,11 +283,7 @@ def main() -> int:
     (out / "collection.json").write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n")
     if a.readme:
         text = a.readme.read_text()
-        if "## Rasters by date" not in text:
-            at = re.search(r"^## (Draw|Licen[cs]e|Source|Metadata)", text, re.M)
-            cut = at.start() if at else len(text)
-            text = text[:cut] + readme_section(coll, items, a.asset_key) + text[cut:]
-        (out / "README.md").write_text(text)
+        (out / "README.md").write_text(with_section(text, readme_section(coll, items, a.asset_key)))
     print(f"{coll['id']}: {len(items)} items, {items[0]['id']} to {items[-1]['id']}; mirror {len(data)} bytes")
     return 0
 

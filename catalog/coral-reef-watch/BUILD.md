@@ -59,13 +59,7 @@ kubectl apply -f k8s/daily/crw-5km-daily-compact.yaml           # once, after th
 kubectl apply -f k8s/daily/crw-5km-daily-cronjob.yaml
 ```
 
-After editing `update-daily.sh` or `cog-assets.py` (run from `k8s/daily/`):
-
-```bash
-kubectl create configmap crw-5km-daily-script -n geo-workflows \
-  --from-file=update-daily.sh --from-file=../cog-assets.py \
-  --dry-run=client -o yaml   # paste below the header in crw-5km-daily-script.yaml
-```
+After editing `update-daily.sh` or `cog-assets.py` (from `k8s/daily/`), regenerate `crw-5km-daily-script.yaml` with the command in its header.
 
 ### Out-of-range pixels
 
@@ -96,7 +90,8 @@ Map apps such as GLEN build a raster layer only from a STAC asset, so `k8s/cog-a
 |---|---|---|
 | daily | `<product>-cog` | `cog/<product>-latest.tif`, a copy of the newest day, refreshed each run |
 | monthly | `<product>-cog` | `cog/<product>-latest.tif`, a copy of the newest month |
-| annual | `<product>-cog-YYYY` | `cog/<product>-YYYY.tif`, one asset per year |
+| annual, `ssta-mean` and `dhw-max` | `<product>-cog-YYYY` | `cog/<product>-YYYY.tif`, one asset per year (apps pin these keys) |
+| annual, the other eight | `data` on the item `<product>-YYYY` | `cog/<product>-YYYY.tif`, one STAC item per year, listed in `items.parquet` (#1026) |
 | daily, monthly | `<product>-cog-frames` | `cog/frames.json`, every dated COG for animation (SchmidtDSE/glen#421) |
 
 `frames.json` is `{"interval": "P1D" | "P1M", "frames": [{"datetime": "YYYY-MM-DD", "href": "<absolute COG URL>"}, ...]}`, oldest first, listing only files that exist; a monthly frame's date is the first of the month. The script rewrites it only when the listing changed and uploads it with `Cache-Control: max-age=300`, so a new day shows up in apps within five minutes. The monthly min/max `-date.tif` files are not frames.
@@ -150,7 +145,7 @@ kubectl apply -f k8s/monthly/crw-5km-monthly-cronjob.yaml
 | file | what it is |
 |---|---|
 | `k8s/annual/update-annual.sh` | the whole annual pipeline for a year range |
-| `k8s/annual/crw-5km-annual-script.yaml` | the script as a ConfigMap (regenerate after editing it) |
+| `k8s/annual/publish-items.sh` | the yearly COGs of eight products as STAC items (#1026); fetches `scripts/series_items.py` at a pinned commit |
 | `k8s/annual/crw-5km-annual-cronjob.yaml` | 20:00 UTC on 2 and 5 January: last 2 years, then compaction |
 | `k8s/annual/crw-5km-annual-backfill.yaml` | one-off fill from 1985, five years of one product per index, 90 indexes (`COMPACT=0`) |
 | `k8s/annual/crw-5km-annual-compact.yaml` | one-off first compaction after the backfill, one pod per product |
@@ -172,8 +167,9 @@ public-coral-reef-watch/
 ### Deploy
 
 ```bash
-kubectl apply -f k8s/annual/crw-5km-annual-script.yaml
 kubectl apply -f k8s/annual/crw-5km-annual-backfill.yaml        # once
 kubectl apply -f k8s/annual/crw-5km-annual-compact.yaml         # once, after the backfill
 kubectl apply -f k8s/annual/crw-5km-annual-cronjob.yaml
 ```
+
+The annual manifests mount no ConfigMap: each fetches the scripts from GitHub at the commit in its `REPO_SRC`. After editing a script, push, set `REPO_SRC` to that commit in all three, and apply the CronJob again.
