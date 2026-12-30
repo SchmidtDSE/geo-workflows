@@ -11,7 +11,7 @@
 set -euo pipefail
 BUCKET=$1 PREFIX=$2; shift 2
 # scripts/ of this repo at a pinned commit; bump deliberately, since the CronJob runs unattended.
-SCRIPTS_SRC=${SCRIPTS_SRC:-https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/PINNED_COMMIT/scripts}
+SCRIPTS_SRC=${SCRIPTS_SRC:-https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/b2e4800f38d281d6c96e17627ef6cbd54ebeb801/scripts}
 HERE=$(cd "$(dirname "$0")" && pwd)
 COG_ASSETS=${COG_ASSETS:-$HERE/cog-assets.py}
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
