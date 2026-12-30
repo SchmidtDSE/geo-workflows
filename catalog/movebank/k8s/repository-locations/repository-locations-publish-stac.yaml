@@ -16,6 +16,8 @@
 # case-wrapped match. -5: a stated location count of "10,623" stopped gen_stac.py.
 # -6: the thumbnail paints the largest classes first, so solar-geolocator tracks no longer cover the rest.
 # -7: the publish, DRY_RUN 0, after -6 checked out.
+# -8 (dry run) and -9 (publish): the rebuild from the per-package tables, pinned to this branch so the
+# Portolan provider fix from main is in.
 # -8 (dry run) and -9 (publish): the rebuild from the per-package tables, which corrects move.258, move.377 and
 # move.1394 and replaces the known-gaps note (known-gaps-note.yaml) with a freshly generated description.
 apiVersion: batch/v1
@@ -44,7 +46,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SHA, value: 2a99a10e08ebe133b4f037c69bfc15d3fcab62eb}
+        - {name: SHA, value: 6af2ff7e663351347501831773facf2ec4766239}
         - {name: DRY_RUN, value: "1"}
         - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
         - name: AWS_ACCESS_KEY_ID
