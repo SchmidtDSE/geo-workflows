@@ -44,7 +44,7 @@ spec:
               done
               exec bash /scripts/update-monthly.sh
             env:
-            - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/34eea01e647102c2ab05bd9842a6c8c38fad50d3"}
+            - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/bf6b02db486fc12cbe29959c810475f6e12cedf0"}
             - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
             - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
             - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
