@@ -1,7 +1,7 @@
 # HAND-ROLLED: the generator emits no CronJob and no change-detecting refresh (#931).
 #
-# Weekly FracTracker sync. Mondays 17:00 UTC, sync.sh downloads both FracTracker sheets and stops
-# if neither changed. Otherwise it stages the new snapshot (kept under
+# Weekly FracTracker sync. Mondays 17:00 UTC, sync.sh downloads the FracTracker sheets named in
+# SHEETS and stops if none changed. If one did, it stages the new snapshot (kept under
 # s3://public-datacenters/raw/fractracker/snapshots/), reruns the generated convert, pmtiles, hex
 # and repartition jobs for each changed layer, and republishes its STAC with counts measured from
 # the new data. A sheet with new columns or coded values, or far fewer rows, fails the stage step
@@ -10,16 +10,16 @@
 # lists, then rerun with:
 #   kubectl create job -n geo-workflows --from=cronjob/fractracker-sync fractracker-sync-manual
 #
-# Apply (after any change to the scripts, or to a generated configmap.yaml it reads):
-#   kubectl create configmap fractracker-sync-scripts -n geo-workflows --dry-run=client -o yaml \
-#     --from-file=catalog/datacenters/k8s/fractracker-sync/{sync.sh,stage.sh,publish.sh,stage-job.yaml,publish-job.yaml} \
-#     --from-file=catalog/datacenters/k8s/fractracker-data-centers/gen_stac.py \
-#     > catalog/datacenters/k8s/fractracker-sync/scripts-configmap.yaml
-#   kubectl apply -n geo-workflows -f catalog/datacenters/k8s/fractracker-sync/scripts-configmap.yaml \
-#     -f catalog/datacenters/k8s/fractracker-data-centers/configmap.yaml \
-#     -f catalog/datacenters/k8s/fractracker-moratoriums/configmap.yaml \
-#     -f catalog/datacenters/k8s/fractracker-moratoriums/scripts-configmap.yaml \
-#     -f catalog/datacenters/k8s/fractracker-sync/fractracker-sync-cronjob.yaml
+# SHEETS is "mo" (moratoriums) alone. FracTracker stopped offering the data centers sheet as a
+# public download in December 2026, so that layer stays at its snapshot of 2026-12-07 (#1270). With
+# access again, set it to "dc,mo"; stage.sh then needs the new address, and gen_stac.py the new
+# header if the columns changed.
+#
+# No ConfigMap: this pod and the two jobs it creates fetch the committed scripts and the generated
+# job files from GitHub at the commit in REPO_SRC. (One it used to mount disappeared
+# from the cluster in December 2026, and the sync failed for three weeks, #1270.) After changing any of
+# them, push, set REPO_SRC to that commit, and apply this file:
+#   kubectl apply -n geo-workflows -f catalog/datacenters/k8s/fractracker-sync/fractracker-sync-cronjob.yaml
 #
 # The orchestrator pod is tiny and waits for hours, so it runs at default priority (NRP's usage
 # checks skip pods requesting at most 1 core and 2 GiB). It uses the cng-datasets-workflow service
@@ -52,18 +52,25 @@ spec:
           containers:
           - name: sync
             image: alpine/k8s:1.30.14
-            command: [bash, /sync/sync.sh]
+            command:
+            - bash
+            - -c
+            - |
+              set -euo pipefail
+              K=$REPO_SRC/catalog/datacenters/k8s
+              get() { curl -fsSL --retry 5 --retry-all-errors "$K/$1" -o "$2"; }
+              mkdir -p /sync /dc /mo
+              for f in sync.sh stage-job.yaml publish-job.yaml; do get "fractracker-sync/$f" "/sync/$f"; done
+              for j in convert plan pmtiles hex repartition; do
+                get "fractracker-data-centers/fractracker-data-centers-$j.yaml" "/dc/fractracker-data-centers-$j.yaml"
+                get "fractracker-moratoriums/fractracker-moratoriums-$j.yaml" "/mo/fractracker-moratoriums-$j.yaml"
+              done
+              exec bash /sync/sync.sh
             env:
+            - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/1f8e401aee2469040871d7bc1766a58a5c02a1ab"}
+            - {name: SHEETS, value: "mo"}
             - name: DATASETS_IMAGE  # DEVIATION (#931): every job of the run uses this tested image, not :latest; bump deliberately
               value: ghcr.io/boettiger-lab/datasets:0.12.2@sha256:ae0ced1543c3ce4d8a84d7652f5f01ae9cddb61a3efa98e9ed2fcc82ff8c33bd
-            volumeMounts:
-            - {name: sync, mountPath: /sync, readOnly: true}
-            - {name: dc, mountPath: /dc, readOnly: true}
-            - {name: mo, mountPath: /mo, readOnly: true}
             resources:
               requests: {cpu: 100m, memory: 256Mi}
               limits: {cpu: 100m, memory: 256Mi}
-          volumes:
-          - {name: sync, configMap: {name: fractracker-sync-scripts}}
-          - {name: dc, configMap: {name: fractracker-data-centers-yamls}}
-          - {name: mo, configMap: {name: fractracker-moratoriums-yamls}}

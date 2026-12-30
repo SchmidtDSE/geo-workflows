@@ -3,7 +3,7 @@
 #
 #   1. stage   (fractracker-sync-stage): download, vet, stage what changed; stop if nothing did.
 #   2. rebuild each changed layer with its generated jobs, read verbatim from the
-#      fractracker-{data-centers,moratoriums}-yamls ConfigMaps: convert, then pmtiles alongside
+#      repo at $REPO_SRC (the CronJob puts them in /dc and /mo): convert, then pmtiles alongside
 #      plan -> hex -> repartition, as the generated workflow.yaml runs them. Two edits: the
 #      datasets image is pinned to $DATASETS_IMAGE, and convert's --expect-features is set to the
 #      row count the stage step measured. Setup-bucket is skipped (the bucket exists).
@@ -12,6 +12,7 @@
 # had already replaced them, in which case the next run rebuilds.
 set -euo pipefail
 NS=geo-workflows
+: "${REPO_SRC:?}" "${SHEETS:?}"
 
 wait_job() {  # wait_job <job> <timeout seconds>
   local job=$1 timeout=$2 waited=0 state
@@ -28,6 +29,7 @@ wait_job() {  # wait_job <job> <timeout seconds>
 pin() {  # pin <yaml>: the generated jobs use :latest; an unattended run uses the tested image
   sed -e "s#image: ghcr.io/boettiger-lab/datasets:latest#image: $DATASETS_IMAGE#" \
       -e "s#__DATASETS_IMAGE__#$DATASETS_IMAGE#" \
+      -e "s#__REPO_SRC__#$REPO_SRC#" -e "s#__SHEETS__#$SHEETS#" \
       -e "s#imagePullPolicy: Always#imagePullPolicy: IfNotPresent#" "$1"
 }
 fresh() { kubectl delete job "$@" -n $NS --ignore-not-found --wait=true; }

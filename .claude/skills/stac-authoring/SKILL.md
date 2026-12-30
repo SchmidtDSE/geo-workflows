@@ -330,7 +330,7 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
   is a STAC file. **A job that rewrites a file in place refreshes both in the same publish**,
   styles and thumbnails included: a stale checksum is a Portolan conformance failure, and
   `verify-stac.py` (data mode) fails an asset whose `file:size` no longer matches the object
-  (`file-size-stale`). The coral-reef-watch CronJobs do this; the FracTracker sync does not yet.
+  (`file-size-stale`). The coral-reef-watch and FracTracker CronJobs do this.
 
 - **Any vector asset with named layers** (PMTiles, GDB, GPKG, etc.) MUST include `"vector:layers": ["<name>"]`. For PMTiles the layer name = last segment of `--dataset`. Do not declare the STAC vector extension for it: that schema has no `vector:layers`, and `verify-stac.py` fails the pair.
 

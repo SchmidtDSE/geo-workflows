@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """STAC collections and READMEs for the FracTracker data center layers (#931).
 
-  gen_stac.py check DC_CSV MO_CSV [--min-dc N] [--min-mo N]
+  gen_stac.py check [--dc DC_CSV --min-dc N] [--mo MO_CSV --min-mo N]
   gen_stac.py build OUT_DIR [--layers dc,mo] [--merge-live]
 
 `check` vets a freshly downloaded snapshot before anything is rebuilt: the column headers must be
@@ -24,6 +24,7 @@ scripts/stac-publish-guard.py keeps them on later republishes.
 """
 import argparse
 import csv
+import hashlib
 import importlib.util
 import json
 import os
@@ -58,6 +59,8 @@ FT_FILES = {  # FracTracker's own files in a snapshot (the rest are Census files
 EXT = [
     "https://stac-extensions.github.io/table/v1.2.0/schema.json",
     "https://stac-extensions.github.io/scientific/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json",
 ]
 PROVIDERS = [
     {"name": "FracTracker Alliance", "roles": ["producer", "licensor"], "url": LANDING},
@@ -214,7 +217,9 @@ def check(args):
                 out[v] = out.get(v, 0) + 1
         return out
 
-    dc = rows(args.dc_csv, DC_HEADER)
+    if not (args.dc_csv or args.mo_csv):
+        raise SystemExit("check: give --dc, --mo or both")
+    dc = rows(args.dc_csv, DC_HEADER) if args.dc_csv else []
     for c, canon in DC_CODES.items():
         classify(c, canon, counts(dc, c))
     info_source_text(counts(dc, "information_source"), {})
@@ -225,11 +230,12 @@ def check(args):
             raise SystemExit(f"{args.dc_csv} line {i}: no coordinates ({r['facility_name']!r})")
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             raise SystemExit(f"{args.dc_csv} line {i}: coordinates out of range ({lat}, {lon})")
-    mo = rows(args.mo_csv, MO_HEADER)
+    mo = rows(args.mo_csv, MO_HEADER) if args.mo_csv else []
     for c, canon in MO_CODES.items():
         classify(c, canon, counts(mo, c))
-    for name, n, floor in (("data centers", len(dc), args.min_dc), ("moratoriums", len(mo), args.min_mo)):
-        if n < floor:
+    for name, path, n, floor in (("data centers", args.dc_csv, len(dc), args.min_dc),
+                                 ("moratoriums", args.mo_csv, len(mo), args.min_mo)):
+        if path and n < max(floor, 1):
             raise SystemExit(f"{name}: {n} rows, below the floor of {floor}; refusing a possibly truncated export")
     print(f"check OK: {len(dc)} data centers, {len(mo)} moratorium records")
 
@@ -305,7 +311,17 @@ def provenance(layer, current_path):
     return cur["accessed"], files
 
 
-def terms_text(citation):
+# FracTracker emptied the public data centers sheet between 2026-12-07 and 2026-12-30 (#1270).
+OFFERED = {
+    "dc": "The sheet was an open download with no login when this copy was taken. FracTracker has since "
+          "stopped offering it there and asks anyone who wants the data to write to datacenters@fractracker.org. This copy stays "
+          "available with FracTracker's permission.",
+    "mo": "FracTracker publishes the moratorium sheet as an open download with no login, and this copy is hosted on "
+          "the same terms.",
+}
+
+
+def terms_text(citation, layer):
     return (
         "Licence: no open licence. FracTracker Alliance retains all rights in the data compilation. Its terms of use "
         "(the README tab of the data centers workbook, and its Terms of Service at " + TERMS + ") provide the data "
@@ -313,15 +329,15 @@ def terms_text(citation):
         "\"to map, analyze, and communicate the risks of oil, gas, and petrochemical development to advance just "
         "energy alternatives that protect public health, natural resources, and the climate\", with FracTracker "
         "deciding whether a use fits that mission; and require public-facing materials to cite the source as: "
-        + citation + " (with the year the data were accessed). FracTracker publishes the sheets as open downloads "
-        "with no login, and this copy is hosted on the same terms."
+        + citation + " (with the year the data were accessed). " + OFFERED[layer]
     )
 
 
-def raw_text(accessed, raw, what):
+def raw_text(accessed, raw, what, layer):
     rows = "; ".join(f"`s3://{BUCKET}/{p}` ({n:,} bytes, sha256 `{s}`)" for s, n, p in raw)
-    return (f"Provenance: FracTracker updates the sheet continuously and publishes no edition label, so this layer is "
-            f"a snapshot. {what} was downloaded on {accessed[:10]} at {accessed[11:16]} UTC and staged unchanged: "
+    how = ("The sheet had no edition label, so this layer is" if layer == "dc" else
+           "FracTracker updates the sheet continuously and publishes no edition label, so this layer is")
+    return (f"Provenance: {how} a snapshot. {what} was downloaded on {accessed[:10]} at {accessed[11:16]} UTC and staged unchanged: "
             f"{rows}. Earlier snapshots are kept under s3://{BUCKET}/raw/fractracker/snapshots/.")
 
 
@@ -349,6 +365,8 @@ def links(path, pm, extra):
         {"rel": "parent", "href": PARENT, "type": "application/json"},
         {"rel": "license", "href": TERMS, "type": "text/html", "title": "FracTracker Alliance Terms of Service"},
         {"rel": "about", "href": LANDING, "type": "text/html", "title": "FracTracker Alliance: U.S. Data Centers Tracker"},
+        {"rel": "describedby", "href": "./README.md", "type": "text/markdown", "title": "README"},
+        {"rel": "agents", "href": "./AGENTS.md", "type": "text/markdown", "title": "Agent guide"},
         *extra,
         {"rel": "pmtiles", "href": pm["href"], "type": "application/vnd.pmtiles", "title": pm["title"],
          "pmtiles:layers": pm["vector:layers"]},
@@ -388,6 +406,20 @@ def merge_live(doc, path):
     return doc
 
 
+def set_checksums(doc):
+    """file:size and file:checksum (a sha256 multihash) of every single-file asset, styles and
+    thumbnail included, from the bytes now published (#1058). Not the hex, whose href is a glob."""
+    for a in doc["assets"].values():
+        if not a["href"].startswith(PUB + "/") or "*" in a["href"]:
+            continue
+        h, n = hashlib.sha256(), 0
+        with urllib.request.urlopen(a["href"], timeout=60) as r:
+            while block := r.read(1 << 20):
+                h.update(block)
+                n += len(block)
+        a["file:size"], a["file:checksum"] = n, "1220" + h.hexdigest()
+
+
 def build(args):
     out = Path(args.out)
     layers = set(args.layers.split(","))
@@ -415,6 +447,7 @@ def build(args):
     def emit(path, doc, text):
         if args.merge_live:
             doc = merge_live(doc, path)
+        set_checksums(doc)
         d = out / path
         d.mkdir(parents=True, exist_ok=True)
         (d / "collection.json").write_text(json.dumps(doc, indent=2) + "\n")
@@ -539,8 +572,9 @@ def build_dc(q, asset, hexa, emit):
     lc_text = ", ".join(f"{k} ({lcn[k]:,})" for k, _ in DC_CODES["location_confidence"] if k in lcn)
     lc_text = re.sub(r", ([^,]+)$", r" or \1", lc_text)
     desc = (
-        f"A snapshot of FracTracker's sheet taken {snapdate(accessed)}. FracTracker updates the sheet continuously, "
-        "so records and statuses may have changed since.\n\n"
+        f"A snapshot of FracTracker's sheet taken {snapdate(accessed)}. It is no longer refreshed, because "
+        "FracTracker has stopped offering the sheet as a public download: records and statuses may have changed since, and newer sites are "
+        "missing.\n\n"
         f"FracTracker Alliance's U.S. Data Centers Tracker: {n:,} existing, permitted and proposed data centers "
         f"in {states} states, with each facility's development status, operator and tenant, power capacity and size "
         "class, power and cooling sources, and the community response to the project (pushback, organising, "
@@ -550,29 +584,30 @@ def build_dc(q, asset, hexa, emit):
         "are being added gradually, so the operating facilities here are not a complete inventory. Status on the "
         f"snapshot date: {tally(cc['status'], DC_STATUS_TEXT, DC_CODES['status'])}.\n\n"
         f"Every facility has a point location; location_confidence rates it {lc_text}. Field definitions follow "
-        "FracTracker's data dictionary (" + DICT_SHEET + "). Values are as entered upstream: several numeric fields "
+        "FracTracker's data dictionary as it stood on the snapshot date; the one now at " + DICT_SHEET + " describes a "
+        "newer layout. Values are as entered upstream: several numeric fields "
         "(mw, facility_size_sqft, number_of_buildings, number_of_generators, expected_date_online) are text, and a "
         "few coded values differ only in case. The H3 hex asset places each facility in one resolution 8 cell.\n\n"
         "Companion layer: data center moratoriums, bans and zoning restrictions from the same tracker are in "
         "the collection fractracker-moratoriums.\n\n"
-        + terms_text(citation) + "\n\n"
-        + raw_text(accessed, raw, "The \"FracTracker Data Centers\" tab of the public sheet (" + DC_SHEET
-                   + "), with the whole workbook (including its README tab) and the data dictionary,")
+        + terms_text(citation, "dc") + "\n\n"
+        + raw_text(accessed, raw, "The \"FracTracker Data Centers\" tab of what was then a public sheet (" + DC_SHEET
+                   + "), with the whole workbook (including its README tab) and the data dictionary,", "dc")
     )
     doc = collection("datacenters/fractracker/data-centers", f"FracTracker U.S. data centers ({n:,} facilities)", desc, p,
                      bbox(q, t), [f"{day(s['d0'])}T00:00:00Z", f"{accessed[:10]}T00:00:00Z"], cols, assets,
                      ["data centers", "energy", "infrastructure", "community advocacy", "United States",
                       "FracTracker Alliance"], "data-centers-pmtiles",
                      [{"rel": "via", "href": DC_SHEET, "type": "text/html",
-                       "title": "FracTracker data centers sheet (source, with README and terms)"},
+                       "title": "FracTracker data centers sheet (source; no longer a public download since December 2026)"},
                       {"rel": "describedby", "href": DICT_SHEET, "type": "text/html",
-                       "title": "FracTracker data centers data dictionary"}], citation)
+                       "title": "FracTracker data centers data dictionary (now for a newer layout)"}], citation)
     emit(p, doc, readme(p, "FracTracker U.S. data centers", "data-centers", "circle",
                         f"{n:,} existing, permitted and proposed U.S. data centers, one point per facility, "
                         "with status, operator, power, cooling and community response.",
                         "SELECT status, count(*) AS n, sum(TRY_CAST(mw AS DOUBLE)) AS mw\n"
                         f"FROM read_parquet('{PUB}/{p}.parquet')\nGROUP BY status ORDER BY n DESC;",
-                        raw_text(accessed, raw, "The data centers tab"), citation))
+                        raw_text(accessed, raw, "The data centers tab", "dc"), citation))
 
 
 def build_mo(q, asset, hexa, emit):
@@ -691,10 +726,10 @@ def build_mo(q, asset, hexa, emit):
         "Records overlap: one place can have several records, and a state, its counties and its towns can each "
         "have their own. The H3 hex asset fills each boundary at resolution 8.\n\n"
         "Companion layer: the data centers themselves are in the collection fractracker-data-centers.\n\n"
-        + terms_text(citation) + " The moratorium workbook carries no terms of its own; FracTracker's Terms of "
+        + terms_text(citation, "mo") + " The moratorium workbook carries no terms of its own; FracTracker's Terms of "
         "Service and the terms published with its Data Centers Tracker are applied to it here.\n\n"
         + raw_text(accessed, raw, "The \"Live Data\" tab of the public sheet (" + MOR_SHEET + ") and the "
-                   "whole workbook")
+                   "whole workbook", "mo")
         + " The Census 2024 Gazetteer and TIGER/Line files used for matching are staged in "
         "raw/fractracker/moratoriums/, listed with checksums in its MANIFEST.sha256."
     )
@@ -714,7 +749,7 @@ def build_mo(q, asset, hexa, emit):
                         "SELECT state, action, count(*) AS n\n"
                         f"FROM read_parquet('{PUB}/{p}.parquet')\n"
                         "WHERE lower(status) IN ('enacted', 'active')\nGROUP BY ALL ORDER BY n DESC;",
-                        raw_text(accessed, raw, "The Live Data tab"), citation))
+                        raw_text(accessed, raw, "The Live Data tab", "mo"), citation))
 
 
 def readme(p, title, layer, kind, summary, sql, prov, citation):
@@ -752,7 +787,7 @@ map.addLayer({{
 
 ## Licence and citation
 
-{terms_text(citation)}
+{terms_text(citation, "dc" if layer == "data-centers" else "mo")}
 
 Cite as: {citation}
 
@@ -764,8 +799,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check")
-    c.add_argument("dc_csv")
-    c.add_argument("mo_csv")
+    c.add_argument("--dc", dest="dc_csv")
+    c.add_argument("--mo", dest="mo_csv")
     c.add_argument("--min-dc", type=int, default=0)
     c.add_argument("--min-mo", type=int, default=0)
     b = sub.add_parser("build")
