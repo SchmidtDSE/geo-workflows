@@ -16,10 +16,9 @@
 # case-wrapped match. -5: a stated location count of "10,623" stopped gen_stac.py.
 # -6: the thumbnail paints the largest classes first, so solar-geolocator tracks no longer cover the rest.
 # -7: the publish, DRY_RUN 0, after -6 checked out.
-# -8 (dry run) and -9 (publish): the rebuild from the per-package tables, pinned to this branch so the
-# Portolan provider fix from main is in.
 # -8 (dry run) and -9 (publish): the rebuild from the per-package tables, which corrects move.258, move.377 and
 # move.1394 and replaces the known-gaps note (known-gaps-note.yaml) with a freshly generated description.
+# Pinned to this branch, so the Portolan provider fix from main is in.
 apiVersion: batch/v1
 kind: Job
 metadata:
