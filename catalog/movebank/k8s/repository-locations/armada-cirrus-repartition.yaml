@@ -1,0 +1,63 @@
+# HAND-ROLLED (#1223): the repartition of the 192 hex chunks into hex/h0=*/data_0.parquet on cirrus Armada,
+# because repository-locations-repartition-3 (4 CPU, 32Gi, opportunistic) found no room on NRP. It reads
+# the chunks and the GeoParquet anonymously over HTTPS, runs `cng-datasets repartition` as the NRP job
+# does but without --cleanup (cirrus holds no NRP key), and writes hex/ with a sha256 list to cirrus's
+# public handoff; repository-locations-hex-repartition-copy.yaml puts it in place on NRP.
+# Submit: armadactl -c cirrus submit armada-cirrus-repartition.yaml
+queue: cboettig
+jobSetId: movebank-mdr-1223-repartition-1
+jobs:
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: TMPDIR, value: /work/tmp}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-repartition
+        mkdir -p /work/tmp /work/chunks /work/hex && cd /work
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/repartition-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        NRP=":s3,provider=Other,endpoint='https://s3-west.nrp-nautilus.io':public-movebank"
+        env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+          rclone copy "$NRP/repository-locations/chunks/" /work/chunks/ --include 'chunk_*.parquet' --retries 10 --transfers 16
+        n=$(ls /work/chunks/chunk_*.parquet | wc -l); echo "$n chunks"; [ "$n" = 192 ]
+        env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+          AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+          cng-datasets repartition --chunks-dir /work/chunks --output-dir /work/hex \
+            --source-parquet https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+            --memory-limit 27GiB
+        date -u
+        (cd /work/hex && find . -name '*.parquet' | sort | xargs sha256sum > ../hex.sha256 && mv ../hex.sha256 . && wc -l hex.sha256 && du -sh .)
+        rclone copy /work/hex/ rustfs:public-armada/cboettig/$P/hex/ --transfers 16
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "8", memory: 32Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "8", memory: 32Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 200Gi}}
