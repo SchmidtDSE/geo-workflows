@@ -207,7 +207,8 @@ def build(work, out, lo, hi):
                          + [{"name": k, "type": types[k], "description": d} for k, d in H_COLS.items()],
         "partition:scheme": "hive",
         "partition:strategy": "h3",
-        "partition:keys": [{"name": "h0", "type": types["h0"], "description": "H3 resolution-0 cell id"}],
+        "partition:keys": [{"name": "h0", "type": "int64",  # the extension's schema has no unsigned type
+                            "description": "H3 resolution-0 cell id"}],
         "partition:glob": f"s3://{BUCKET}/{PATH}/hex/h0=*/data_0.parquet",
         "partition:file_count": len(hexfiles),
         "storage:schemes": {"nrp": {"type": "custom-s3", "platform": "https://s3-west.nrp-nautilus.io",
@@ -229,7 +230,7 @@ def build(work, out, lo, hi):
         ],
         "assets": {
             f"{NAME}-hex": {
-                "href": f"{PUB}/{PATH}/hex/h0=*/data_0.parquet", "type": "application/x-parquet",
+                "href": f"{PUB}/{PATH}/hex/h0=*/data_0.parquet", "type": "application/vnd.apache.parquet",
                 "roles": ["data"],
                 "title": "Primary Productivity (Phytoplankton Carbon), Maximum (surface) H3 hex at resolution 6",
                 "description": hex_desc,
@@ -269,7 +270,7 @@ def build(work, out, lo, hi):
 
 | Asset | Format | Location |
 |---|---|---|
-| H3 hex at resolution 6 | application/x-parquet | `s3://{BUCKET}/{PATH}/hex/h0=*/data_0.parquet` |
+| H3 hex at resolution 6 | application/vnd.apache.parquet | `s3://{BUCKET}/{PATH}/hex/h0=*/data_0.parquet` |
 | Cloud-optimized GeoTIFF (WGS84, 0.05 degrees) | image/tiff | `s3://{BUCKET}/{PATH}/{NAME}-cog.tif` |
 
 ## Usage

@@ -15,11 +15,15 @@ spec:
   completionMode: Indexed
   backoffLimitPerIndex: 2
   maxFailedIndexes: 0
+  podFailurePolicy:  # a preempted pod is replaced and does not count as a failure
+    rules:
+    - {action: Ignore, onPodConditions: [{type: DisruptionTarget}]}
   ttlSecondsAfterFinished: 86400
   template:
     metadata: {labels: {k8s-app: bio-oracle-netcdf-to-cog}}
     spec:
       restartPolicy: Never
+      priorityClassName: opportunistic  # one layer per pod, as in depthsurf-phyc-max-cog.yaml
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
