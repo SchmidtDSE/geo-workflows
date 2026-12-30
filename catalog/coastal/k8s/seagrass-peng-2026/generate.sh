@@ -20,7 +20,7 @@ for p in 2019-2020 2023-2024; do
   urls=()
   inner="GlobalSeagrass${p/-/_}"   # each zip holds one folder, kept by stage-raw.yaml
   while read -r t; do urls+=(--source-url "s3://public-coastal/raw/seagrass-peng-2026/$p/$inner/$t"); done < "tiles-$p.txt"
-  cng-datasets raster-workflow --dataset "seagrass-peng-2026/staging-$p" "${urls[@]}" \
+  hexbuild raster-workflow --dataset "seagrass-peng-2026/staging-$p" "${urls[@]}" \
     --bucket public-coastal --namespace geo-workflows \
     --output-cog-name "seagrass-peng-2026/seagrass-$p-cog.tif" --cog-storage 100Gi \
     --h3-resolution 10 --parent-resolutions "8,0" --value-column seagrass_km2 \
@@ -32,7 +32,7 @@ done
 # step that restores one file per h0). Own prefix: staging-2023-2024-heavy/hex/.
 p=2023-2024; urls=(); inner="GlobalSeagrass${p/-/_}"
 while read -r t; do urls+=(--source-url "s3://public-coastal/raw/seagrass-peng-2026/$p/$inner/$t"); done < "tiles-$p.txt"
-cng-datasets raster-workflow --dataset "seagrass-peng-2026/staging-$p-heavy" "${urls[@]}" \
+hexbuild raster-workflow --dataset "seagrass-peng-2026/staging-$p-heavy" "${urls[@]}" \
   --bucket public-coastal --namespace geo-workflows \
   --output-cog-name "seagrass-peng-2026/seagrass-$p-cog.tif" --cog-storage 100Gi \
   --h3-resolution 10 --parent-resolutions "8,0" --value-column seagrass_km2 \

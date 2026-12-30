@@ -59,7 +59,8 @@ CONVERT_EPH = "150Gi"  # 18.9 GiB GDB + its GPKG copy, then GPKG + DuckDB sort s
 # boettiger-lab/datasets#375: convert fails on a FileGDB whose geometry column is not `geom`
 # (this one's is `wkb_geometry`). Workaround, verified on a one-feature MRE: localize, write a
 # GPKG with GEOMETRY_NAME=geom (doing the tool's own linearize), convert the GPKG.
-CONVERT_OLD = """        cng-convert-to-parquet \\
+# CONVERT_CMD stands for the name the generator used (hexbuild from 0.23.0, cng- before).
+CONVERT_OLD = """        CONVERT_CMD \\
           s3://private-parcels-ca/ReGRID_Nov2026.gdb \\
 """
 CONVERT_NEW = """        # DEVIATION (boettiger-lab/datasets#375): the GDB's geometry column is wkb_geometry,
@@ -69,7 +70,7 @@ CONVERT_NEW = """        # DEVIATION (boettiger-lab/datasets#375): the GDB's geo
           -lco GEOMETRY_NAME=geom -lco SPATIAL_INDEX=NO -nlt CONVERT_TO_LINEAR -nlt PROMOTE_TO_MULTI \\
           -gt 100000 --config OGR_SQLITE_SYNCHRONOUS OFF
         rm -rf /tmp/src/ReGRID_Nov2026.gdb
-        cng-convert-to-parquet \\
+        CONVERT_CMD \\
           /tmp/src/regrid-ca.gpkg \\
 """
 
@@ -126,14 +127,15 @@ for p in sorted(glob.glob(os.path.join(d, "armada-*.yaml"))):
         cmd = doc["jobs"][0]["podSpec"]["containers"][0]["command"]
         c = cmd[2]
         if "MIN_SLIVER_M2" not in c:
+            tool = "hexbuild" if "hexbuild pmtiles-check" in c else "cng-datasets"
             for a, b in (
                 ("# Every index must have left its tiles or an .empty marker, and the overview\n# must be there;",
                  "# Every index must have left its tiles or an .empty marker;"),
                 ('if [ ! -f /tmp/parts/overview.pmtiles ]; then echo "✗ missing overview"; MISSING=$((MISSING + 1)); fi\n', ""),
                 ("of 9 PMTiles inputs missing", "of 8 PMTiles parts missing"),
                 ("/tmp/parts/overview.pmtiles $PARTS", "$PARTS"),
-                ("cng-datasets pmtiles-check /tmp/$DATASET.pmtiles\n",
-                 "cng-datasets pmtiles-check /tmp/$DATASET.pmtiles\n" + MERGE_CHECK),
+                (f"{tool} pmtiles-check /tmp/$DATASET.pmtiles\n",
+                 f"{tool} pmtiles-check /tmp/$DATASET.pmtiles\n" + MERGE_CHECK),
             ):
                 assert a in c, f"merge command changed shape at {a[:40]!r}; update patch-private.py"
                 c = c.replace(a, b)
@@ -148,9 +150,11 @@ for p in sorted(glob.glob(os.path.join(d, "armada-*.yaml"))):
         for blk in ("requests", "limits"):
             t = t.replace(f"        {blk}:\n          cpu: '4'\n          memory: 32Gi\n",
                           f"        {blk}:\n          cpu: '4'\n          memory: 32Gi\n          ephemeral-storage: {CONVERT_EPH}\n")
-        if CONVERT_NEW not in t:
-            assert t.count(CONVERT_OLD) == 1, "convert command changed shape; update patch-private.py"
-            t = t.replace(CONVERT_OLD, CONVERT_NEW)
+        cmd = "hexbuild-convert-to-parquet" if "hexbuild-convert-to-parquet" in t else "cng-convert-to-parquet"
+        old, new = (x.replace("CONVERT_CMD", cmd) for x in (CONVERT_OLD, CONVERT_NEW))
+        if new not in t:
+            assert t.count(old) == 1, "convert command changed shape; update patch-private.py"
+            t = t.replace(old, new)
     assert "value: 'false'" not in t, p
     open(p, "w").write(hdr + t)
     print(f"patched {os.path.basename(p)}: {t.count('- namespace: armada-jobs')} jobs")

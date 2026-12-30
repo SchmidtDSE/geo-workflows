@@ -55,7 +55,7 @@ echo "${V} metadata: ${META}"
 eval "$META"
 NODATA_ARG=""; if [ -n "${NODATA:-}" ]; then NODATA_ARG="--nodata ${NODATA}"; fi
 
-cng-datasets raster \
+hexbuild raster \
   --input "s3://${RAW}/${G}/${SSP}/CHELSA_${V}_${PERIOD}_${GL}_${SSP}_V.2.1.tif" \
   --output-parquet "/tmp/hex/out" \
   --h0-index ${H0IDX} \

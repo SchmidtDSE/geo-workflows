@@ -60,7 +60,7 @@ SKIP_COL = re.compile(
     r"^(_cng_fid|ogc_fid|fid|bbox|geometry|geom|shape|h\d+)$", re.I)
 NUMERIC = re.compile(r"int|double|float|decimal|real|hugeint|numeric", re.I)
 
-# cng-datasets assigns `_cng_fid` (and the older `_fid`) as a synthetic id that is
+# hexbuild assigns `_cng_fid` (and the older `_fid`) as a synthetic id that is
 # monotonically increasing — ONE PER INPUT ROW, never derived from a source id.
 # It is the canonical key for the feature→H3-cell expansion (one polygon → many
 # cells), so COUNT(DISTINCT _cng_fid) collapses hexing. It is NOT a logical-entity
@@ -143,7 +143,7 @@ def main() -> int:
     print(f"# Feature-dup audit\n  parquet: {s3}\n  key:     {args.key}\n")
 
     if PER_ROW_ID.match(args.key):
-        print(f"  ⚠ '{args.key}' is a cng-datasets per-row synthetic id (one per INPUT\n"
+        print(f"  ⚠ '{args.key}' is a hexbuild per-row synthetic id (one per INPUT\n"
               f"    ROW, not per logical entity). It is the right key for the feature→H3-cell\n"
               f"    (hex) axis, but it is unique per row, so this audit can only ever report\n"
               f"    CLEAN — it CANNOT reveal upstream duplication (one entity in many source\n"

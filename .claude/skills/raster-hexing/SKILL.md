@@ -10,7 +10,7 @@ Raster ingest produces **COG + H3 hex only** — no GeoParquet, no PMTiles. Alwa
 
 ## Generating a raster workflow
 ```bash
-cng-datasets raster-workflow \
+hexbuild raster-workflow \
   --dataset <name> --source-url <cog-url> --bucket <bucket> \
   --h3-resolution 8 --parent-resolutions "0" --value-column <band_name> \
   --hex-memory 32Gi --max-parallelism 61 \
@@ -29,7 +29,7 @@ Differences from vector:
 
 **Multi-tile rasters** (e.g. multiple UTM zones): repeat `--source-url`. Adds `preprocess-cog` step that mosaics into one WGS84 COG:
 ```bash
-cng-datasets raster-workflow --dataset wyoming/rap-arte \
+hexbuild raster-workflow --dataset wyoming/rap-arte \
   --source-url s3://.../rap_arte_zone12.tif \
   --source-url s3://.../rap_arte_zone13.tif \
   --bucket public-wyoming \
@@ -91,7 +91,7 @@ discards detail the source genuinely has — do it only when feature size or RAM
 record the reason in the issue.
 
 ⛔ **ALWAYS pass `--h3-resolution` explicitly for a raster.** `raster-workflow` defaults to 8
-regardless of pixel; a direct `cng-datasets raster` without it auto-detects the resolution whose
+regardless of pixel; a direct `hexbuild raster` without it auto-detects the resolution whose
 H3 *edge* is nearest **3× the pixel width**, which diverges from the table above (300 m → h7,
 ~1 km → h6). Since hexbuild#182 (fixed in #185 by warning, not by changing detection) the tool
 prints `⚠ This build emits …, no h8 column` when a build has no `h8` path — either a native
@@ -99,10 +99,10 @@ coarser than 8, or a finer native without `8` in `--parent-resolutions` (the ras
 `"0"`, so a res-10 build emits only h10 and h0). Treat that warning as a stop unless the
 coarse-source case below applies. This is the likely origin of the gHM `h7` outlier.
 
-⛔ **`cng-datasets raster` output is in PHYSICAL units — do NOT apply the GeoTIFF scale/offset
+⛔ **`hexbuild raster` output is in PHYSICAL units — do NOT apply the GeoTIFF scale/offset
 again.** The hex step hands the raster *path* to `exactextract`, whose GDAL source applies the
 band's `scale`/`offset`, so the values written to parquet are already degrees C, mm, metres —
-not the stored integers. Grepping `cng_datasets/raster/cog.py` for `GetScale` finds nothing and
+not the stored integers. Grepping `hexbuild/raster/cog.py` for `GetScale` finds nothing and
 is **misleading**: the conversion happens a layer down, inside exactextract.
 
 Measured on CHELSA bio1 (stored UInt16, `Scale=0.1 Offset=-273.15`), Amazon h0 at res 5:
@@ -198,7 +198,7 @@ for ringing (data-workflows #641). Zoomed-out renders were garbage; native resol
   pixel actually equals the declared nodata: ship-density declared `nodata = 2147483647` and
   contained **zero** such pixels, so nodata was never in the arithmetic at all.
 - **Fix / prevention: pass the resampling explicitly** on any non-continuous or sparse raster:
-  `-co RESAMPLING=AVERAGE` (mean per source pixel; matches the cng-datasets raster default) or
+  `-co RESAMPLING=AVERAGE` (mean per source pixel; matches the hexbuild raster default) or
   `-co RESAMPLING=NEAREST` (exact values, but aliases thin features in and out at zoom-out).
 - **⛔ `-co OVERVIEWS=IGNORE_EXISTING` is load-bearing when REBUILDING.** With the default
   `OVERVIEWS=AUTO` the driver **copies the source's existing overviews verbatim and silently
@@ -207,7 +207,7 @@ for ringing (data-workflows #641). Zoomed-out renders were garbage; native resol
   (an averaging kernel cannot exceed the native range; a ringing one does). Re-assert the native
   pixel `SUM` and `MAX` against the published reference so you can prove the rewrite touched only
   the pyramid. Working job: `catalog/high-seas/k8s/ship-density/ship-density-rebuild-overviews.yaml`.
-- **Overviews do not reach the hex.** `cng-datasets` hexes via `exactextract`, which reads the
+- **Overviews do not reach the hex.** `hexbuild` hexes via `exactextract`, which reads the
   band at native resolution and never requests an overview, so corrupt overviews do **not** imply
   a corrupt hex. Confirm rather than assume: all six ship-density hex `SUM(value)` matched the
   native COG pixel sums to ~1e-7 with `MIN = 0`, so no rebuild was needed.
@@ -238,7 +238,7 @@ coverage-weighted, so `-r sum` + `sum` conserves the total end to end.
 
 **`mode` keeps only the *dominant* class** per cell; the class mix is discarded. Fine for "dominant class" maps, but **inadequate for area-accounting** ("how much wetland?"), which then undercounts to plurality cells only. For class areas use **`fractions`**: one `(value, frac)` row per class per cell (hexbuild#142).
 
-**Reducer choice is independent of geometry correctness.** The raster pipeline integrates each cell's true footprint, including the antimeridian/poles (fixed in `cng-datasets` #88/#92). But any **global** raster hexed before that fix is inflated at the ±180/pole seam and must be re-hexed regardless of reducer.
+**Reducer choice is independent of geometry correctness.** The raster pipeline integrates each cell's true footprint, including the antimeridian/poles (fixed in `hexbuild` #88/#92). But any **global** raster hexed before that fix is inflated at the ±180/pole seam and must be re-hexed regardless of reducer.
 
 ## Raster workflow parameters
 
@@ -271,4 +271,4 @@ Most rework here comes from skipped pre-flight checks, not hard problems. Do, in
        --reference nrp:<bucket>/<dataset>/hex-fractions/   # or --expect-count N / --expect-h0 h0a,h0b,...
    ```
    It is a metadata listing (rclone `lsf` sizes of `h0=*`), not a big-data scan — safe on a laptop. **⚠️ Compare POPULATED partitions, not directories.** A `mode` (sparse) reducer writes a partition only where valid pixels exist; a `sum`/coverage reducer writes a *full grid* — a `data_0.parquet` for every h0 it touches, including empty (0-row, ~214 B) partitions for all-nodata h0. So a raw `h0=*` directory count of a full-grid layer is a **superset** of its data extent, and a naive dir-vs-dir comparison across reducers reports **phantom gaps** — exactly what made NLCD mode look like "6 of 11" when its 6 populated h0 were complete and the fractions reference merely had 5 extra empty dirs (the #409/#410 false alarm). The gate therefore filters both sides to partitions whose bytes exceed `--min-bytes` (default 4096; a real partition is MB–GB). Exit non-zero + the missing h0 set means genuinely-missing populated partitions; re-run before publishing/validating values. The gate **also reports any empty partitions it finds under the target** as purge candidates (advisory by default; `--fail-on-empty` makes their presence a hard failure) — purge them (`rclone purge …/h0=<cell>/` then re-verify empty) so they don't pollute `**` globs or fake gaps for the next reader.
-5. **Flip: purge-and-VERIFY-empty, then sync.** `cng-datasets raster` overwrites the partition for each h0 it produces, but does **not** remove partitions for h0s that now yield no data — so reprocessing to a smaller/different domain (e.g. all-land → wetland-only) leaves **stale partitions** behind that corrupt aggregates. And `rclone purge` can silently no-op under S3 load. So purge staging **and confirm it's empty** before any re-hex. `kubectl apply` on a completed Job is a no-op; `delete`+`apply` to rerun. Jobs TTL-GC 3 h after completion — validate before then.
+5. **Flip: purge-and-VERIFY-empty, then sync.** `hexbuild raster` overwrites the partition for each h0 it produces, but does **not** remove partitions for h0s that now yield no data — so reprocessing to a smaller/different domain (e.g. all-land → wetland-only) leaves **stale partitions** behind that corrupt aggregates. And `rclone purge` can silently no-op under S3 load. So purge staging **and confirm it's empty** before any re-hex. `kubectl apply` on a completed Job is a no-op; `delete`+`apply` to rerun. Jobs TTL-GC 3 h after completion — validate before then.

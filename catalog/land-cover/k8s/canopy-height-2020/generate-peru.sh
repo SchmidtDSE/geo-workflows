@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 gen() {  # gen <layer> <value column>
-  cng-datasets raster-workflow --dataset "canopy-height-2020/$1" \
+  hexbuild raster-workflow --dataset "canopy-height-2020/$1" \
     --source-url "s3://public-land-cover/canopy-height-2020/$1-peru.vrt" --bucket public-land-cover \
     --namespace geo-workflows --h3-resolution 9 --parent-resolutions "8,0" --value-column "$2" \
     --hex-resampling mean --nodata 255 --hex-memory 16Gi --hex-cpu 4 --max-parallelism 40 \

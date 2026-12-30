@@ -424,7 +424,7 @@ def pipeline(spec):
 
     d = HERE / spec["name"]
     cmd = [
-        "cng-datasets", "workflow",
+        "hexbuild", "workflow",
         "--namespace", "geo-workflows",          # HARD BOUNDARY 3: never `biodiversity`
         "--dataset", spec["name"],
         "--source-url", f"s3://public-blm/raw/{spec['name']}.geojson",

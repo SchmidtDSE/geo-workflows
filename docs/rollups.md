@@ -123,7 +123,7 @@ for ad-hoc union totals.
 Two other techniques reduce the rows of large features. Both change the native data, and both
 address a build problem rather than a query problem.
 
-**Size-stratified hexing** (`cng-datasets --resolution-by-area`, hexbuild#123) hexes each feature
+**Size-stratified hexing** (`hexbuild --resolution-by-area`, hexbuild#123) hexes each feature
 at a resolution set by its area. IUCN ranges up to 12 deg² are at h8 (92,070 ranges), those of
 12 to 600 deg² at h6 (37,806) and larger ones at h5 (6,110). Every row carries h5 as a common
 floor and a `native_res` column. It was adopted because near-global marine ranges ran out of

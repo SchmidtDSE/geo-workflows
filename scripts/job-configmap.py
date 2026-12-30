@@ -4,7 +4,7 @@ deleted with it (NRP policy: Kubernetes objects are not storage; an object one J
 carries an ownerReference to it). Jobs here set ttlSecondsAfterFinished, so the
 ConfigMap goes when the finished Job does.
 
-    # a cng-datasets recipe: the orchestrator mounts <name>-yamls from configmap.yaml
+    # a hexbuild recipe: the orchestrator mounts <name>-yamls from configmap.yaml
     scripts/job-configmap.py catalog/<ds>/k8s/<name>/workflow.yaml \
         --configmap catalog/<ds>/k8s/<name>/configmap.yaml
 

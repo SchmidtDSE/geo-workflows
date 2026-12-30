@@ -318,15 +318,15 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
   Each key is an object, not a bare string; a per-year raster hex has `year` (`int32`) before
   `h0`, with the glob `hex/year=*/h0=*/data_0.parquet`. The glob is `s3://`, because HTTPS
   cannot be listed. Take `partition:file_count` from `prefixes` in `<dataset>.checksums.json`,
-  which cng-datasets writes beside the data (or `cng-datasets checksums` backfills). rashid still
+  which hexbuild writes beside the data (or `hexbuild checksums` backfills). rashid still
   reports the hex asset's glob href (PTL-AST-012) and its missing `file:checksum` (PTL-AST-003).
   These two findings are a known deviation, raised with Portolan in
   [portolan-spec#278](https://github.com/portolan-sdi/portolan-spec/issues/278); do not drop the
   asset to clear them.
 
 - **Every single-file asset carries `file:size` and `file:checksum`** (#1058; the catalog was
-  backfilled 2026-12-10). Take both from `<dataset>.checksums.json`, which cng-datasets writes
-  beside the data, or run `cng-datasets checksums` in the publish job. Not on an asset whose href
+  backfilled 2026-12-10). Take both from `<dataset>.checksums.json`, which hexbuild writes
+  beside the data, or run `hexbuild checksums` in the publish job. Not on an asset whose href
   is a STAC file. **A job that rewrites a file in place refreshes both in the same publish**,
   styles and thumbnails included: a stale checksum is a Portolan conformance failure, and
   `verify-stac.py` (data mode) fails an asset whose `file:size` no longer matches the object
@@ -363,7 +363,7 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
   the asset lists, keeps names and types where an asset differs, adds the `rel: pmtiles` link,
   and refuses a collection whose assets disagree on a description or on coded `values`.
 
-- **`_cng_fid` is the universal per-feature id — REQUIRED on every vector asset, flat GeoParquet *and* hex (#369).** cng-datasets `convert_to_parquet` synthesizes it on every conversion (always, additive, row-unique), so one uniform key works for dedup / `COUNT(DISTINCT)` across all datasets instead of per-dataset id discovery (the over-count class behind #309). Source ids (`ramsarid`, `tpl_id`, `GEOID`) may accompany it for cross-collection joins but never replace it. `verify-stac.py` **HARD**-fails a vector flat GeoParquet (has a geometry column) or a vector hex that lacks `_cng_fid`; if the data genuinely lacks it, reprocess through cng-datasets. **Exempt:** raster-derived hex (a raster reduce into H3, not a feature conversion — detected as a hex/`h0=*`-partitioned asset in a collection with no vector source; covers carbon/ghs-pop *and* the richness/cwhr/gbif reductions). A **non-spatial** parquet table (no geometry, not a hex) is **ADVISORY** — it may be a feature fact table that should carry `_cng_fid` (e.g. tpl `…-funding`) or a legit lookup/crosswalk/coefficient/scores table; use judgment.
+- **`_cng_fid` is the universal per-feature id — REQUIRED on every vector asset, flat GeoParquet *and* hex (#369).** hexbuild `convert_to_parquet` synthesizes it on every conversion (always, additive, row-unique), so one uniform key works for dedup / `COUNT(DISTINCT)` across all datasets instead of per-dataset id discovery (the over-count class behind #309). Source ids (`ramsarid`, `tpl_id`, `GEOID`) may accompany it for cross-collection joins but never replace it. `verify-stac.py` **HARD**-fails a vector flat GeoParquet (has a geometry column) or a vector hex that lacks `_cng_fid`; if the data genuinely lacks it, reprocess through hexbuild. **Exempt:** raster-derived hex (a raster reduce into H3, not a feature conversion — detected as a hex/`h0=*`-partitioned asset in a collection with no vector source; covers carbon/ghs-pop *and* the richness/cwhr/gbif reductions). A **non-spatial** parquet table (no geometry, not a hex) is **ADVISORY** — it may be a feature fact table that should carry `_cng_fid` (e.g. tpl `…-funding`) or a legit lookup/crosswalk/coefficient/scores table; use judgment.
 
 - **PMTiles: a `rel: pmtiles` link AND the asset, with a tile-accurate column list.** Portolan
   reaches PMTiles through a collection-level link (PORTO-FMT-011):
@@ -392,7 +392,7 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
   - **REPEATED** — the per-feature value is *copied* onto every row (e.g. a measure's total funds repeated on each county row). A raw `SUM` double-counts → **dedup by the key first** (`SELECT DISTINCT key, col …` or `GROUP BY key`), and `COUNT(DISTINCT key)` is the feature count.
   - **VARIES** — genuinely distinct per-row records that share a key (e.g. one conservation site funded by several *sponsors*, each a *different amount*). Here `SUM` is **correct** and dedup would **undercount** by dropping real rows. A repeated polygon + repeated attributes is NOT proof of duplication — a sponsor split looks identical except the varying amount.
 
-  **Two duplication axes — and `_cng_fid` only fixes one of them.** cng-datasets always assigns `_cng_fid` as a synthetic id that is *one per input row* (never derived from a source id). So:
+  **Two duplication axes — and `_cng_fid` only fixes one of them.** hexbuild always assigns `_cng_fid` as a synthetic id that is *one per input row* (never derived from a source id). So:
   - **Axis 1 — feature → H3 cell** (hexing makes one polygon span many cells). Dedup key = `_cng_fid` (or `h<N>`). `COUNT(DISTINCT _cng_fid)` collapses the cell expansion. This is the standard hex guidance below.
   - **Axis 2 — upstream source rows** (the *input file* already holds several rows per logical entity). Dedup key = an **upstream domain id** (`ramsarid`, `landvote_id`, WDPA `SITE_ID`). `_cng_fid` is unique per row, so it does NOT collapse this — `COUNT(DISTINCT _cng_fid)` still counts rows/polygons, not entities.
 
@@ -560,7 +560,7 @@ It uploads the colormap and sets `colormap_name`, keeping the inline `colormap` 
 with one render per COG it wrote: the colour table when the COG has one, otherwise `viridis`
 over the 2nd-98th percentile in real units. Add `title` and `assets` to each entry and put it
 under `renders`. It is a default, not the answer: diverging data, a categorical raster without a
-colour table, or log-scaled data needs `cng-datasets cog-render ... --colormap`, `--rescale` or
+colour table, or log-scaled data needs `hexbuild cog-render ... --colormap`, `--rescale` or
 `--colormap-json`, run in a job.
 
 **Where the colours come from.** When any GLEN app already shows the layer, reuse its paint:
@@ -600,7 +600,7 @@ server), labelled from the column's `CODE=Definition` description, the rest as O
 order. Continuous shades quantile classes of the real range, with missing values in no-data
 grey. `A/B` as the column shades a ratio of two columns. Both write `glen:legend` classes.
 
-`cng-datasets style-profile` and `cng-datasets style` (0.16.0) are the same profile and build
+`hexbuild style-profile` and `hexbuild style` (0.16.0) are the same profile and build
 with the same flags, run in a job. They read the GeoParquet directly instead of through the MCP,
 and write only the style JSON (`--output s3://.../styles/<stem>-<column>.json`), so the job
 still adds the style asset to the collection and runs the guard. Pass `--collection` and
@@ -657,7 +657,7 @@ It draws the first default style (PMTiles, MapLibre in headless Chromium via Pla
 the newest COG render (TiTiler `/cog/preview.png`, unscaled like the apps), and adds a
 `thumbnail` asset (`image/png`). The guard keeps a live thumbnail the new file lacks.
 
-In a job, without Chromium, use cng-datasets 0.16.0 instead. `cng-datasets vector-thumbnail
+In a job, without Chromium, use hexbuild instead. `hexbuild vector-thumbnail
 --style <style json> --parquet <gpq> --output <png>` draws the style with GDAL. It applies each
 layer's `filter` and frames the drawn features, so a filtered-out placeholder does not widen the
 view. A COG's thumbnail comes with its render (`<cog stem>.thumbnail.png`, named in
