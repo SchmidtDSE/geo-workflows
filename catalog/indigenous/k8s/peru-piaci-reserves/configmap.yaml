@@ -1,6 +1,9 @@
+# DEVIATION from generated output (#1279): 1 CPU in every step, set by hand where the generator has no flag
+# (convert, pmtiles, repartition, checksums ask for 4). The source is 1.4 MB, and a 4-CPU pod could not be
+# placed on a full cluster.
 # Auto-generated ConfigMap containing job definitions
 # Generated from: peru-piaci-reserves-setup-bucket.yaml, peru-piaci-reserves-convert.yaml, peru-piaci-reserves-pmtiles.yaml, peru-piaci-reserves-hex.yaml, peru-piaci-reserves-repartition.yaml
-# Generation command: hexbuild workflow --dataset peru-piaci-reserves --source-url https://s3-west.nrp-nautilus.io/public-indigenous/raw/peru-piaci-reserves/mc_reserva_piaci_ubigeo.geojson --bucket public-indigenous --h3-resolution 10 --parent-resolutions 9,8,0 --hex-memory 8Gi --max-completions 14 --max-parallelism 14 --chunk-size 1 --row-group-size 2000 --namespace geo-workflows --priority-class opportunistic --output-dir out
+# Generation command: hexbuild workflow --dataset peru-piaci-reserves --source-url https://s3-west.nrp-nautilus.io/public-indigenous/raw/peru-piaci-reserves/mc_reserva_piaci_ubigeo.geojson --bucket public-indigenous --h3-resolution 10 --parent-resolutions 9,8,0 --hex-memory 2Gi --hex-cpu 1 --convert-memory 2Gi --pmtiles-memory 2Gi --repartition-memory 2Gi --max-completions 14 --max-parallelism 14 --chunk-size 1 --row-group-size 2000 --namespace geo-workflows --priority-class '' --output-dir out
 #
 # This ConfigMap is equivalent to running:
 #   kubectl create configmap peru-piaci-reserves-yamls \
@@ -65,12 +68,21 @@ data:
               hexbuild checksums s3://public-indigenous/peru-piaci-reserves.parquet s3://public-indigenous/peru-piaci-reserves.pmtiles s3://public-indigenous/peru-piaci-reserves/hex/ --output s3://public-indigenous/peru-piaci-reserves.checksums.json --workers 8
             resources:
               requests:
-                cpu: '4'
+                cpu: '1'
                 memory: 2Gi
               limits:
-                cpu: '4'
+                cpu: '1'
                 memory: 2Gi
-          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
   peru-piaci-reserves-convert.yaml: |
     apiVersion: batch/v1
     kind: Job
@@ -118,7 +130,7 @@ data:
             - name: BUCKET
               value: public-indigenous
             - name: DUCKDB_MEMORY_LIMIT
-              value: 6963MiB
+              value: 1740MiB
             volumeMounts:
             - name: rclone-config
               mountPath: /root/.config/rclone
@@ -134,18 +146,27 @@ data:
                 --row-group-size 2000
             resources:
               requests:
-                cpu: '4'
-                memory: 8Gi
+                cpu: '1'
+                memory: 2Gi
                 ephemeral-storage: 50Gi
               limits:
-                cpu: '4'
-                memory: 8Gi
+                cpu: '1'
+                memory: 2Gi
                 ephemeral-storage: 50Gi
           volumes:
           - name: rclone-config
             secret:
               secretName: rclone-config
-          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
   peru-piaci-reserves-hex.yaml: |
     apiVersion: batch/v1
     kind: Job
@@ -204,9 +225,9 @@ data:
             - name: DATASET
               value: peru-piaci-reserves
             - name: DUCKDB_MEMORY_LIMIT
-              value: 6963MiB
+              value: 1740MiB
             - name: CNG_POD_CPU
-              value: '4'
+              value: '1'
             command:
             - bash
             - -c
@@ -215,14 +236,23 @@ data:
               hexbuild vector --input s3://public-indigenous/peru-piaci-reserves.parquet --output s3://public-indigenous/peru-piaci-reserves/chunks --chunk-id ${JOB_COMPLETION_INDEX} --chunk-size 1 --intermediate-chunk-size 10 --resolution 10 --parent-resolutions 9,8,0
             resources:
               requests:
-                cpu: '4'
-                memory: 8Gi
+                cpu: '1'
+                memory: 2Gi
                 ephemeral-storage: 10Gi
               limits:
-                cpu: '4'
-                memory: 8Gi
+                cpu: '1'
+                memory: 2Gi
                 ephemeral-storage: 10Gi
-          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
   peru-piaci-reserves-pmtiles.yaml: |
     apiVersion: batch/v1
     kind: Job
@@ -315,16 +345,25 @@ data:
               rm /tmp/$DATASET.geojsonl /tmp/$DATASET.pmtiles
             resources:
               requests:
-                cpu: '4'
-                memory: 8Gi
+                cpu: '1'
+                memory: 2Gi
               limits:
-                cpu: '4'
-                memory: 8Gi
+                cpu: '1'
+                memory: 2Gi
           volumes:
           - name: rclone-config
             secret:
               secretName: rclone-config
-          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
   peru-piaci-reserves-repartition.yaml: |
     apiVersion: batch/v1
     kind: Job
@@ -374,7 +413,7 @@ data:
             - name: BUCKET
               value: public-indigenous
             - name: CNG_POD_CPU
-              value: '4'
+              value: '1'
             volumeMounts:
             - name: rclone-config
               mountPath: /root/.config/rclone
@@ -384,21 +423,30 @@ data:
             - -c
             - |
               set -e
-              hexbuild repartition --chunks-dir s3://public-indigenous/peru-piaci-reserves/chunks --output-dir s3://public-indigenous/peru-piaci-reserves/hex --source-parquet s3://public-indigenous/peru-piaci-reserves.parquet --cleanup --memory-limit 27GiB --usage-out s3://public-indigenous/peru-piaci-reserves.usage.json --build-shape '{"cells_per_chunk": null, "chunk_size": 1, "h3_resolution": 10, "hex_cpu": "4", "hex_memory": "8Gi", "layer": null, "parent_resolutions": [9, 8, 0], "polyfill": "centre", "resolution_by_area": null, "source": ["https://s3-west.nrp-nautilus.io/public-indigenous/raw/peru-piaci-reserves/mc_reserva_piaci_ubigeo.geojson"], "workflow": "vector"}'
+              hexbuild repartition --chunks-dir s3://public-indigenous/peru-piaci-reserves/chunks --output-dir s3://public-indigenous/peru-piaci-reserves/hex --source-parquet s3://public-indigenous/peru-piaci-reserves.parquet --cleanup --memory-limit 1740MiB --usage-out s3://public-indigenous/peru-piaci-reserves.usage.json --build-shape '{"cells_per_chunk": null, "chunk_size": 1, "h3_resolution": 10, "hex_cpu": "1", "hex_memory": "2Gi", "layer": null, "parent_resolutions": [9, 8, 0], "polyfill": "centre", "resolution_by_area": null, "source": ["https://s3-west.nrp-nautilus.io/public-indigenous/raw/peru-piaci-reserves/mc_reserva_piaci_ubigeo.geojson"], "workflow": "vector"}'
             resources:
               requests:
-                cpu: '4'
-                memory: 32Gi
+                cpu: '1'
+                memory: 2Gi
                 ephemeral-storage: 50Gi
               limits:
-                cpu: '4'
-                memory: 32Gi
+                cpu: '1'
+                memory: 2Gi
                 ephemeral-storage: 50Gi
           volumes:
           - name: rclone-config
             secret:
               secretName: rclone-config
-          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
   peru-piaci-reserves-setup-bucket.yaml: |
     apiVersion: batch/v1
     kind: Job
@@ -472,7 +520,16 @@ data:
           - name: rclone-config
             secret:
               secretName: rclone-config
-          priorityClassName: opportunistic
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                  - key: feature.node.kubernetes.io/pci-10de.present
+                    operator: NotIn
+                    values:
+                    - 'true'
 kind: ConfigMap
 metadata:
   name: peru-piaci-reserves-yamls

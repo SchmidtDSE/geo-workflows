@@ -1,3 +1,6 @@
+# DEVIATION from generated output (#1279): 1 CPU in every step, set by hand where the generator has no flag
+# (convert, pmtiles, repartition, checksums ask for 4). The source is 1.4 MB, and a 4-CPU pod could not be
+# placed on a full cluster.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -44,7 +47,7 @@ spec:
         - name: BUCKET
           value: public-indigenous
         - name: DUCKDB_MEMORY_LIMIT
-          value: 6963MiB
+          value: 1740MiB
         volumeMounts:
         - name: rclone-config
           mountPath: /root/.config/rclone
@@ -60,15 +63,24 @@ spec:
             --row-group-size 2000
         resources:
           requests:
-            cpu: '4'
-            memory: 8Gi
+            cpu: '1'
+            memory: 2Gi
             ephemeral-storage: 50Gi
           limits:
-            cpu: '4'
-            memory: 8Gi
+            cpu: '1'
+            memory: 2Gi
             ephemeral-storage: 50Gi
       volumes:
       - name: rclone-config
         secret:
           secretName: rclone-config
-      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: feature.node.kubernetes.io/pci-10de.present
+                operator: NotIn
+                values:
+                - 'true'

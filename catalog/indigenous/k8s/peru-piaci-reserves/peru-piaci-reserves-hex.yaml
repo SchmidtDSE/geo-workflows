@@ -55,9 +55,9 @@ spec:
         - name: DATASET
           value: peru-piaci-reserves
         - name: DUCKDB_MEMORY_LIMIT
-          value: 6963MiB
+          value: 1740MiB
         - name: CNG_POD_CPU
-          value: '4'
+          value: '1'
         command:
         - bash
         - -c
@@ -66,11 +66,20 @@ spec:
           hexbuild vector --input s3://public-indigenous/peru-piaci-reserves.parquet --output s3://public-indigenous/peru-piaci-reserves/chunks --chunk-id ${JOB_COMPLETION_INDEX} --chunk-size 1 --intermediate-chunk-size 10 --resolution 10 --parent-resolutions 9,8,0
         resources:
           requests:
-            cpu: '4'
-            memory: 8Gi
+            cpu: '1'
+            memory: 2Gi
             ephemeral-storage: 10Gi
           limits:
-            cpu: '4'
-            memory: 8Gi
+            cpu: '1'
+            memory: 2Gi
             ephemeral-storage: 10Gi
-      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: feature.node.kubernetes.io/pci-10de.present
+                operator: NotIn
+                values:
+                - 'true'

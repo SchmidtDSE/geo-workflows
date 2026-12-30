@@ -1,3 +1,6 @@
+# DEVIATION from generated output (#1279): 1 CPU in every step, set by hand where the generator has no flag
+# (convert, pmtiles, repartition, checksums ask for 4). The source is 1.4 MB, and a 4-CPU pod could not be
+# placed on a full cluster.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -46,7 +49,7 @@ spec:
         - name: BUCKET
           value: public-indigenous
         - name: CNG_POD_CPU
-          value: '4'
+          value: '1'
         volumeMounts:
         - name: rclone-config
           mountPath: /root/.config/rclone
@@ -56,18 +59,27 @@ spec:
         - -c
         - |
           set -e
-          hexbuild repartition --chunks-dir s3://public-indigenous/peru-piaci-reserves/chunks --output-dir s3://public-indigenous/peru-piaci-reserves/hex --source-parquet s3://public-indigenous/peru-piaci-reserves.parquet --cleanup --memory-limit 27GiB --usage-out s3://public-indigenous/peru-piaci-reserves.usage.json --build-shape '{"cells_per_chunk": null, "chunk_size": 1, "h3_resolution": 10, "hex_cpu": "4", "hex_memory": "8Gi", "layer": null, "parent_resolutions": [9, 8, 0], "polyfill": "centre", "resolution_by_area": null, "source": ["https://s3-west.nrp-nautilus.io/public-indigenous/raw/peru-piaci-reserves/mc_reserva_piaci_ubigeo.geojson"], "workflow": "vector"}'
+          hexbuild repartition --chunks-dir s3://public-indigenous/peru-piaci-reserves/chunks --output-dir s3://public-indigenous/peru-piaci-reserves/hex --source-parquet s3://public-indigenous/peru-piaci-reserves.parquet --cleanup --memory-limit 1740MiB --usage-out s3://public-indigenous/peru-piaci-reserves.usage.json --build-shape '{"cells_per_chunk": null, "chunk_size": 1, "h3_resolution": 10, "hex_cpu": "1", "hex_memory": "2Gi", "layer": null, "parent_resolutions": [9, 8, 0], "polyfill": "centre", "resolution_by_area": null, "source": ["https://s3-west.nrp-nautilus.io/public-indigenous/raw/peru-piaci-reserves/mc_reserva_piaci_ubigeo.geojson"], "workflow": "vector"}'
         resources:
           requests:
-            cpu: '4'
-            memory: 32Gi
+            cpu: '1'
+            memory: 2Gi
             ephemeral-storage: 50Gi
           limits:
-            cpu: '4'
-            memory: 32Gi
+            cpu: '1'
+            memory: 2Gi
             ephemeral-storage: 50Gi
       volumes:
       - name: rclone-config
         secret:
           secretName: rclone-config
-      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: feature.node.kubernetes.io/pci-10de.present
+                operator: NotIn
+                values:
+                - 'true'

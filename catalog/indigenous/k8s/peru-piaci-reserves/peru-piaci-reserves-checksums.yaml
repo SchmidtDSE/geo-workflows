@@ -1,3 +1,6 @@
+# DEVIATION from generated output (#1279): 1 CPU in every step, set by hand where the generator has no flag
+# (convert, pmtiles, repartition, checksums ask for 4). The source is 1.4 MB, and a 4-CPU pod could not be
+# placed on a full cluster.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -49,9 +52,18 @@ spec:
           hexbuild checksums s3://public-indigenous/peru-piaci-reserves.parquet s3://public-indigenous/peru-piaci-reserves.pmtiles s3://public-indigenous/peru-piaci-reserves/hex/ --output s3://public-indigenous/peru-piaci-reserves.checksums.json --workers 8
         resources:
           requests:
-            cpu: '4'
+            cpu: '1'
             memory: 2Gi
           limits:
-            cpu: '4'
+            cpu: '1'
             memory: 2Gi
-      priorityClassName: opportunistic
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: feature.node.kubernetes.io/pci-10de.present
+                operator: NotIn
+                values:
+                - 'true'
