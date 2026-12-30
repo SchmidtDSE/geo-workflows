@@ -4,9 +4,12 @@
 # repository-tracks-cirrus-copy has put it on NRP, keeping the run logs.
 # -3: also the PMTiles parts and merged tiles built on cirrus (armada-cirrus-pmtiles-parts.yaml,
 # armada-cirrus-pmtiles-merge.yaml), after their NRP copies.
+# -4: the hex chunks, the repartitioned hex and the STAC build handed off from cirrus
+# (armada-cirrus-hex*.yaml, armada-cirrus-repartition.yaml, armada-cirrus-publish-prep.yaml), after their NRP
+# copies and the publish.
 # Submit: armadactl -c cirrus submit armada-cirrus-handoff-cleanup.yaml
 queue: cboettig
-jobSetId: movebank-mdr-1223-handoff-cleanup-3
+jobSetId: movebank-mdr-1223-handoff-cleanup-4
 jobs:
 - namespace: armada-jobs
   priority: 1
@@ -25,7 +28,7 @@ jobs:
       - -c
       - |
         set -eo pipefail
-        for d in movebank-mdr-1223 movebank-mdr-1223-tracks movebank-mdr-1223-parts movebank-mdr-1223-tracks-pmtiles; do
+        for d in movebank-mdr-1223-hex movebank-mdr-1223-repartition movebank-mdr-1223-publish; do
           rclone delete rustfs:public-armada/cboettig/$d/ --exclude "logs/**"
           rclone lsf -R rustfs:public-armada/cboettig/$d/ || true
         done
