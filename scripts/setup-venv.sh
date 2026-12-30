@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Bootstrap the local YAML-generation venv for cng-datasets.
+# Bootstrap the local YAML-generation venv for hexbuild.
 #
-# Why this exists: cng-datasets does `from osgeo import gdal` at import time, so the CLI
+# Why this exists: hexbuild does `from osgeo import gdal` at import time, so the CLI
 # won't load without the Python GDAL binding — even for the pure-templating `workflow`
 # subcommands that generate k8s YAML (no geospatial compute runs locally; that's all on
 # the cluster). libgdal ships on the standard image; we just install the *matching*

@@ -41,7 +41,7 @@ on every long job, not just failing ones.
 
 ## ⛔ Generated jobs do not count preemption in `failed`
 
-`cng-datasets` writes this into every indexed Job it generates:
+`hexbuild` writes this into every indexed Job it generates:
 
 ```yaml
 podFailurePolicy:
@@ -146,7 +146,7 @@ Weigh both every time.
    - No pod may fall outside the ranges. Other sessions on the same account count too, so check the whole account, not only your job.
    - Lower parallelism as priority rises, so the total claim on shared nodes does not grow. Halving parallelism is a fair trade: per-pod runtime *improved* from 3h32m to 117 min for identical work, because there was less contention.
    - `backoffLimitPerIndex` is a supplement, not the fix: each retry re-runs the whole pod, so a preempted 3-hour pod costs 3 hours again.
-4. **Do not trust a generated memory request.** `cng-datasets` defaults are sized for the worst case, not measured. If the peak is a short spike far above the average, as in #802 where DuckDB peaked above 4.5 GiB while the pod averaged 2 GiB, shrink the peak rather than the request. In #802 that meant splitting the step into `--h0-subset` batches, which brought it to a 3Gi request with a 3.5Gi limit.
+4. **Do not trust a generated memory request.** `hexbuild` defaults are sized for the worst case, not measured. If the peak is a short spike far above the average, as in #802 where DuckDB peaked above 4.5 GiB while the pod averaged 2 GiB, shrink the peak rather than the request. In #802 that meant splitting the step into `--h0-subset` batches, which brought it to a 3Gi request with a 3.5Gi limit.
 
 ## Do not misread it as a data problem
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Flag catalog recipes that invoke cng-datasets from a HAND-WRITTEN manifest.
+"""Flag catalog recipes that invoke hexbuild from a HAND-WRITTEN manifest.
 
 Why this exists
 ---------------
-`cng-datasets` is tested and has a deploy pipeline; a manifest typed by hand is
+`hexbuild` is tested and has a deploy pipeline; a manifest typed by hand is
 neither. Hand-rolled recipes drift from the tool in ways that are invisible in
 review -- a missing --nodata, a stale reducer, a namespace that silently resolves
 to `default`. The catalog is currently 90 generated raster recipes to 26
@@ -18,9 +18,9 @@ this?" to "this file says why".
 
 The rule
 --------
-A recipe directory that runs `cng-datasets` (or `hexbuild`, its new name) must either
+A recipe directory that runs `hexbuild` (or `cng-datasets`, its old name) must either
 
-  * carry the generator banner (`# Generation command: cng-datasets ...`), or
+  * carry the generator banner (`# Generation command: hexbuild ...`), or
   * declare, in the manifest that deviates, why it does not:
 
         # HAND-ROLLED: <reason> (<tracking issue>)
@@ -34,7 +34,7 @@ Exit 0 clean, 1 if any recipe is undeclared.
 """
 import pathlib, re, subprocess, sys
 
-# The command is `cng-datasets` up to 0.22.13 and `hexbuild` in later releases (SchmidtDSE/hexbuild#433).
+# The command is `cng-datasets` before 0.23.0 and `hexbuild` since; older recipes keep the old name.
 CNG_CALL = re.compile(r"\b(?:cng-datasets|hexbuild)\s+(raster|convert|hex|workflow|raster-workflow)\b")
 BANNER = re.compile(r"Generation command:\s*(?:cng-datasets|hexbuild)\b")
 DECLARED = re.compile(r"#\s*HAND-ROLLED:\s*(\S.*)")
@@ -84,18 +84,18 @@ def main():
         offenders.append((d, invoking))
 
     if offenders:
-        print("\nUNDECLARED hand-rolled recipes (invoke cng-datasets, no generator "
+        print("\nUNDECLARED hand-rolled recipes (invoke hexbuild, no generator "
               "banner, no HAND-ROLLED declaration):\n")
         for d, files in offenders:
             print(f"  {d}")
             for f in files:
                 print(f"      {f.name}")
-        print("\nEither regenerate with `cng-datasets ... --output-dir <dir>`, or add to the\n"
+        print("\nEither regenerate with `hexbuild ... --output-dir <dir>`, or add to the\n"
               "manifest that deviates:\n\n"
               "    # HAND-ROLLED: <why the generator cannot emit this> (<tracking issue>)\n")
         return 1
 
-    print("OK: every catalog recipe invoking cng-datasets is generated or declares why not.")
+    print("OK: every catalog recipe invoking hexbuild is generated or declares why not.")
     return 0
 
 

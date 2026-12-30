@@ -2,7 +2,7 @@
 
 Read `AGENTS.md` before doing anything. It explains the workflow for processing datasets.
 
-This repo has **no source code**. Do not look for Python modules to study. The `cng-datasets` CLI is installed via pip and used as a black box — see its [README](https://github.com/SchmidtDSE/hexbuild#readme) for CLI docs.
+This repo has **no source code**. Do not look for Python modules to study. The `hexbuild` CLI is installed via pip and used as a black box — see its [README](https://github.com/SchmidtDSE/hexbuild#readme) for CLI docs.
 
 ## Repository Structure
 
@@ -13,7 +13,7 @@ This repo has **no source code**. Do not look for Python modules to study. The `
 
 ## Local Environment
 
-The `cng-datasets` CLI is used to generate k8s job YAML files (not for processing data locally).
+The `hexbuild` CLI is used to generate k8s job YAML files (not for processing data locally).
 
 **Setup:**
 ```bash

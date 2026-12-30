@@ -216,7 +216,7 @@ For chunks that fail (e.g. DuckDB parquet page-size limits on complex geometries
      set -e
      CHUNK_MAP=(0 1 2 94)
      CHUNK_ID=${CHUNK_MAP[$JOB_COMPLETION_INDEX]}
-     cng-datasets vector \
+     hexbuild vector \
        --input s3://<bucket>/<dataset>.parquet \
        --output s3://<bucket>/<dataset>/chunks \
        --chunk-id $CHUNK_ID --chunk-size <same> --intermediate-chunk-size <same> \

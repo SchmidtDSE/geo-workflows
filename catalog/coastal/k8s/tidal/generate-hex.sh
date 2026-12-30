@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 gen() {  # gen <collection> <epoch> <cog key> <value column> <hex memory>
-  cng-datasets raster-workflow --dataset "$1/staging-$2" \
+  hexbuild raster-workflow --dataset "$1/staging-$2" \
     --source-url "s3://public-coastal/$1/$3" --bucket public-coastal --namespace geo-workflows \
     --h3-resolution 8 --parent-resolutions 0 --value-column "$4" \
     --hex-resampling sum --nodata "0,255" --hex-memory "$5" --hex-cpu 4 --max-parallelism 40 \
@@ -31,7 +31,7 @@ gen tidal-marsh-2020 2020 tidal-marsh-2020-cog.tif marsh_px 16Gi
 # (7 of 34 in 7.75 h); split into res-2 units the same h0 runs <= 4 min per unit (datasets#295,
 # fixed upstream in datasets PR #298 after 0.11.4: seam cells are now read unwrapped). Separate prefix (job names would collide with the main
 # run); its h0 partition is copied into staging-2020/hex/ once the main job is deleted.
-cng-datasets raster-workflow --dataset tidal-marsh-2020/staging-2020-h0-17 \
+hexbuild raster-workflow --dataset tidal-marsh-2020/staging-2020-h0-17 \
   --source-url s3://public-coastal/tidal-marsh-2020/tidal-marsh-2020-cog.tif --bucket public-coastal \
   --namespace geo-workflows --h3-resolution 8 --parent-resolutions 0 --value-column marsh_px \
   --hex-resampling sum --nodata "0,255" --hex-memory 8Gi --hex-cpu 4 --max-parallelism 25 \
@@ -39,7 +39,7 @@ cng-datasets raster-workflow --dataset tidal-marsh-2020/staging-2020-h0-17 \
   --output-dir hex/tidal-marsh-2020-2020-h0-17
 # h0 position 73 (base cell 77) also straddles the antimeridian and was preempted repeatedly at
 # the h0 level; same treatment (datasets#295).
-cng-datasets raster-workflow --dataset tidal-marsh-2020/staging-2020-h0-73 \
+hexbuild raster-workflow --dataset tidal-marsh-2020/staging-2020-h0-73 \
   --source-url s3://public-coastal/tidal-marsh-2020/tidal-marsh-2020-cog.tif --bucket public-coastal \
   --namespace geo-workflows --h3-resolution 8 --parent-resolutions 0 --value-column marsh_px \
   --hex-resampling sum --nodata "0,255" --hex-memory 8Gi --hex-cpu 4 --max-parallelism 25 \
@@ -49,7 +49,7 @@ cng-datasets raster-workflow --dataset tidal-marsh-2020/staging-2020-h0-73 \
 # cell west of -170. Rebuild the h0 cells overlapping -180..-170 (60S-60N) with :latest (3d8baf1);
 # the antimeridian fix also makes --chunk-resolution unnecessary. consolidate-marsh.yaml then
 # rewrites just those partitions of tidal-marsh-2020/hex/.
-cng-datasets raster-workflow --dataset tidal-marsh-2020/staging-2020 \
+hexbuild raster-workflow --dataset tidal-marsh-2020/staging-2020 \
   --source-url s3://public-coastal/tidal-marsh-2020/tidal-marsh-2020-cog.tif --bucket public-coastal \
   --namespace geo-workflows --h3-resolution 8 --parent-resolutions 0 --value-column marsh_px \
   --hex-resampling sum --nodata "0,255" --hex-memory 16Gi --hex-cpu 4 --max-parallelism 14 \

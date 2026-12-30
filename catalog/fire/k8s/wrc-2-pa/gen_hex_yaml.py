@@ -95,7 +95,7 @@ spec:
           H0S=({h0s})
           H0=${{H0S[${{JOB_COMPLETION_INDEX}}]}}
           echo "=== {title} {domain_short} res-10 {reducer}, completion ${{JOB_COMPLETION_INDEX}} -> h0-index ${{H0}} ==="
-          cng-datasets raster \\
+          hexbuild raster \\
             --input "s3://public-fire/{ds}-cog.tif" \\
             --output-parquet "s3://public-fire/{ds}/hex/" \\
             --h0-index ${{H0}} \\

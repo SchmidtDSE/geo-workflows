@@ -78,11 +78,11 @@ export. See `catalog/ca30x30/k8s/fmmp-2022/page_featureserver.py`.
 
 ## Step 1c: Preprocessing multi-file zipped datasets
 
-**`cng-convert-to-parquet` rejects multiple .zip URLs.** For per-state/per-region zips, preprocess: download in parallel, unzip, pass shapefiles (the tool merges them automatically):
+**`hexbuild-convert-to-parquet` rejects multiple .zip URLs.** For per-state/per-region zips, preprocess: download in parallel, unzip, pass shapefiles (the tool merges them automatically):
 ```bash
 for id in 01 02 03; do curl -sS -O "https://example.com/data_${id}.zip" & done
 wait && unzip -q -o "*.zip"
-cng-convert-to-parquet /tmp/data/*.shp s3://bucket/output.parquet
+hexbuild-convert-to-parquet /tmp/data/*.shp s3://bucket/output.parquet
 ```
 See `catalog/census/k8s/tract/preprocess-tract.yaml` for a complete k8s job.
 
@@ -101,7 +101,7 @@ for args in \
   "padus-4-1/marine PADUS4_1Marine" \
   "padus-4-1/combined PADUS4_1Combined_Proclamation_Marine_Fee_Designation_Easement"; do
   set -- $args
-  cng-datasets workflow --dataset "$1" \
+  hexbuild workflow --dataset "$1" \
     --source-url https://s3-west.nrp-nautilus.io/public-padus/raw/PADUS4_1Geodatabase.gdb \
     --bucket public-padus --layer "$2" \
     --h3-resolution 10 --hex-memory 32Gi --max-completions 200 --max-parallelism 50 \
@@ -123,9 +123,9 @@ curl -I https://www2.census.gov/geo/tiger/TIGER2024/TRACT/
 curl -s https://www2.census.gov/geo/tiger/TIGER2024/TRACT/ | grep '.zip' | head
 # tl_2024_01_tract.zip, tl_2024_02_tract.zip, ...
 ```
-Preprocess job (`catalog/census/k8s/tract/preprocess-tract.yaml`) parallel-downloads, unzips, and calls `cng-convert-to-parquet /tmp/tracts/*.shp s3://...` (tool merges). ~3 min for 56 files. Then:
+Preprocess job (`catalog/census/k8s/tract/preprocess-tract.yaml`) parallel-downloads, unzips, and calls `hexbuild-convert-to-parquet /tmp/tracts/*.shp s3://...` (tool merges). ~3 min for 56 files. Then:
 ```bash
-cng-datasets workflow --dataset census-2024/tract \
+hexbuild workflow --dataset census-2024/tract \
   --source-url s3://public-census/census-2024/tract.parquet --bucket public-census \
   --h3-resolution 10 --parent-resolutions "9,8,0" \
   --hex-memory 16Gi --max-completions 200 --max-parallelism 50 \
@@ -139,7 +139,7 @@ Result: ~85,000 tracts.
 
 ### Carbon raster (single COG already on S3)
 ```bash
-cng-datasets raster-workflow --dataset irrecoverable-carbon-2022 \
+hexbuild raster-workflow --dataset irrecoverable-carbon-2022 \
   --source-url s3://public-carbon/v2/cogs/irrecoverable_c_total_2022.tif \
   --bucket public-carbon --h3-resolution 8 --parent-resolutions "0" \
   --value-column carbon --hex-memory 32Gi --max-parallelism 61 \
@@ -149,4 +149,4 @@ kubectl apply -f catalog/carbon/k8s/v2/irrecoverable-carbon-2022/workflow-rbac.y
 scripts/job-configmap.py catalog/carbon/k8s/v2/irrecoverable-carbon-2022/workflow.yaml \
     --configmap catalog/carbon/k8s/v2/irrecoverable-carbon-2022/configmap.yaml
 ```
-Hex job runs `cng-datasets raster` once per h0 cell (122 indexed pods, or one per `--h0-cells`/`--h0-subset` entry), writing `hex/h0={cell}/data_0.parquet`. Empty cells skipped silently. No repartition step — output goes directly to its final partition.
+Hex job runs `hexbuild raster` once per h0 cell (122 indexed pods, or one per `--h0-cells`/`--h0-subset` entry), writing `hex/h0={cell}/data_0.parquet`. Empty cells skipped silently. No repartition step — output goes directly to its final partition.

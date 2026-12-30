@@ -43,7 +43,7 @@ tri|terrain|terrain_ruggedness_index
 
 echo "$LAYERS" | grep -v '^$' | while IFS='|' read -r NAME PREFIX VALCOL; do
   OUT="$OUTROOT/$PREFIX/$NAME"
-  cng-datasets raster-workflow \
+  hexbuild raster-workflow \
     --dataset "$PREFIX/$NAME" \
     --source-url "s3://$BUCKET/$PREFIX/$NAME/$NAME-cog.tif" \
     --bucket "$BUCKET" --namespace geo-workflows \

@@ -16,10 +16,10 @@ common=(--namespace geo-workflows --bucket public-human-modification --h3-resolu
 for L in AA AG BU EX FR HI NS PO TI; do
   l=${L,,}
   years=1990,1995,2000,2005,2010,2015,2020; [ "$L" = PO ] && years=1990,1995,2000,2005,2010,2020
-  cng-datasets raster-workflow --dataset ghm-v3/change/$l --value-column "${COL[$L]}" --years $years \
+  hexbuild raster-workflow --dataset ghm-v3/change/$l --value-column "${COL[$L]}" --years $years \
     --source-url "s3://public-human-modification/raw/ghm-v3/HMv20240801_{year}c_${L}.tif" \
     "${common[@]}" --output-dir change/$l
-  cng-datasets raster-workflow --dataset ghm-v3/static/$l --value-column "${COL[$L]}" --years 2022 \
+  hexbuild raster-workflow --dataset ghm-v3/static/$l --value-column "${COL[$L]}" --years 2022 \
     --source-url "s3://public-human-modification/raw/ghm-v3/HMv20240801_{year}s_${L}_300.tif" \
     "${common[@]}" --output-dir static/$l
 done

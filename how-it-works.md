@@ -12,7 +12,7 @@ the actual compute running on autoscaling infrastructure rather than a workstati
 ```{mermaid}
 flowchart LR
     A[Legacy / proprietary source<br/>GDB · Shapefile · GeoTIFF<br/>instrument exports · image stacks] --> B
-    B[cng-datasets<br/>embeds the core logic] --> C[Kubernetes jobs<br/>autoscale the compute]
+    B[hexbuild<br/>embeds the core logic] --> C[Kubernetes jobs<br/>autoscale the compute]
     C --> D[Cloud-native outputs<br/>Parquet · Zarr · derived indexes]
     C --> E[STAC metadata<br/>schemas · assets · provenance]
     D --> F[Object store<br/>streamed by range-request]
@@ -22,7 +22,7 @@ flowchart LR
 
 ### 1. Describe the dataset
 
-You point the [`cng-datasets`](https://github.com/SchmidtDSE/hexbuild) CLI at a
+You point the [`hexbuild`](https://github.com/SchmidtDSE/hexbuild) CLI at a
 source and describe how it should be indexed. The package **embeds the core
 conversion logic** — the format readers, the chunking and indexing strategy, the
 memory model — so a single command captures the whole recipe. It does not process

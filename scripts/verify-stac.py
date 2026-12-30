@@ -192,7 +192,7 @@ INFRA_BUCKETS = {"public-grids", "public-data", "public-output", "public-test",
 def targets_from_yaml(text: str) -> set[tuple[str, str]]:
     """Extract (bucket, dataset) collection targets from a generated workflow YAML.
 
-    The cng-datasets manifests reference each dataset by its S3 paths — e.g.
+    The hexbuild manifests reference each dataset by its S3 paths — e.g.
     s3://public-census/census-2024/tract.parquet, …/tract/hex, …/tract/chunks —
     which all collapse to the dataset 'census-2024/tract'. We never see the STAC URL
     in-repo (STAC lives only on S3), so the S3 path is the signal.
@@ -1399,7 +1399,7 @@ def _is_percell_aggregation(doc: dict, asset: dict) -> bool:
     """True for a hex asset that is a per-CELL aggregation — one row per cell — derived
     from the collection's own features, rather than a per-(feature, cell) conversion.
 
-    A cng-datasets vector hex always carries the source feature attributes forward, so it
+    A hexbuild vector hex always carries the source feature attributes forward, so it
     necessarily shares attribute names with the flat GeoParquet. A derived aggregation
     shares NONE: every non-index column is newly computed (data-workflows#506
     `…-hex-weights`: h-indexes + w1…w4 + n_units). Such an asset has collapsed the
@@ -1430,7 +1430,7 @@ def _is_hex_derived_source(doc: dict, asset: dict) -> bool:
     its GeoParquet/PMTiles are polygons dissolved FROM it, one per ecoregion x side x
     distance class).
 
-    A cng-datasets vector hex carries every flat attribute forward (hex attrs >= flat
+    A hexbuild vector hex carries every flat attribute forward (hex attrs >= flat
     attrs). So when EVERY geometry-bearing vector asset in the collection (flat GeoParquet
     with a geometry column, or PMTiles) documents `_cng_fid` itself and also has at least
     one attribute the hex lacks, the hex cannot be a conversion of any of them, and
@@ -1463,7 +1463,7 @@ def _is_hex_derived_source(doc: dict, asset: dict) -> bool:
 def check_cng_fid(doc: dict) -> list[Finding]:
     """Enforce the universal `_cng_fid` contract (#369).
 
-    cng-datasets `convert_to_parquet` synthesizes `_cng_fid` on every conversion —
+    hexbuild `convert_to_parquet` synthesizes `_cng_fid` on every conversion —
     always, additive, row-unique — so it is meant to be present on *every* vector
     parquet asset, flat GeoParquet and hex alike. A single uniform key then works for
     dedup / COUNT(DISTINCT) across all datasets, instead of per-dataset id discovery
@@ -1521,8 +1521,8 @@ def check_cng_fid(doc: dict) -> list[Finding]:
         if "collection-mirror" in (asset.get("roles") or []):
             continue  # the item list (#1026): its key is the item `id`
         hex_ = _is_hex_like(key, asset)
-        common = ("cng-datasets synthesizes '_cng_fid' as the universal per-feature id "
-                  "on every vector asset (flat + hex); reprocess through cng-datasets so "
+        common = ("hexbuild synthesizes '_cng_fid' as the universal per-feature id "
+                  "on every vector asset (flat + hex); reprocess through hexbuild so "
                   "one key works for dedup / COUNT(DISTINCT) across datasets. A source id "
                   "(ramsarid, tpl_id, GEOID) may accompany _cng_fid but does not replace it.")
         if hex_:
@@ -1542,7 +1542,7 @@ def check_cng_fid(doc: dict) -> list[Finding]:
             out.append(Finding(ADVISORY, "cng-fid-missing-nonspatial",
                 f"non-spatial parquet asset '{key}' has no '_cng_fid'. If it is a feature "
                 f"fact table (e.g. per-record funding keyed to a site), it should carry "
-                f"_cng_fid — reprocess through cng-datasets. If it is a lookup / crosswalk "
+                f"_cng_fid — reprocess through hexbuild. If it is a lookup / crosswalk "
                 f"/ coefficient / long-form table, this is expected; leave it."))
     return out
 
@@ -1903,7 +1903,7 @@ def check_file_size(doc: dict, size=_url_size) -> list[Finding]:
             out.append(Finding(HARD, "file-size-stale",
                                f"asset '{key}' records file:size {want:,} but {url} is "
                                f"{got:,} bytes: the file was rewritten without refreshing "
-                               f"file:size and file:checksum. Rerun `cng-datasets checksums` "
+                               f"file:size and file:checksum. Rerun `hexbuild checksums` "
                                f"in the job that writes it (#1058)."))
     return out
 
@@ -2410,7 +2410,7 @@ def check_values_match_distinct(doc: dict, mcp: MCPClient) -> list[Finding]:
         seen.add((s3, col))
         decl_rows = _sql_str_tuples(declared)
         # Normalize a trailing ".0" so an integer class code stored as a float
-        # (the cng-datasets raster `mode` reducer emits the value column as DOUBLE,
+        # (the hexbuild raster `mode` reducer emits the value column as DOUBLE,
         # so code 11 reads back as "11.0") compares equal to the int declared in the
         # `values` array ("11"). Genuine string codes ('FED', 'STAT') and real
         # fractional codes ('11.5') are left untouched.
@@ -3167,7 +3167,7 @@ def check_hex_fid_matches_flat(doc: dict, mcp: MCPClient) -> list[Finding]:
                 f"'{fkey}' on {mism:,} of {matched:,} ids (join on _cng_fid; '{witness}' "
                 f"disagrees) — the hex was built with its own feature numbering instead of "
                 f"carrying the flat's _cng_fid (data-workflows#549). Rebuild the hex so it "
-                f"preserves the flat's _cng_fid: the standard cng-datasets vector path does "
+                f"preserves the flat's _cng_fid: the standard hexbuild vector path does "
                 f"this automatically; a custom derive step must SELECT the flat's _cng_fid."))
     return out
 

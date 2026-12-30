@@ -241,7 +241,7 @@ for entry in "${DATASETS[@]}"; do
   #    so downstream hex (--nodata -3.4e38) and the P80 pass exclude all fill.
   single_job "${DS}-cog" 32Gi 20Gi \
 "set -e
-cng-datasets raster --input \"${RAW}\" --output-cog \"${COG}\" \\
+hexbuild raster --input \"${RAW}\" --output-cog \"${COG}\" \\
   --target-crs EPSG:4326 --value-column ${VAL} --nodata -3.4e38 --resampling near --compression deflate
 python3 - <<'PY'
 import subprocess, numpy as np
@@ -268,7 +268,7 @@ echo 'clean COG uploaded'" \
   # 2. hex-max (peak richness per cell)
   hex_job "${DS}-hex-max" \
 "set -e
-cng-datasets raster --input \"${COG}\" --output-parquet ${PFX}/hex-max/ \\
+hexbuild raster --input \"${COG}\" --output-parquet ${PFX}/hex-max/ \\
   --h0-index \${JOB_COMPLETION_INDEX} --resolution 8 --parent-resolutions 0 \\
   --value-column ${VAL} --hex-resampling max --nodata -3.4e38" \
     > "${DIR}/${DS}-hex-max.yaml"
@@ -276,7 +276,7 @@ cng-datasets raster --input \"${COG}\" --output-parquet ${PFX}/hex-max/ \\
   # 3. hex-mean (area-weighted mean richness per cell)
   hex_job "${DS}-hex-mean" \
 "set -e
-cng-datasets raster --input \"${COG}\" --output-parquet ${PFX}/hex-mean/ \\
+hexbuild raster --input \"${COG}\" --output-parquet ${PFX}/hex-mean/ \\
   --h0-index \${JOB_COMPLETION_INDEX} --resolution 8 --parent-resolutions 0 \\
   --value-column ${VAL} --hex-resampling mean --nodata -3.4e38" \
     > "${DIR}/${DS}-hex-mean.yaml"

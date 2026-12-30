@@ -9,7 +9,7 @@ locks the whole account, and repeated violations can get it banned. Our rule is 
 A pod spec passes only if one of these holds:
 
   1. it runs at `priorityClassName: opportunistic` (exempt from the check; the right class for
-     pods under about an hour; pass `--priority-class opportunistic` to cng-datasets);
+     pods under about an hour; pass `--priority-class opportunistic` to hexbuild);
   2. it is small: at most 1 CPU and 2 GiB requested, and no GPU (exempt on every resource);
   3. it carries a measurement from a probe run, as a pod-template annotation
 
@@ -20,7 +20,7 @@ A pod spec passes only if one of these holds:
      The measurement is the average over the probe pod's run (`kubectl top` or Prometheus),
      not a guess. A GPU pod always needs one.
 
-Anything else is refused. A cng-datasets hex fan-out at the generator's default priority and
+Anything else is refused. A hexbuild hex fan-out at the generator's default priority and
 memory is refused until it is probed or made opportunistic: that shape put the account out of
 policy on 2026-12-22.
 

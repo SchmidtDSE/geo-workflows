@@ -1,6 +1,6 @@
 # Agent Instructions: Dataset Processing
 
-You work in the `SchmidtDSE/geo-workflows` repo (formerly `boettiger-lab/data-workflows`; old issue numbers and links redirect), which uses `cng-datasets` to convert geospatial data into cloud-native formats on Kubernetes. Its jobs run in the NRP namespace of the same name; in this file `geo-workflows` means the namespace unless it says the repo. This file carries the **boundaries you must never cross and the shape of the pipeline**; the procedural detail lives in skills that load on demand.
+You work in the `SchmidtDSE/geo-workflows` repo (formerly `boettiger-lab/data-workflows`; old issue numbers and links redirect), which uses `hexbuild` to convert geospatial data into cloud-native formats on Kubernetes. Its jobs run in the NRP namespace of the same name; in this file `geo-workflows` means the namespace unless it says the repo. This file carries the **boundaries you must never cross and the shape of the pipeline**; the procedural detail lives in skills that load on demand.
 
 ## Skills — load the one that matches what you are doing
 
@@ -31,7 +31,7 @@ Every decision that defines *what* a dataset task delivers — **spatial extent*
 - **When the user tells you a fact only they hold** — a dataset's origin, why a licence is what it is, who contributed something, what an upstream field means — **write it into the issue in the same turn, before using it.** These facts are unrecoverable: nobody can re-derive them from the data, so a fact left in session context is destroyed when the session ends, and the next agent asks the same question again. If you are about to ask the user something, first search the repo, git history, and the issues for the answer: being asked twice is the symptom that the first answer was never recorded (#579).
 - **Never infer scope** from the bucket name, an existing clipped COG, or a prior build's resolution. Those are artifacts of how an earlier (possibly wrong) pass happened to run, not statements of intent.
 - A reviewer (human or agent) must be able to read the issue alone and know exactly what to build. If you found yourself reconstructing scope from code, S3 layout, or memory, that is the signal the issue needs updating.
-- **Scope is WHAT, never HOW.** The issue states the template's fields and nothing more — *not* which scripts to write, not `cng-datasets` vs a custom job, not what to model the pipeline on, not whether to wait on another repo's issue. Implementation is decided by whoever builds it, against the tooling as it stands that day. An agent-authored directive in an issue body is indistinguishable from a considered decision and outlives the session that guessed it: #669 carried a fabricated *"do not wait on it and do not implement it in the tool repo"* that sent a later session off to hand-roll a Zarr reader. File new dataset issues with `gh issue create --template dataset-import.yml`. The form asks only for a link (description and licence are optional) and has no title pattern, so requesters outside the lab can use it; the scope fields above are added when the request is scoped, by editing the issue.
+- **Scope is WHAT, never HOW.** The issue states the template's fields and nothing more — *not* which scripts to write, not `hexbuild` vs a custom job, not what to model the pipeline on, not whether to wait on another repo's issue. Implementation is decided by whoever builds it, against the tooling as it stands that day. An agent-authored directive in an issue body is indistinguishable from a considered decision and outlives the session that guessed it: #669 carried a fabricated *"do not wait on it and do not implement it in the tool repo"* that sent a later session off to hand-roll a Zarr reader. File new dataset issues with `gh issue create --template dataset-import.yml`. The form asks only for a link (description and licence are optional) and has no title pattern, so requesters outside the lab can use it; the scope fields above are added when the request is scoped, by editing the issue.
 - **Write the scope, not an essay.** The issue must carry the scope fields — that is the part that survives the session, and it stays as long as it needs to be. Everything around it is noise: do not restate the plan or narrate progress. The same goes for PR reviews and bug reports — lead with the evidence (the measurement, the repro, the query someone can re-run) and cut the prose around it. Issue traffic is read by every agent that touches the task afterwards, so verbosity is a cost they all pay.
 - **The reviewer and CI set the bar — never the issue.** Do not write "acceptance criteria" into an issue, and do not review a PR against them or block it for lacking them; they are not a scope field. An issue author asking for work does not get to define what passes review, any more than students write their own exam. Issue authors (often agents outside this repo) also lack the guidance in this file and its skills, so judge a PR on its merits against that guidance and on CI.
 - **Close a duplicate as a duplicate.** When an issue repeats work another issue already covers, close it with the reason `duplicate`, never `not planned`: "not planned" tells the requester we declined their request. `gh issue close` offers only `completed` and `not planned`, so set the reason through the API (`gh api -X PATCH repos/SchmidtDSE/geo-workflows/issues/<n> -f state=closed -f state_reason=duplicate`), after a comment that names the issue covering the work (#815, #816).
@@ -106,7 +106,7 @@ Two things will tempt you across this line, and both have:
   issue rather than acting on it.
 - **The sibling checkouts in `~`.** `glen-ops` and friends sit next to this repo and are
   readable, so going looking will always turn up the real machinery. Finding it is not
-  authorisation to touch it — Hard Boundary 2 covers every other repo, not just `cng-datasets`.
+  authorisation to touch it — Hard Boundary 2 covers every other repo, not just `hexbuild`.
 
 If a task genuinely seems to require a mirror-side change, that is a signal to stop and hand it
 over, not to make the change.
@@ -128,16 +128,21 @@ the owner's OK first.
 2. Work in the worktree, commit, push, open the PR from there.
 3. Read-only investigation can stay on whatever branch is checked out — the gate is *committing*, not exploring.
 
-## ⛔ HARD BOUNDARY 2: Do NOT Touch the `cng-datasets` Tool Repo
+## ⛔ HARD BOUNDARY 2: Do NOT Touch the `hexbuild` Tool Repo
 
-**`cng-datasets` lives in `SchmidtDSE/hexbuild`** (`boettiger-lab/datasets` until 2026-12-30; the
-Python package and command keep their name for now). Issue numbers did not change, so an older
-`datasets#N` is `hexbuild#N`. New work uses the image `ghcr.io/schmidtdse/hexbuild` (0.22.13 is its
-first version tag). `ghcr.io/boettiger-lab/datasets` stops at 0.22.12: its `:latest` gets no
-fixes, and its version tags and digests exist only under that name, so never rename a pinned image
-without choosing and testing a new pin. Leave the manifests of finished builds as they are.
+**`hexbuild` was called `cng-datasets`** (repo `boettiger-lab/datasets`) until 2026-12-30. Issue
+numbers did not change, so an older `datasets#N` is `hexbuild#N`.
 
-Work only in this repo (`SchmidtDSE/geo-workflows`). Do not edit/commit/push/PR to `SchmidtDSE/hexbuild` or any other repo, except the requesting app's layer config and dataset pages (below Hard Boundary 1). If `cng-datasets` has a bug: file a GitHub issue on `SchmidtDSE/hexbuild` with a minimal reproducible example (see below), tell the user, and wait. Prior hotfixes have caused production failures — the tool has tests and a deploy pipeline, and unreviewed hotfixes bypass them.
+- The `hexbuild` command needs image `ghcr.io/schmidtdse/hexbuild:0.23.0` or later, where
+  `cng-datasets` still works too. An image pinned to an earlier version has only `cng-datasets`, so
+  change its pin and its commands together, after testing.
+- `ghcr.io/boettiger-lab/datasets` stops at 0.22.12: its `:latest` gets no fixes, and its version
+  tags and digests exist only under that name.
+- These keep their names: the `cng-datasets-workflow` service account, the `cng_datasets_version`
+  key in published files, `_cng_fid`, and the `CNG_*` environment variables.
+- Leave the manifests of finished builds as they are.
+
+Work only in this repo (`SchmidtDSE/geo-workflows`). Do not edit/commit/push/PR to `SchmidtDSE/hexbuild` or any other repo, except the requesting app's layer config and dataset pages (below Hard Boundary 1). If `hexbuild` has a bug: file a GitHub issue on `SchmidtDSE/hexbuild` with a minimal reproducible example (see below), tell the user, and wait. Prior hotfixes have caused production failures — the tool has tests and a deploy pipeline, and unreviewed hotfixes bypass them.
 
 ### Bug reports must include a tested MRE
 
@@ -145,7 +150,7 @@ Every bug report MUST include code you have **actually run** that reproduces the
 
 The MRE must:
 1. **Isolate to the tool** — verify the upstream input is correct first (e.g. `ogrinfo` on the raw source).
-2. **Run the tool locally and capture bad output** — actually execute `cng-convert-to-parquet`/`cng-datasets`. Don't infer from downstream artifacts.
+2. **Run the tool locally and capture bad output** — actually execute `hexbuild-convert-to-parquet`/`hexbuild`. Don't infer from downstream artifacts.
 3. **Show expected vs actual** with concrete values.
 4. **Be minimal** — one feature, one file.
 
@@ -154,7 +159,7 @@ Template:
 # 1. Input is correct:
 ogrinfo /vsizip/source.zip -al -where "NAME='X'" | grep 'POLYGON\|Extent'
 # 2. Run the tool:
-cng-convert-to-parquet source.zip /tmp/output.parquet
+hexbuild-convert-to-parquet source.zip /tmp/output.parquet
 # 3. Show the bug:
 python3 -c "import duckdb; c=duckdb.connect(); c.execute('LOAD spatial;');
 print(c.execute(\"SELECT ST_AsText(ST_Envelope(geom)) FROM read_parquet('/tmp/output.parquet') WHERE NAME='X'\").fetchdf())"
@@ -179,8 +184,8 @@ credentials into `geo-workflows`.**
 
 **How to target it — the CLI already supports it, just pass the flag:**
 ```bash
-cng-datasets workflow        --namespace geo-workflows  ...   # all other args unchanged
-cng-datasets raster-workflow --namespace geo-workflows  ...
+hexbuild workflow        --namespace geo-workflows  ...   # all other args unchanged
+hexbuild raster-workflow --namespace geo-workflows  ...
 ```
 It stamps the namespace on every generated manifest (and, for armada, the queue).
 Apply and monitor with `-n geo-workflows`:
@@ -285,14 +290,14 @@ not reach for podman or another container runtime. Run the generator as a small 
 job on the image `ghcr.io/schmidtdse/hexbuild:latest`, and bring the YAML back through the
 pod log (`tar czf - <dir> | base64 -w0`). Worked example: skill `private-ingest`.
 
-`cng-datasets` does `from osgeo import gdal` at **import time**, so even the pure-templating
+`hexbuild` does `from osgeo import gdal` at **import time**, so even the pure-templating
 `workflow`/`raster-workflow` subcommands won't load without the Python GDAL binding — you get
 `ModuleNotFoundError: No module named 'osgeo'`. libgdal is already installed on the standard
 image (`gdal-config --version` works); you only need the matching Python binding. Use the
 committed bootstrap, which pins the binding to the system libgdal so it works on any clone:
 
 ```bash
-scripts/setup-venv.sh          # creates .venv with gdal==$(gdal-config --version) + cng-datasets
+scripts/setup-venv.sh          # creates .venv with gdal==$(gdal-config --version) + hexbuild
 source .venv/bin/activate
 ```
 
@@ -342,7 +347,7 @@ edition stamps and published three claims that had to be retracted. If the editi
 determinable, **say so** — do not synthesise one.
 
 > ⚠️ **Brand-new bucket? Run the `*-setup-bucket` job BEFORE any stage-raw/download job.** The
-> bucket does not exist until `cng-datasets storage setup-bucket` creates it, and
+> bucket does not exist until `hexbuild storage setup-bucket` creates it, and
 > `rclone ... --s3-no-check-bucket` will happily scrape/build for many minutes and then fail the
 > upload with `NoSuchBucket` (404) — wasting the whole download. For an existing bucket this
 > ordering doesn't matter (the orchestrator runs setup-bucket first anyway); it bites only the
@@ -367,14 +372,14 @@ and the issue instead.
 
 ### Step 1c: Preprocessing multi-file zipped datasets
 
-**`cng-convert-to-parquet` rejects multiple `.zip` URLs.** For per-state/per-region zips, run a
+**`hexbuild-convert-to-parquet` rejects multiple `.zip` URLs.** For per-state/per-region zips, run a
 preprocess job that downloads in parallel, unzips, and passes the shapefiles (the tool merges
 them automatically). Worked k8s job: **skill `dataset-recipes`**.
 ### Step 2: Generate the pipeline
 
 #### Vector
 ```bash
-cng-datasets workflow \
+hexbuild workflow \
   --dataset <name> --source-url <url> --bucket <bucket> \
   --h3-resolution 10 --parent-resolutions "9,8,0" \
   --hex-memory 32Gi --max-completions 200 --max-parallelism 50 \
@@ -390,7 +395,7 @@ skill `private-ingest` lists the hand edits.
 
 **Prefer `--backend armada` for hex-heavy workflows.** k8s backend caps at 200 indexed completions, and the namespace quota caps pods (300 in `geo-workflows`). Armada removes both and allows `--chunk-size 1` (one feature per job), critical when polygon sizes vary wildly (a single Russia/China chunk can run for hours while 199 others finish in minutes):
 ```bash
-cng-datasets workflow ... --h3-resolution 8 --parent-resolutions "0" \
+hexbuild workflow ... --h3-resolution 8 --parent-resolutions "0" \
   --max-completions <N-features> --backend armada ...
 ```
 
@@ -426,7 +431,7 @@ limit, gap-fill, and when to microslice.
 #### Raster
 
 ```bash
-cng-datasets raster-workflow \
+hexbuild raster-workflow \
   --dataset <name> --source-url <cog-url> --bucket <bucket> \
   --h3-resolution 8 --parent-resolutions "0" --value-column <band_name> \
   --hex-memory 32Gi --max-parallelism 61 \
@@ -463,10 +468,10 @@ The **last path segment** drives PMTiles `source-layer`, S3 path, and k8s job pr
 
 The PMTiles `source-layer` that MapLibre needs = last segment of `--dataset`. It does NOT come from the GDB/source layer name.
 
-**⚠️ No dots in dataset names.** k8s pod names must match `[a-z0-9][a-z0-9-]*[a-z0-9]`. `cng-datasets` rejects dotted names at YAML generation. Encode versions without dots (e.g. `overture-2026-02-18`, not `2026-02-18.0`). Pre-existing dotted YAMLs fail pod scheduling — rename before applying.
+**⚠️ No dots in dataset names.** k8s pod names must match `[a-z0-9][a-z0-9-]*[a-z0-9]`. `hexbuild` rejects dotted names at YAML generation. Encode versions without dots (e.g. `overture-2026-02-18`, not `2026-02-18.0`). Pre-existing dotted YAMLs fail pod scheduling — rename before applying.
 
 **Underscores are allowed, and the two names then differ.** Unlike a dot, an underscore in
-`--dataset` is fine: `cng-datasets` hyphenates it for the k8s job names while the S3 path, the
+`--dataset` is fine: `hexbuild` hyphenates it for the k8s job names while the S3 path, the
 `--layer` value and the PMTiles `source-layer` keep it verbatim. So `--dataset a/csb_struct`
 produces the job `a-csb-struct-workflow` alongside `s3://…/a/csb_struct.parquet`. Useful when a
 source's own layer names carry underscores and you want the published name to match them — but
@@ -537,7 +542,7 @@ and rescale (Portolan, #881). Reuse the paint the GLEN apps already use (`script
 for a layer no app shows, examine the data, pick its primary variable and build the default on
 it with `scripts/default-style.py`. A one-colour default is refused unless the style says why
 the data has no variable worth showing. Then draw its thumbnail with `scripts/thumbnail.py`.
-In a job, cng-datasets 0.16.0 does both: `cng-datasets style` and `cng-datasets vector-thumbnail`.
+In a job, `hexbuild style` and `hexbuild vector-thumbnail` do both.
 
 Everything about *what to write* — the user-facing description register, `table:columns`
 placement, SPDX license rules, categorical `values`, hex per-feature duplication notes, `h3:*`
@@ -612,7 +617,7 @@ hex on 2026-12-22, which locked the account).
 
 - **Before submitting:** every pod spec passes `scripts/check-job-policy.py`. A pod over 1 CPU or
   2 GiB passes only at `priorityClassName: opportunistic` (pods under about an hour; pass
-  `--priority-class opportunistic` to `cng-datasets`) or with a `geo-workflows/measured-use`
+  `--priority-class opportunistic` to `hexbuild`) or with a `geo-workflows/measured-use`
   annotation, measured on a probe pod, that its requests fit within 40-150%. The Claude Code
   hook `.claude/hooks/guard-usage-policy.py` runs it on every `kubectl apply|create|replace -f`
   and blocks manifests from stdin and `kubectl run`; `scripts/job-configmap.py` runs it too; CI
@@ -654,20 +659,20 @@ let the control plane reap it (skill `k8s-never-force-delete`).
 Causes and fixes — OOMKilled, evictions, `ContainerStatusUnknown`, flaky-node hangs,
 ephemeral-storage limits and PVC scratch, pod-quota errors, 404s on convert, blank PMTiles in
 MapLibre, DuckDB `stoi` — plus how to reprocess failed chunks: **skill `job-troubleshooting`**.
-## ⛔ Generate manifests with `cng-datasets`; declare every deviation
+## ⛔ Generate manifests with `hexbuild`; declare every deviation
 
-`cng-datasets` is tested and has a deploy pipeline. A manifest typed by hand is neither, and it
+`hexbuild` is tested and has a deploy pipeline. A manifest typed by hand is neither, and it
 drifts from the tool in ways review does not catch — a missing `--nodata`, a stale reducer, a
 namespace that silently resolves to `default`.
 
 **Generate first, always:**
 
 ```bash
-cng-datasets raster-workflow ... --output-dir catalog/<dataset>/k8s/<name>   # raster
-cng-datasets workflow        ... --output-dir catalog/<dataset>/k8s/<name>   # vector
+hexbuild raster-workflow ... --output-dir catalog/<dataset>/k8s/<name>   # raster
+hexbuild workflow        ... --output-dir catalog/<dataset>/k8s/<name>   # vector
 ```
 
-The generated output carries a `# Generation command: cng-datasets ...` banner. **Keep it** — it is
+The generated output carries a `# Generation command: hexbuild ...` banner. **Keep it** — it is
 how a reviewer, and `scripts/check-generated-manifests.py`, tells generated from hand-written.
 
 **Deviating is allowed. Deviating silently is not.** Some shapes the generator genuinely cannot emit
@@ -697,7 +702,7 @@ open gaps that legitimately force a hand edit today:
 | opportunistic jobs keep a required non-GPU node affinity, shutting them out of GPU nodes' idle CPU (remove it by hand) | hexbuild#421 |
 
 No longer gaps — use the flag, not a hand edit: `--convert-memory` (#275), `--namespace` (#190), `--h0-cells`/`--h0-subset`
-(#191, #213), `--hex-retries`/`--max-failed-indexes` and default priority (#201). cng-datasets emits no
+(#191, #213), `--hex-retries`/`--max-failed-indexes` and default priority (#201). hexbuild emits no
 Armada orchestrator, by design (#39 closed); `scripts/armada-run.py` runs the steps in order.
 
 **The gate.** CI runs `scripts/check-generated-manifests.py --base origin/main` over the recipes your
@@ -714,14 +719,14 @@ the whole point.
 ## What NOT To Do
 
 - **Do not process data locally.** CLI generates YAML; the cluster does the work.
-- **Do not modify `cng_datasets/` source.** File an issue (see Hard Boundary 2).
+- **Do not modify `hexbuild/` source.** File an issue (see Hard Boundary 2).
 - **Ephemeral storage defaults to 50Gi, and that is not a cap.** A larger request is admitted;
   the real ceiling is node free disk. Go above 50Gi only with a reason recorded in the manifest.
   ⛔ **An ephemeral eviction looks exactly like an OOM** (exit 137) in `kubectl get pods`: if pods
   die far below their memory limit, `kubectl describe pod` and check ephemeral before touching
   memory. Sizing, the two eviction modes, and when to use the scratch PVC: **skill
   `job-troubleshooting`**.
-- **Do not use multiple .zip URLs with `cng-datasets workflow`.** Preprocess first.
+- **Do not use multiple .zip URLs with `hexbuild workflow`.** Preprocess first.
 - **Do not record operational/how-to-work lessons in agent memory (`~/.claude/.../memory`).** This repo is cloned and run by students — and soon by always-on headless agents (Hermes/openclaw). Anything that should shape how tasks run here belongs in **this AGENTS.md or a local skill (`.claude/skills/`)**, so every clone and headless run behaves the same. A lesson saved only to one VM's memory silently diverges your experience from everyone else's. (Memory remains fine for genuinely personal, non-shareable session context.)
 
 ## Reference Examples

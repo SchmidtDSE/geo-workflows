@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a generated cng-datasets Armada recipe end to end: submit each step in dependency order,
+"""Run a generated hexbuild Armada recipe end to end: submit each step in dependency order,
 wait on Armada's own job-set state, resubmit failed jobs, and stop on what is still failing.
 
     scripts/armada-run.py catalog/<dataset>/k8s/<name> -c cirrus            # whole recipe

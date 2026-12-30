@@ -1,6 +1,6 @@
 blank_issues_enabled: true
 contact_links:
-  - name: cng-datasets bug or missing capability
+  - name: hexbuild bug or missing capability
     url: https://github.com/SchmidtDSE/hexbuild/issues
     about: >
       Tool changes are made in SchmidtDSE/hexbuild, never worked around in this repo.

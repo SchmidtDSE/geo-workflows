@@ -17,7 +17,7 @@ HEAVY="4,14,21,44,78,107"
 REST=$(python3 -c "h={$HEAVY}; print(','.join(str(i) for i in range(122) if i not in h))")
 declare -A EXTRA=([gain]="--h0-subset $REST")
 for c in loss gain; do
-  cng-datasets raster-workflow --dataset "tidal-wetland-change-v1-0-1/staging-$c" \
+  hexbuild raster-workflow --dataset "tidal-wetland-change-v1-0-1/staging-$c" \
     --source-url "s3://public-coastal/tidal-wetland-change-v1-0-1/staging/$c-class-cog.tif" \
     --bucket public-coastal --namespace geo-workflows \
     --h3-resolution 10 --parent-resolutions "8,0" --value-column class \
@@ -25,7 +25,7 @@ for c in loss gain; do
     --hex-memory 16Gi --hex-cpu 4 --max-parallelism 40 --priority-class opportunistic \
     --output-dir "$c" ${EXTRA[$c]:-}
 done
-cng-datasets raster-workflow --dataset "tidal-wetland-change-v1-0-1/staging-gain-heavy" \
+hexbuild raster-workflow --dataset "tidal-wetland-change-v1-0-1/staging-gain-heavy" \
   --source-url "s3://public-coastal/tidal-wetland-change-v1-0-1/staging/gain-class-cog.tif" \
   --bucket public-coastal --namespace geo-workflows \
   --h3-resolution 10 --parent-resolutions "8,0" --value-column class \

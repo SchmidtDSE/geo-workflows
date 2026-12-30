@@ -48,11 +48,11 @@ worst step, so every step pays that cost. One unit per job asks for what it need
 
 ### Microslicing a raster hex is now generated, not hand-written
 
-`cng-datasets raster-workflow` emits sub-h0 units directly, so the CHELSA-era pattern of a
+`hexbuild raster-workflow` emits sub-h0 units directly, so the CHELSA-era pattern of a
 bespoke `gen_armada_*.py` per dataset is no longer the only route for the **spatial** dimension:
 
 ```bash
-cng-datasets raster-workflow --dataset <name> --source-url <url> --bucket <bucket> \
+hexbuild raster-workflow --dataset <name> --source-url <url> --bucket <bucket> \
   --h3-resolution 10 --chunk-resolution 2 --backend auto
 ```
 
@@ -72,7 +72,7 @@ than trusting the auto-selected request on categorical layers.
 ⚠️ **Still hand-written: the non-spatial dimensions.** CHELSA microsliced by
 `(h0, variable, GCM member)`; `--chunk-resolution` only splits space. A multi-variable or
 multi-member build still needs its own generator for the other axes, or `year=`-style partitioning
-(cng-datasets #172).
+(hexbuild#172).
 
 ## ⛔ Authentication: use the device-code flow, not the documented PKCE flow
 
@@ -213,22 +213,22 @@ run set both explicitly and identically (`gen_armada_hex.py` takes separate `--q
 `--namespace`, each defaulting to `geo-workflows`), and the pods executed in `geo-workflows`,
 visible there as `armada-<jobid>-0`.
 
-**`cng-datasets` derives the queue from `--namespace`** unless you override it, passing
+**`hexbuild` derives the queue from `--namespace`** unless you override it, passing
 `queue=namespace` for every converted step. So the queue follows whatever namespace you generated
 with. Both `workflow` and `raster-workflow` now default `--namespace` to **`geo-workflows`**, so a
 generated Armada workflow lands in the `geo-workflows` queue without being told to
-(cng-datasets #210, landed 2026-09-12). Passing `--namespace geo-workflows` explicitly is still
+(hexbuild#210, landed 2026-09-12). Passing `--namespace geo-workflows` explicitly is still
 worth doing — it is what the manifest records, and it survives a future change of default.
 
 To submit to a queue that is *not* named after the namespace the pods land in, pass
 `--armada-queue` — the two fields are independent, as above.
 
-⛔ **The `biodiversity` default survives on two other subcommands**: `cng-datasets k8s` and
-`cng-datasets sync-job` still default `--namespace` to `biodiversity`. Those are not the workflow
+⛔ **The `biodiversity` default survives on two other subcommands**: `hexbuild k8s` and
+`hexbuild sync-job` still default `--namespace` to `biodiversity`. Those are not the workflow
 generators, but they are one flag away from putting work in the legacy namespace.
 
-`cng_datasets/k8s/armada.py` defaults to `queue="geo-workflows"` (it used to default to
-`biodiversity`, predating the migration). Verified against cng-datasets `main` (`a0e0b28`,
+`hexbuild/k8s/armada.py` defaults to `queue="geo-workflows"` (it used to default to
+`biodiversity`, predating the migration). Verified against hexbuild `main` (`a0e0b28`,
 release 0.6.0), 2026-09-18.
 
 ## Priority classes
@@ -239,11 +239,11 @@ release 0.6.0), 2026-09-18.
 | `armada-preemptible` | yes | 50 |
 | `armada-high-priority` | no | 1000 |
 
-`cng_datasets/k8s/armada.py` **defaults to `armada-default`** (non-preemptible), and the
+`hexbuild/k8s/armada.py` **defaults to `armada-default`** (non-preemptible), and the
 `opportunistic` → `armada-preemptible` mapping has been **removed**. It used to do both, which was
 the trap: an opportunistic k8s pod is preempted and then *recreated by its Job controller*, while a
 preempted Armada job simply stops, so the mapping preserved the preemption and dropped the
-recovery. Verified against cng-datasets `main`, 2026-09-11.
+recovery. Verified against hexbuild `main`, 2026-09-11.
 
 Preemptible is still the right choice *when microsliced* — pass `--armada-priority-class
 preemptible` once a unit is short enough that losing it is cheap. The default is conservative
@@ -267,7 +267,7 @@ credential into a submitted spec.
 
 **Preferred: generate it.** `--backend armada` (or `--backend auto`) on `workflow` /
 `raster-workflow` converts every step as it generates, emitting `armada-<name>-<step>.yaml`
-alongside the k8s manifests. cng-datasets emits no orchestrator; **`scripts/armada-run.py`
+alongside the k8s manifests. hexbuild emits no orchestrator; **`scripts/armada-run.py`
 is ours**:
 
 ```bash
@@ -316,7 +316,7 @@ armadactl submit catalog/<dataset>/k8s/<name>/armada-<name>-repartition.yaml   #
 **Converting a manifest you already have:**
 
 ```python
-from cng_datasets.k8s.armada import k8s_indexed_job_to_armada, save_armada_yaml
+from hexbuild.k8s.armada import k8s_indexed_job_to_armada, save_armada_yaml
 import yaml
 with open('<name>-hex.yaml') as f:
     job_spec = yaml.safe_load(f)
@@ -335,13 +335,13 @@ missing.** For a sub-h0 raster hex build that is now built in:
 
 ```bash
 # 1. The merge refuses to publish a partial build, and names what is absent.
-cng-datasets merge-chunks --chunks-dir s3://<bucket>/<ds>/hex-chunks \
+hexbuild merge-chunks --chunks-dir s3://<bucket>/<ds>/hex-chunks \
   --output-dir s3://<bucket>/<ds>/hex --expect-chunks 294
 #    Incomplete fan-out: 2 of 294 chunks never recorded completion.
 #      Missing chunk indices: 41,77
 
 # 2. Emit a job set for exactly those, and submit it.
-cng-datasets gapfill --chunks-dir s3://<bucket>/<ds>/hex-chunks --expect-chunks 294 \
+hexbuild gapfill --chunks-dir s3://<bucket>/<ds>/hex-chunks --expect-chunks 294 \
   --hex-manifest <ds>-hex.yaml --output armada-<ds>-gapfill.yaml
 armadactl submit armada-<ds>-gapfill.yaml
 
@@ -471,7 +471,7 @@ clusters.
 
 Worked example: `catalog/movebank/k8s/repository-tracks/armada-cirrus-pmtiles-overview.yaml`,
 `repository-tracks-pmtiles-overview-copy.yaml` and `armada-cirrus-handoff-cleanup.yaml`. Each is
-`HAND-ROLLED`, because cng-datasets cannot send one step to another cluster.
+`HAND-ROLLED`, because hexbuild cannot send one step to another cluster.
 
 **What may pass through it.** Openly licensed public data may go through `public-armada`,
 NonCommercial and ShareAlike terms included, as long as the licence is recorded on the published

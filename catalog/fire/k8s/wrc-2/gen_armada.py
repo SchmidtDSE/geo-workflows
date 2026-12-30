@@ -58,7 +58,7 @@ CHUNK_RESOLUTION = 2
 
 def generate(ds: str, column: str, h0: list, out_dir: str) -> str:
     cmd = [
-        "cng-datasets", "raster-workflow",
+        "hexbuild", "raster-workflow",
         "--dataset", ds,
         "--source-url", f"s3://{BUCKET}/{ds}-cog.tif",
         "--bucket", BUCKET,

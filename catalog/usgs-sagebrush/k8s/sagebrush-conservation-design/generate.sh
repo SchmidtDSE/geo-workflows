@@ -33,7 +33,7 @@ declare -A SRC=(
 for P in "${!SRC[@]}"; do
   D=$OUT/$P
   mkdir -p "$D"
-  cng-datasets raster-workflow \
+  hexbuild raster-workflow \
     --dataset "$DS-$P" \
     --source-url "s3://$B/raw/sei/${SRC[$P]}" \
     --bucket "$B" --namespace geo-workflows \

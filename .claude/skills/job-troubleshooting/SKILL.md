@@ -58,7 +58,7 @@ polygons, so its H3 cell column ran to billions of values in one file.
 
 - **It is not an OOM.** Raising `--hex-memory` from 32Gi to 64Gi changed nothing, because memory
   was never the constraint. Chase the page size, not the request.
-- **`cng-datasets vector` exposes no row-group or page-size knob**, so the only lever is fewer rows
+- **`hexbuild vector` exposes no row-group or page-size knob**, so the only lever is fewer rows
   per output file: re-run the affected chunks at a smaller `--chunk-size` (1000 → 100 cut the page
   ~10x and cleared it).
 - ⚠️ **Sub-split output must not land in the same directory.** The output filename is derived from
@@ -70,13 +70,13 @@ polygons, so its H3 cell column ran to billions of values in one file.
 
 ### geopandas-written files
 
-Still avoid publishing geopandas-written GeoParquet — use the cng-datasets DuckDB-native path. But the failure mode is different (geoarrow extension type, any DuckDB version; upstream [duckdb/duckdb#21691](https://github.com/duckdb/duckdb/issues/21691)) and orthogonal to the httpfs chunk-size crash above.
+Still avoid publishing geopandas-written GeoParquet — use the hexbuild DuckDB-native path. But the failure mode is different (geoarrow extension type, any DuckDB version; upstream [duckdb/duckdb#21691](https://github.com/duckdb/duckdb/issues/21691)) and orthogonal to the httpfs chunk-size crash above.
 
 ## Troubleshooting
 
 **404 on convert → verify source URLs** with `curl -I` and directory listings (most common failure — always verify BEFORE generating YAMLs).
 
-**"Cannot mix .zip files with multiple source URLs"** → preprocess job: download in parallel, unzip, pass shapefiles to `cng-convert-to-parquet`.
+**"Cannot mix .zip files with multiple source URLs"** → preprocess job: download in parallel, unzip, pass shapefiles to `hexbuild-convert-to-parquet`.
 
 **Check convert logs:** `kubectl logs job/<name>-convert`
 
@@ -154,7 +154,7 @@ at opportunistic: the 200Gi PAD-US repartitions finish in about 25 minutes (#617
   - {name: scratch, persistentVolumeClaim: {claimName: rechunk-scratch}}
   env:
   - {name: TMPDIR, value: /scratch}        # Python tempfile.mkdtemp (mosaic temp) honors TMPDIR
-  # and pass: cng-datasets raster --local-cache-dir /scratch ...   (input localization; CLI default is /tmp/cng-raster-cache)
+  # and pass: hexbuild raster --local-cache-dir /scratch ...   (input localization; CLI default is /tmp/cng-raster-cache)
   ```
 - **`RWX` + concurrency caveat:** `rechunk-scratch` is ReadWriteMany, but `--local-cache-dir` localizes to a fixed basename, so **N concurrent pods sharing one mountPath collide on the same file**. Use a per-pod `subPath` (or per-pod cache subdir) for fan-out jobs. The 122-pod raster **hex** step localizes a multi-GB COG per pod and is best left on **per-pod ephemeral** (the mosaic COG fits in 50Gi); reserve the PVC for the **single-pod** `preprocess-cog`/download/stage steps where the file genuinely exceeds 50Gi.
 
@@ -197,7 +197,7 @@ archive, not its contents.
 generator defaults it to 50Gi, which a national h10 build outgrows: PAD-US fee (5.1 GiB of chunks,
 610M hex rows) was evicted twice at 50Gi and finished in 25 minutes at 200Gi (#617). Try the flag first; the two options below are for scratch a node cannot spare.
 
-⛔ **`cng-datasets repartition` stages to a hardcoded `/tmp/hex`, so a big repartition needs the PVC
+⛔ **`hexbuild repartition` stages to a hardcoded `/tmp/hex`, so a big repartition needs the PVC
 mounted AT `/tmp`, or a hand-written job.** `TMPDIR` does not move it. When the chunks are large
 enough that one `h0` partition plus the `ORDER BY` spill exceeds what a node can spare, write the
 repartition as a small DuckDB job instead of calling the CLI — keep the contract

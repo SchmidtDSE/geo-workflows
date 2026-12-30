@@ -1,6 +1,6 @@
 name: Generated manifests
 
-# Recipes must be cng-datasets output, or say why they are not (AGENTS.md).
+# Recipes must be hexbuild output, or say why they are not (AGENTS.md).
 #
 # Ratchets rather than blocking on history: only the catalog paths this PR touches
 # are checked, so the pre-existing undeclared recipes are grandfathered until

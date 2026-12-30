@@ -1,7 +1,7 @@
 #!/bin/bash
 # check-chunk-manifests.sh — guard against `--expect-chunks` passing on a STALE manifest.
 #
-# `cng-datasets merge-chunks --expect-chunks N` counts records under
+# `hexbuild merge-chunks --expect-chunks N` counts records under
 # `<hex-chunks>/_manifest/`. Those objects are keyed by CHUNK INDEX, so a re-run
 # overwrites them one at a time as each chunk finishes. If the prefix still holds a
 # PREVIOUS run's manifests, a chunk that fails in the new run leaves the OLD manifest in

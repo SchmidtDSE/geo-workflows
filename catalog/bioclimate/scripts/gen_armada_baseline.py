@@ -49,7 +49,7 @@ echo "${V} metadata: ${META}"
 eval "$META"
 NODATA_ARG=""; if [ -n "${NODATA:-}" ]; then NODATA_ARG="--nodata ${NODATA}"; fi
 
-cng-datasets raster \
+hexbuild raster \
   --input "s3://${RAW}/${F}" \
   --output-parquet /tmp/hex/out \
   --h0-index ${H0IDX} \

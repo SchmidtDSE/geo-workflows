@@ -12,10 +12,10 @@ The point is not to add a chatbot, but to make the underlying stack *legible* to
 models scientists already use, so they reach for streaming engines instead of the
 in-memory libraries that silently break at scale.
 
-## `cng-datasets` as the embedded core
+## `hexbuild` as the embedded core
 
 All of the conversion logic lives in one open-source Python package,
-[`cng-datasets`](https://github.com/SchmidtDSE/hexbuild): format readers, the
+[`hexbuild`](https://github.com/SchmidtDSE/hexbuild): format readers, the
 chunking and indexing strategy, the memory model, and the job-generation. Because the
 logic is packaged rather than scattered across scripts, the same recipe runs
 identically on a laptop, a private cloud, or a public cluster — and a single command

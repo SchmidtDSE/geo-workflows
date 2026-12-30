@@ -85,7 +85,7 @@ storage for whatever you localize (the generator sets none on convert, hexbuild#
 
 Write a profile (`--profile path.yaml`) with `s3_endpoint`/`s3_public_endpoint`
 `s3.carlboettiger.info`, the two secret names, `rclone_remote: nrp`, `namespace: armada-jobs`.
-Then `cng-datasets workflow --profile ... --backend armada --armada-queue <login>
+Then `hexbuild workflow --profile ... --backend armada --armada-queue <login>
 --priority-class '' --node-affinity none ...`. A remote `.gdb` source is localized by the tool
 through the `nrp:` rclone remote, which here is the office store, so no preprocess job is needed.
 
