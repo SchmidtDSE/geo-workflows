@@ -8,6 +8,7 @@
 # With DRY_RUN=1 it uploads nothing and prints the collection between BEGIN/END markers, to run
 # scripts/verify-stac.py --no-data on it first.
 #   kubectl apply -n geo-workflows -f catalog/movebank/k8s/repository-locations/repository-locations-publish-stac.yaml
+#   (-9 onward: submit armada-cirrus-publish-prep.yaml on cirrus first.)
 # Renamed -2 after the first run ran out of memory: the simplify step now spills to disk on 2 threads, and the
 # thumbnail draws a 5 km copy holding only sensor_types, in a 24Gi pod (#1223). Renamed -3: -2's
 # `cng-datasets vector-thumbnail` still ran past 24Gi, because it buffers every line into a polygon
@@ -19,39 +20,31 @@
 # -8 (dry run) and -9 (publish): the rebuild from the per-package tables, which corrects move.258, move.377 and
 # move.1394 and replaces the known-gaps note (known-gaps-note.yaml) with a freshly generated description.
 # Pinned to this branch, so the Portolan provider fix from main is in.
+# -9: NRP preempted both pods of -8 and it never ran. The heavy half (simplify, style, thumbnail,
+# gen_stac.py) now runs on cirrus (armada-cirrus-publish-prep.yaml), which hands out.tar.gz to its public
+# handoff; this job reads it anonymously, checks the sha256, and uploads through the guard, at default
+# priority in 1 CPU and 2Gi, inside the usage policy without an annotation.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-locations-publish-stac-8
+  name: repository-locations-publish-stac-9
   namespace: geo-workflows
   labels: {k8s-app: repository-locations-publish-stac}
 spec:
   backoffLimit: 2
-  podFailurePolicy:
-    rules:
-    - action: Ignore
-      onPodConditions:
-      - type: DisruptionTarget
   ttlSecondsAfterFinished: 10800
   template:
     metadata: {labels: {k8s-app: repository-locations-publish-stac}}
     spec:
       restartPolicy: Never
-      priorityClassName: opportunistic
-      activeDeadlineSeconds: 7200
+      activeDeadlineSeconds: 1800
       automountServiceAccountToken: false
       containers:
       - name: publish
-        image: ghcr.io/boettiger-lab/datasets:latest
-        imagePullPolicy: Always
+        image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
         env:
-        - {name: SHA, value: 6af2ff7e663351347501831773facf2ec4766239}
-        - {name: DRY_RUN, value: "1"}
-        - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
-        - name: AWS_ACCESS_KEY_ID
-          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
-        - name: AWS_SECRET_ACCESS_KEY
-          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        - {name: SHA, value: SHA_PLACEHOLDER}
+        - {name: DRY_RUN, value: "0"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         command:
@@ -64,64 +57,25 @@ spec:
           DS=repository-locations
           TR=repository-tracks
           RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          HANDOFF=https://s3.carlboettiger.info/public-armada/cboettig/movebank-mdr-1223-publish
           mkdir -p /tmp/w /tmp/out /tmp/stac-guard && cd /tmp/w
-          curl -fsSL "$RAW/catalog/movebank/k8s/repository-locations/gen_stac.py" -o gen_stac.py
-          curl -fsSL "$RAW/catalog/movebank/k8s/repository-locations/draw_thumbnail.py" -o draw_thumbnail.py
           curl -fsSL "$RAW/catalog/portolan/k8s/agents-md-1057/catalog-agents.md" -o AGENTS.md
           curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o /tmp/stac-guard/guard.py
           guard_stac() {  # guard_stac <new.json> <nrp:path>; exits the job if the guard refuses
             rclone cat "$2" > /tmp/stac-guard/live.json 2>/dev/null || : > /tmp/stac-guard/live.json
             python3 /tmp/stac-guard/guard.py "$1" /tmp/stac-guard/live.json || exit 1
           }
-
-          rclone copyto nrp:$B/raw/mdr/manifest.json manifest.json $R
-          rclone copyto nrp:$B/$DS.checksums.json $DS.checksums.json $R
-          rclone copyto nrp:$B/$TR.checksums.json $TR.checksums.json $R
-          rclone copyto nrp:$B/catalog.json catalog.json $R
-          rclone copyto nrp:$B/README.md README.md $R
-
-          # A simplified copy of the tracks (about 1 km) for counting style classes and drawing the
-          # thumbnail; the full file has 474 million vertices.
-          python3 - <<'PY'
-          import os, duckdb
-          c = duckdb.connect()
-          c.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs; SET threads=2; SET preserve_insertion_order=false; SET temp_directory='/tmp/duck'")
-          c.execute(f"SET memory_limit='{os.environ['DUCKDB_MEMORY_LIMIT']}'")
-          c.execute(f"""CREATE SECRET nrp (TYPE s3, KEY_ID '{os.environ["AWS_ACCESS_KEY_ID"]}',
-              SECRET '{os.environ["AWS_SECRET_ACCESS_KEY"]}', ENDPOINT 'rook-ceph-rgw-nautiluss3.rook',
-              USE_SSL false, URL_STYLE 'path')""")
-          c.execute("""COPY (SELECT * EXCLUDE (geom, bbox), ST_Simplify(geom, 0.01) AS geom
-                            FROM read_parquet('s3://public-movebank/repository-tracks.parquet'))
-                       TO 'tracks-simple.parquet' (FORMAT parquet, COMPRESSION zstd)""")
-          print(c.execute("SELECT count(*), sum(ST_NPoints(geom)) FROM 'tracks-simple.parquet'").fetchall())
-          # The thumbnail needs only the styled column, at about 5 km.
-          c.execute("""COPY (SELECT sensor_types, ST_Simplify(geom, 0.05) AS geom FROM 'tracks-simple.parquet')
-                       TO 'tracks-thumb.parquet' (FORMAT parquet)""")
-          print(c.execute("SELECT count(*), sum(ST_NPoints(geom)) FROM 'tracks-thumb.parquet'").fetchall())
-          PY
-
-          cng-datasets style "https://s3-west.nrp-nautilus.io/$B/$TR.pmtiles" \
-            --parquet tracks-simple.parquet --output style.json \
-            --column sensor_types --kind categorical \
-            --colors '{"gps": "#2166ac", "argos-doppler-shift": "#d6604d", "argos-doppler-shift, gps": "#f4a582", "solar-geolocator": "#1b7837", "radio-transmitter": "#762a83"}' \
-            --labels '{"gps": "GPS", "argos-doppler-shift": "Argos satellite", "argos-doppler-shift, gps": "Argos and GPS", "solar-geolocator": "Light-level geolocator", "radio-transmitter": "Radio telemetry"}' \
-            --title "Movebank animal tracks" --label "tracking sensor" \
-            --why "The sensor decides how far apart and how precise the fixes are, so it tells a reader how to read a line: GPS tracks follow the animal closely, while Argos and geolocator tracks join fixes that can be tens to hundreds of kilometres off." \
-            --tooltip individual_local_identifier,individual_taxon_canonical_name,study_name,first_timestamp,last_timestamp,n_locations
-          python3 draw_thumbnail.py style.json tracks-thumb.parquet thumbnail.png
-          rm tracks-simple.parquet tracks-thumb.parquet
-
-          python3 gen_stac.py /tmp/w /tmp/out
+          curl -fsSL --retry 5 "$HANDOFF/out.tar.gz" -o out.tar.gz
+          curl -fsSL --retry 5 "$HANDOFF/out.tar.gz.sha256" -o out.tar.gz.sha256
+          sha256sum -c out.tar.gz.sha256
+          tar xzf out.tar.gz -C /tmp/out
           find /tmp/out -type f | sort
-          if [ "$DRY_RUN" = 1 ]; then
-            for f in $DS/collection.json catalog.json README.md $DS/README.md $DS/styles/$TR-sensor.json; do
-              echo "BEGIN $f"; cat "/tmp/out/$f"; echo "END $f"
-            done
-            echo "BEGIN thumbnail.png.b64"; base64 -w0 /tmp/out/$DS/thumbnail.png; echo; echo "END thumbnail.png.b64"
-            exit 0
-          fi
-
           O=/tmp/out
+          if [ "$DRY_RUN" = 1 ]; then
+            guard_stac $O/$DS/collection.json "nrp:$B/$DS/collection.json"
+            guard_stac $O/catalog.json "nrp:$B/catalog.json"
+            echo "DRY RUN OK"; exit 0
+          fi
           rclone copyto $O/$DS/packages.parquet "nrp:$B/$DS/packages.parquet" $R
           rclone copyto $O/$DS/styles/$TR-sensor.json "nrp:$B/$DS/styles/$TR-sensor.json" $R
           rclone copyto $O/$DS/thumbnail.png "nrp:$B/$DS/thumbnail.png" $R
@@ -134,7 +88,7 @@ spec:
           rclone copyto $O/catalog.json "nrp:$B/catalog.json" $R
           echo OK
         resources:
-          requests: {cpu: '4', memory: 24Gi, ephemeral-storage: 20Gi}
-          limits:   {cpu: '4', memory: 24Gi, ephemeral-storage: 20Gi}
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
       volumes:
       - {name: rclone-config, secret: {secretName: rclone-config}}
