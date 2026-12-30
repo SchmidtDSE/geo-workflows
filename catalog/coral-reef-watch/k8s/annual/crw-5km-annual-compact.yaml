@@ -48,7 +48,7 @@ spec:
           export ONLY_PRODUCTS=${products[$JOB_COMPLETION_INDEX]}
           exec bash /scripts/update-annual.sh 2001 2000
         env:
-        - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/47c41872d23a26332d2499acf461145866589382"}
+        - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/dd32e66e902d00b75774f258fd13a630d7d2acdd"}
         - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
         - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
         - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
