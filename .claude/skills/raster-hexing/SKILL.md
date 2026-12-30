@@ -19,11 +19,11 @@ cng-datasets raster-workflow \
 
 Differences from vector:
 - Command: `raster-workflow`
-- Completions default to 122 (one per h0 cell). For a regional source pass `--h0-cells` (H3 base-cell numbers, e.g. CONUS `9,19,20,21,34,36`) or `--h0-subset` (h0 grid *positions*, CONUS `12,14,20,50,71,78`); both run 0–121, so the wrong one validates silently and builds other cells (datasets#191, #213)
+- Completions default to 122 (one per h0 cell). For a regional source pass `--h0-cells` (H3 base-cell numbers, e.g. CONUS `9,19,20,21,34,36`) or `--h0-subset` (h0 grid *positions*, CONUS `12,14,20,50,71,78`); both run 0–121, so the wrong one validates silently and builds other cells (hexbuild#191, #213)
 - Defaults: `--h3-resolution` 8, `--parent-resolutions "0"`, `--hex-memory 32Gi`, `--max-parallelism 61`
 - `--value-column` — raster band name in output (default `value`)
 - `--nodata` — value(s) to exclude (auto from metadata); comma-separate multiple fill codes
-- `--band <n>` — required for a multi-band source; adds a preprocess-cog step that subsets the band (the hex step refuses an ambiguous multi-band input, datasets#214)
+- `--band <n>` — required for a multi-band source; adds a preprocess-cog step that subsets the band (the hex step refuses an ambiguous multi-band input, hexbuild#214)
 - `--hex-resampling` — **how pixels aggregate into each cell (`sum`/`mean`/`mode`/`fractions`/`max`/`min`, default `mean`). Picking the wrong one silently corrupts the data — see "Choosing the aggregation reducer" below. As important as `--value-column`.**
 - Always creates a WGS84 COG on NRP S3 first; hex reads from that COG
 
@@ -40,7 +40,7 @@ Extra options: `--target-extent "xmin,ymin,xmax,ymax"` (EPSG:4326 clip), `--targ
 
 Since 0.11.3, preprocess-cog mosaics tiles that are already in the target CRS on one grid
 through a VRT with no warp, so their values pass through unchanged, and it writes its
-intermediates ZSTD-compressed and sparse (datasets#277, #272). Before that it wrote two
+intermediates ZSTD-compressed and sparse (hexbuild#277, #272). Before that it wrote two
 uncompressed full-grid GeoTIFFs (~1.2 TB for one global 30 m layer), and #792 hand-rolled
 its COGs for that reason; use the generator now.
 
@@ -93,7 +93,7 @@ record the reason in the issue.
 ⛔ **ALWAYS pass `--h3-resolution` explicitly for a raster.** `raster-workflow` defaults to 8
 regardless of pixel; a direct `cng-datasets raster` without it auto-detects the resolution whose
 H3 *edge* is nearest **3× the pixel width**, which diverges from the table above (300 m → h7,
-~1 km → h6). Since datasets#182 (fixed in #185 by warning, not by changing detection) the tool
+~1 km → h6). Since hexbuild#182 (fixed in #185 by warning, not by changing detection) the tool
 prints `⚠ This build emits …, no h8 column` when a build has no `h8` path — either a native
 coarser than 8, or a finer native without `8` in `--parent-resolutions` (the raster default is
 `"0"`, so a res-10 build emits only h10 and h0). Treat that warning as a stop unless the
@@ -224,7 +224,7 @@ for ringing (data-workflows #641). Zoomed-out renders were garbage; native resol
 
 **⛔ The density-vs-amount trap (the #1 way `sum` goes wrong) — check the source UNITS before choosing the reducer.** `sum` is correct *only* when each pixel value is an amount **already integrated over the pixel** (GHS-POP stores persons *per pixel*, so `sum` recovers the population total). If the value is a **density** — a per-area quantity like Mg C **ha⁻¹**, t km⁻², persons km⁻² — then `sum` produces a meaningless *sum of densities*, off from the true total by roughly the pixel area (carbon was ~7× low; data-workflows #171/#202). **A stock can be a density:** "carbon stock" is conceptually extensive, but the Noon et al. carbon rasters store Mg C **per hectare**, so they need area-integration, *not* `sum`. The reducer follows the **units**, not the conceptual quantity — read the source READMEs / band metadata / paper to confirm whether a value is per-pixel or per-area.
 
-To get a **total from a density raster**: use `mean` (area-weighted mean density per cell), then multiply by the H3 cell ground area downstream — `total = mean_density × cell_area` (h3 `cell_area`; cells are ~equal-area per resolution). There is no one-step density→total reducer yet ([`boettiger-lab/datasets#105`](https://github.com/boettiger-lab/datasets/issues/105)). For an existing density-`sum` build, the equivalent correction is `value × pixel_area_ha` per cell (pixel area is latitude-dependent on a WGS84 grid, ≈ `9·cos(lat)` ha for a ~300 m grid).
+To get a **total from a density raster**: use `mean` (area-weighted mean density per cell), then multiply by the H3 cell ground area downstream — `total = mean_density × cell_area` (h3 `cell_area`; cells are ~equal-area per resolution). There is no one-step density→total reducer yet ([`SchmidtDSE/hexbuild#105`](https://github.com/SchmidtDSE/hexbuild/issues/105)). For an existing density-`sum` build, the equivalent correction is `value × pixel_area_ha` per cell (pixel area is latitude-dependent on a WGS84 grid, ≈ `9·cos(lat)` ha for a ~300 m grid).
 
 **Correctness check:** for an amount-per-pixel `sum`, the catalog-wide `SUM(value)` over the hex parquet MUST equal the source COG's pixel sum within sub-pixel rounding (compute the COG sum with a GDAL block-sum job; query the hex sum via the MCP). **For a density layer, the COG pixel-sum is itself *not* a total — validate the area-corrected `SUM` against the published global total instead** (e.g. irrecoverable carbon 2018 ≈ 137 Gt vs Noon et al. 139.1 Gt). `mean`/`mode` have no global invariant — spot-check the hex against the COG over a known region.
 
@@ -234,9 +234,9 @@ total on an EPSG:5070 → 4326 warp, growing with latitude. Resampler follows th
 `-r sum` for amounts, `-r near` for densities, indices and classes. The hex `sum` is already
 coverage-weighted, so `-r sum` + `sum` conserves the total end to end.
 
-**Species richness / "peak" quantities** (MOBI, IUCN richness): the correct reducer is `max` — **not** `sum` (double-counts species) and **not** `mean` (averages away hotspots). `max` (and `min`) are supported as of [`boettiger-lab/datasets#95`](https://github.com/boettiger-lab/datasets/issues/95) (closed 2026-06-01); MOBI and IUCN-richness were rebuilt with `max` at res 8/5 (data-workflows #194). Validate: hex `MAX(value)` == COG max, and every cell value within `[COG min, COG max]` (roll up to coarser resolutions with `GROUP BY h<parent> + MAX`, never `AVG`/`SUM`).
+**Species richness / "peak" quantities** (MOBI, IUCN richness): the correct reducer is `max` — **not** `sum` (double-counts species) and **not** `mean` (averages away hotspots). `max` (and `min`) are supported as of [`SchmidtDSE/hexbuild#95`](https://github.com/SchmidtDSE/hexbuild/issues/95) (closed 2026-06-01); MOBI and IUCN-richness were rebuilt with `max` at res 8/5 (data-workflows #194). Validate: hex `MAX(value)` == COG max, and every cell value within `[COG min, COG max]` (roll up to coarser resolutions with `GROUP BY h<parent> + MAX`, never `AVG`/`SUM`).
 
-**`mode` keeps only the *dominant* class** per cell; the class mix is discarded. Fine for "dominant class" maps, but **inadequate for area-accounting** ("how much wetland?"), which then undercounts to plurality cells only. For class areas use **`fractions`**: one `(value, frac)` row per class per cell (datasets#142).
+**`mode` keeps only the *dominant* class** per cell; the class mix is discarded. Fine for "dominant class" maps, but **inadequate for area-accounting** ("how much wetland?"), which then undercounts to plurality cells only. For class areas use **`fractions`**: one `(value, frac)` row per class per cell (hexbuild#142).
 
 **Reducer choice is independent of geometry correctness.** The raster pipeline integrates each cell's true footprint, including the antimeridian/poles (fixed in `cng-datasets` #88/#92). But any **global** raster hexed before that fix is inflated at the ±180/pole seam and must be re-hexed regardless of reducer.
 
@@ -246,9 +246,9 @@ coverage-weighted, so `-r sum` + `sum` conserves the total end to end.
 |---|---|---|
 | `--h3-resolution` | 8 | Always set from the source pixel (table above) |
 | `--hex-memory` | 32Gi | Raise if OOM. **Res-8 hex of a 300 m global raster needs 64Gi** — `exact_extract` on the densest h0 cells (~5.76 M cells/h0) OOMs at 32Gi (`exit 137`); with `backoffLimit: 0` it silently retries forever, with `backoffLimitPerIndex` it can blow `maxFailedIndexes` and **fail the job** (observed on nci-frontiers `flii`/forestry). Use 64Gi for res-8 300 m layers; coarser res or coarser source can stay at 32Gi. |
-| `--hex-workers` / `--hex-chunk-size` | one per `--hex-cpu` (4) / 100000 | **The memory lever** — peak RSS ≈ workers × chunk-size × bytes per cell. Lower these before raising `--hex-memory` (datasets#195) |
-| `--chunk-resolution` / `--max-hex-memory` | 0 / unset | Split each h0 into res-N children (~7× less peak RAM per level) plus a merge step; `--max-hex-memory 8Gi` picks the coarsest level that fits (datasets#173). Pair with `--backend auto`, which switches to Armada past ~200 chunks |
-| `--hex-retries` / `--max-failed-indexes` | 2 / 1 | Emitted as `backoffLimitPerIndex` / `maxFailedIndexes`; priority is omitted (default 0) unless `--priority-class` is passed (datasets#201) |
+| `--hex-workers` / `--hex-chunk-size` | one per `--hex-cpu` (4) / 100000 | **The memory lever** — peak RSS ≈ workers × chunk-size × bytes per cell. Lower these before raising `--hex-memory` (hexbuild#195) |
+| `--chunk-resolution` / `--max-hex-memory` | 0 / unset | Split each h0 into res-N children (~7× less peak RAM per level) plus a merge step; `--max-hex-memory 8Gi` picks the coarsest level that fits (hexbuild#173). Pair with `--backend auto`, which switches to Armada past ~200 chunks |
+| `--hex-retries` / `--max-failed-indexes` | 2 / 1 | Emitted as `backoffLimitPerIndex` / `maxFailedIndexes`; priority is omitted (default 0) unless `--priority-class` is passed (hexbuild#201) |
 | `--hex-storage` / `--cog-storage` | 20Gi / 50Gi | Hex: localized COG + margin. COG: see the mosaic warning above |
 | `--max-parallelism` | 61 | k8s only; reduce on quota hit; cap 122 |
 | `--parent-resolutions` | "0" | Add intermediate (e.g. `"7,0"`) if needed |
@@ -264,7 +264,7 @@ Most rework here comes from skipped pre-flight checks, not hard problems. Do, in
 1. **Pre-flight the COG** with one GDAL job (rclone-localize → read; never `/vsis3` for GDAL — it's flaky/node-dependent). Report size, dtype, **real nodata** (published STAC nodata is often wrong), and the value summary that becomes your validation truth (class histogram for `mode`; pixel-SUM for `sum`; min/max/mean for `mean`). **Confirm the COG is non-empty** — published "total" COGs have shipped 100% nodata.
 2. **Resolution = match the source pixel** — see the resolution table in *For RASTERS, native resolution is set by the SOURCE PIXEL* above (≈100 m → res 9; ≈500 m → res 8; 0.25° → res 5). Don't bump blindly; res finer than the pixel is 7× cost for no gain.
 3. **Hex job musts:** the `rclone-config` mount (the tool localizes the COG via rclone first) and `backoffLimitPerIndex` + `maxFailedIndexes` (not `backoffLimit: 0`) are now emitted by the generator — keep them in any hand-edited copy; output to a **staging** prefix. `:latest` has the seam fix — no runtime clone.
-4. **Validate value AND coverage.** `sum`: hex `SUM` == COG pixel-SUM. Since datasets#232, `sum` keeps only cells that cover a valid pixel (filtered on exactextract `count > 0`), like `mean`; builds before it are a **full h0 grid** with `value = 0` rows where the source is absent (carbon/ghs-pop), so count **nonzero** cells against the feature extent on those. `mode`: sparse (cells with no valid pixel are dropped); only canonical codes + distribution tracks the histogram. **Seam (all reducers):** dateline h0 `576707042908045311` — fixed builds span ±180°, buggy ones are bloated and miss the dateline.
+4. **Validate value AND coverage.** `sum`: hex `SUM` == COG pixel-SUM. Since hexbuild#232, `sum` keeps only cells that cover a valid pixel (filtered on exactextract `count > 0`), like `mean`; builds before it are a **full h0 grid** with `value = 0` rows where the source is absent (carbon/ghs-pop), so count **nonzero** cells against the feature extent on those. `mode`: sparse (cells with no valid pixel are dropped); only canonical codes + distribution tracks the histogram. **Seam (all reducers):** dateline h0 `576707042908045311` — fixed builds span ±180°, buggy ones are bloated and miss the dateline.
    **⛔ h0-partition COVERAGE gate (data-workflows #409).** An indexed 122-completion hex Job that dies/gets-preempted mid-run can leave a *subset* of h0 partitions on S3 and get published as if complete. Two defenses, both required: (a) never treat a hex build as done unless the k8s Job reports `Complete=True` with empty `failedIndexes` — a partial run must surface as `Failed`, so keep `backoffLimitPerIndex` + `maxFailedIndexes` (never `backoffLimit: 0`); and (b) after the job, run the cheap partition-set gate against a reference build from the same COG (e.g. the fractional-coverage layer) or an explicit expected h0 set:
    ```bash
    scripts/check-hex-coverage.sh nrp:<bucket>/<dataset>/hex/ \

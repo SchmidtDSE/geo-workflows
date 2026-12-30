@@ -13,7 +13,7 @@ site:
 
 An AI-driven pipeline that converts the formats science actually ships in — geodatabases, shapefiles, proprietary instrument exports, terabyte image stacks — into open, cloud-optimized serializations (Parquet, Zarr) described by machine-readable metadata, so that researchers *and their AI agents* can query data at scale without first downloading it or mastering a new toolchain.
 
-The core conversion logic lives in our Python package, [**`cng-datasets`**](https://github.com/boettiger-lab/datasets); the heavy compute autoscales on **Kubernetes**. You describe the dataset; the pipeline produces the cloud-native artifacts and the catalog entry.
+The core conversion logic lives in our Python package, [**`cng-datasets`**](https://github.com/SchmidtDSE/hexbuild); the heavy compute autoscales on **Kubernetes**. You describe the dataset; the pipeline produces the cloud-native artifacts and the catalog entry.
 
 [**See how it works →**](how-it-works.md) &nbsp;·&nbsp; [Quickstart](quickstart.md) &nbsp;·&nbsp; [GitHub](https://github.com/SchmidtDSE/geo-workflows)
 

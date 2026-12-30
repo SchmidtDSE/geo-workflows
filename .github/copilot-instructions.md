@@ -2,7 +2,7 @@
 
 Read `AGENTS.md` before doing anything. It explains the workflow for processing datasets.
 
-This repo has **no source code**. Do not look for Python modules to study. The `cng-datasets` CLI is installed via pip and used as a black box — see its [README](https://github.com/boettiger-lab/datasets#readme) for CLI docs.
+This repo has **no source code**. Do not look for Python modules to study. The `cng-datasets` CLI is installed via pip and used as a black box — see its [README](https://github.com/SchmidtDSE/hexbuild#readme) for CLI docs.
 
 ## Repository Structure
 
@@ -19,7 +19,7 @@ The `cng-datasets` CLI is used to generate k8s job YAML files (not for processin
 ```bash
 uv venv
 source .venv/bin/activate
-uv pip install git+https://github.com/boettiger-lab/datasets.git
+uv pip install git+https://github.com/SchmidtDSE/hexbuild.git
 ```
 
 Do not run data processing commands (vector, raster, repartition) locally — those run inside k8s pods.

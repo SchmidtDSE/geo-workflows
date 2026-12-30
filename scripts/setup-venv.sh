@@ -31,7 +31,7 @@ source .venv/bin/activate
 
 # GDAL binding must match the system libgdal exactly; setup.py auto-detects headers via gdal-config.
 uv pip install "gdal==${GDAL_VERSION}"
-uv pip install git+https://github.com/boettiger-lab/datasets.git
+uv pip install git+https://github.com/SchmidtDSE/hexbuild.git
 
 python -c 'from osgeo import gdal; print("osgeo GDAL OK:", gdal.__version__)'
 echo "Done. Activate with:  source .venv/bin/activate"
