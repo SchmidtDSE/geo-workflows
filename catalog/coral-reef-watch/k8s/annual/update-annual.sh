@@ -197,6 +197,13 @@ fi
 # Parallel backfill pods (COMPACT=0) and all but one compaction shard skip it, so only one
 # writer touches each collection.
 if [ "$COMPACT" = 1 ] && [[ "${CELL_SHARD:-0/1}" == 0/* ]]; then
-  python3 "$(dirname "$0")/cog-assets.py" "$BUCKET" "$PREFIX" annual "${PRODUCTS[@]}"
+  # One STAC item per year (#1026), except the two products whose yearly asset keys apps still pin.
+  flat=() series=()
+  for p in "${PRODUCTS[@]}"; do
+    case $p in ssta-mean|dhw-max) flat+=("$p") ;; *) series+=("$p") ;; esac
+  done
+  here=$(dirname "$0")
+  if [ ${#flat[@]} -gt 0 ]; then python3 "$here/cog-assets.py" "$BUCKET" "$PREFIX" annual "${flat[@]}"; fi
+  if [ ${#series[@]} -gt 0 ]; then bash "$here/publish-items.sh" "$BUCKET" "$PREFIX" "${series[@]}"; fi
 fi
 echo "done: $START .. $END"
