@@ -156,6 +156,28 @@ def render(tier, product, title, asset, b):
             "nodata": b["nodata"]}
 
 
+def name_colormaps(coll_id, renders, live):
+    """Keep each class render's TiTiler colormap name (scripts/titiler-colormaps.py, #1226), which
+    a rebuilt render lacks: the name a live render with the same colours has, else the render's
+    own name if its colormap is published."""
+    for key, r in renders.items():
+        if not r.get("colormap") or r.get("colormap_name"):
+            continue
+        named = {k: v["colormap_name"] for k, v in live.items()
+                 if v.get("colormap") == r["colormap"] and v.get("colormap_name")}
+        name = named.get(key) or next(iter(named.values()), None)
+        if not name:
+            own = re.sub(r"[^a-z0-9-]", "-", f"{coll_id.replace('/', '-')}--{key}".lower())
+            rgba = {v: [int(h[i:i + 2], 16) for i in (1, 3, 5)] + [255] for v, h in r["colormap"].items()}
+            try:
+                if json.loads(rclone("cat", f"nrp:public-titiler/colormaps/{own}.json")) == rgba:
+                    name = own
+            except (subprocess.CalledProcessError, json.JSONDecodeError):
+                pass  # not published: the inline colormap still draws it
+        if name:
+            r["colormap_name"] = name
+
+
 def encoding_note(product):
     if product.startswith("baa"):
         return ("Each pixel holds a Bleaching Alert Area level as a whole number. "
@@ -254,7 +276,8 @@ def main():
                   if not re.fullmatch(rf"{re.escape(p)}-cog(-\d{{4}}|-frames)?", k)}
         b = band(p, values_note)
         note = encoding_note(p)
-        renders = {k: v for k, v in coll.get("renders", {}).items()
+        live_renders = coll.get("renders", {})
+        renders = {k: v for k, v in live_renders.items()
                    if not any(re.fullmatch(rf"{re.escape(p)}-cog(-\d{{4}})?", a) for a in v.get("assets", []))}
         if p.startswith("baa") and "classification:classes" not in b:
             print(f"{p}: no Bleaching Alert Area levels in the column descriptions; collection "
@@ -318,6 +341,7 @@ def main():
                                 f"is added or removed."),
             }
         coll["assets"] = assets
+        name_colormaps(coll["id"], renders, live_renders)
         if renders:
             coll["renders"] = renders
         exts = coll.setdefault("stac_extensions", [])

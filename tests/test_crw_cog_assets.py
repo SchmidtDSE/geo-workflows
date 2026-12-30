@@ -36,7 +36,7 @@ class CogAssets(unittest.TestCase):
 
     def rclone(self, cmd, *a, check=True):
         a = [x for x in a if x != "--files-only"]
-        key = lambda r: r[len("nrp:b/"):]
+        key = lambda r: r.removeprefix("nrp:b/")
         if cmd == "cat":
             if key(a[0]) not in self.store:
                 raise self.m.subprocess.CalledProcessError(3, "cat")
@@ -51,7 +51,7 @@ class CogAssets(unittest.TestCase):
 
     def seed(self, p, assets, **files):
         self.store[f"t/{p}/collection.json"] = json.dumps(
-            {"title": "Sea surface temperature (5 km)", "assets": assets}).encode()
+            {"id": f"x/t/{p}", "title": "Sea surface temperature (5 km)", "assets": assets}).encode()
 
     def run_main(self, tier, p, dry=False):
         self.m.DRY_RUN = dry
@@ -135,6 +135,35 @@ class CogAssets(unittest.TestCase):
         c = self.coll("sst-mean")
         self.assertEqual(len(c["assets"]), 2)
         self.check(c, "sst-mean")
+
+    def colours(self, p, tier, files, live=None, **published):
+        self.seed(p, {})
+        c = self.coll(p)
+        c["table:columns"] = [{"name": "bleaching_alert_area", "description": "Level: 0=No Stress, 1=Watch"}]
+        c["renders"] = live or {}
+        self.store[f"t/{p}/collection.json"] = json.dumps(c).encode()
+        for f in files:
+            self.store[f"t/{p}/cog/{p}-{f}.tif"] = f.encode()
+        self.store.update({f"nrp:public-titiler/colormaps/{k.replace('_', '-')}.json": v for k, v in published.items()})
+        self.assertEqual(self.run_main(tier, p)[1], 0)
+        return self.coll(p)["renders"]
+
+    MAP = {"0": "#C8FAFA", "1": "#FFF000"}
+
+    def test_live_colormap_name_survives_a_rebuild(self):
+        live = {"baa": {"assets": ["baa-cog"], "colormap": self.MAP, "colormap_name": "kept"}}
+        self.assertEqual(self.colours("baa", "daily", ["20261229"], live)["baa"]["colormap_name"], "kept")
+
+    def test_new_year_takes_the_series_name(self):
+        live = {"data": {"assets": ["data"], "colormap": self.MAP, "colormap_name": "series"}}
+        r = self.colours("baa-max", "annual", ["2025", "2026"], live)
+        self.assertEqual({r[f"baa-max-cog-{y}"]["colormap_name"] for y in (2025, 2026)}, {"series"})
+
+    def test_lost_name_comes_back_only_if_published_with_these_colours(self):
+        good = b'{"0":[200,250,250,255],"1":[255,240,0,255]}'
+        self.assertEqual(self.colours("baa", "daily", ["20261229"], x_t_baa__baa=good)["baa"]["colormap_name"],
+                         "x-t-baa--baa")
+        self.assertNotIn("colormap_name", self.colours("baa", "daily", ["20261229"], x_t_baa__baa=b'{"0":[1,2,3,255]}')["baa"])
 
 
 if __name__ == "__main__":
