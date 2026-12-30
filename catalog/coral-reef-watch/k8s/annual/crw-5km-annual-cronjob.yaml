@@ -44,7 +44,7 @@ spec:
               done
               exec bash /scripts/update-annual.sh
             env:
-            - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/PINNED_COMMIT"}
+            - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/f09ce6905d29bacb4019158cff8db60be699439f"}
             - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
             - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
             - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
