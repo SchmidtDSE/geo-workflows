@@ -8,7 +8,6 @@ Scope (products, tiers, window, resolution, reducers, naming) is in #802. This f
 |---|---|
 | `k8s/crw-setup-bucket.yaml` | creates `public-coral-reef-watch` (generated; run once) |
 | `k8s/daily/update-daily.sh` | the whole daily pipeline for a date range |
-| `k8s/daily/crw-5km-daily-script.yaml` | the script as a ConfigMap (regenerate after editing it) |
 | `k8s/daily/crw-5km-daily-cronjob.yaml` | 18:00 UTC daily: last 10 days, monthly compaction, prune beyond 13 months |
 | `k8s/daily/crw-5km-daily-backfill.yaml` | one-off fill of the window, one week per index (`COMPACT=0`) |
 | `k8s/daily/crw-5km-daily-compact.yaml` | one-off first compaction after the backfill, 8 cell shards per product |
@@ -53,13 +52,12 @@ The generator cannot emit a CronJob or add one day to a rolling series, so these
 
 ```bash
 kubectl apply -f k8s/crw-setup-bucket.yaml                     # once
-kubectl apply -f k8s/daily/crw-5km-daily-script.yaml
 kubectl apply -f k8s/daily/crw-5km-daily-backfill.yaml          # once
 kubectl apply -f k8s/daily/crw-5km-daily-compact.yaml           # once, after the backfill
 kubectl apply -f k8s/daily/crw-5km-daily-cronjob.yaml
 ```
 
-After editing `update-daily.sh` or `cog-assets.py` (from `k8s/daily/`), regenerate `crw-5km-daily-script.yaml` with the command in its header.
+No manifest in any tier mounts a ConfigMap: each fetches the scripts from GitHub at the commit in its `REPO_SRC`. After editing a script, push, set `REPO_SRC` to that commit in the tier's three manifests, and apply the CronJob again.
 
 ### Out-of-range pixels
 
@@ -100,6 +98,8 @@ The daily and monthly keys and hrefs stay fixed as the series rolls forward (the
 
 `raster:bands` was measured from the published COGs on 2026-11-02 with `gdalinfo` and `gdallocationinfo`: SST, SSTA, HotSpot and DHW are Int16, scale 0.01, nodata -32768; both BAA products are Byte, nodata 251. Land (38N 98W), the Antarctic interior (85S) and Arctic sea ice (89N) read as nodata in both families; open ocean at 0N 150W read 377 (3.77 °C SSTA) and BAA 4 on 2026-11-01. BAA assets carry `classification:classes` parsed from the hex column's level list; levels 0–4 use Coral Reef Watch's map colours, and levels 5–7 (the five-level annual product) extend the ramp.
 
+Every single-file asset, thumbnails included, carries `file:size` and `file:checksum`, computed from the stored bytes on every run (#1058). The script reads each file once: about 13 MB a product in the daily and monthly tiers, and every year's COG in the annual tier. `cog-assets.py <bucket> crw-5km-daily files ne-pacific-blob` does the same for the blob table, right after its file is rewritten.
+
 `DRY_RUN=1 OUT_DIR=<dir> python3 k8s/cog-assets.py public-coral-reef-watch <prefix> <tier> <products...>` writes the collections locally without uploading or copying anything, for `scripts/verify-stac.py --no-data`.
 
 ## Monthly tier (`crw-5km-monthly/<product>`)
@@ -107,7 +107,6 @@ The daily and monthly keys and hrefs stay fixed as the series rolls forward (the
 | file | what it is |
 |---|---|
 | `k8s/monthly/update-monthly.sh` | the whole monthly pipeline for a month range |
-| `k8s/monthly/crw-5km-monthly-script.yaml` | the script as a ConfigMap (regenerate after editing it) |
 | `k8s/monthly/crw-5km-monthly-cronjob.yaml` | 19:00 UTC on the 2nd and 5th: last 3 months, yearly compaction |
 | `k8s/monthly/crw-5km-monthly-backfill.yaml` | one-off fill from 1985-01, one product-year per index, 420 indexes (`COMPACT=0`) |
 | `k8s/monthly/crw-5km-monthly-compact.yaml` | one-off first compaction after the backfill, 8 cell shards per product |
@@ -134,7 +133,6 @@ public-coral-reef-watch/
 ### Deploy
 
 ```bash
-kubectl apply -f k8s/monthly/crw-5km-monthly-script.yaml
 kubectl apply -f k8s/monthly/crw-5km-monthly-backfill.yaml      # once
 kubectl apply -f k8s/monthly/crw-5km-monthly-compact.yaml       # once, after the backfill
 kubectl apply -f k8s/monthly/crw-5km-monthly-cronjob.yaml
@@ -172,4 +170,3 @@ kubectl apply -f k8s/annual/crw-5km-annual-compact.yaml         # once, after th
 kubectl apply -f k8s/annual/crw-5km-annual-cronjob.yaml
 ```
 
-The annual manifests mount no ConfigMap: each fetches the scripts from GitHub at the commit in its `REPO_SRC`. After editing a script, push, set `REPO_SRC` to that commit in all three, and apply the CronJob again.
