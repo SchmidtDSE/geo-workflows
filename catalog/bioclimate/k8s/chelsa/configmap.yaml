@@ -923,7 +923,7 @@ data:
         return {
             "restartPolicy": "Never", "terminationGracePeriodSeconds": 30,
             "containers": [{
-                "name": "task", "image": "ghcr.io/schmidtdse/hexbuild:latest",
+                "name": "task", "image": "ghcr.io/boettiger-lab/datasets:latest",
                 "imagePullPolicy": "Always", "env": env, "command": ["bash", "-c", script],
                 "volumeMounts": [
                     {"name": "rclone-config", "mountPath": "/root/.config/rclone", "readOnly": True},
@@ -1090,7 +1090,7 @@ data:
             "terminationGracePeriodSeconds": 30,
             "containers": [{
                 "name": "hex",
-                "image": "ghcr.io/schmidtdse/hexbuild:latest",
+                "image": "ghcr.io/boettiger-lab/datasets:latest",
                 "imagePullPolicy": "Always",
                 "env": [
                     {"name": "AWS_ACCESS_KEY_ID", "valueFrom": {"secretKeyRef": {"name": "aws", "key": "AWS_ACCESS_KEY_ID"}}},
@@ -1294,7 +1294,7 @@ data:
             "terminationGracePeriodSeconds": 30,
             "containers": [{
                 "name": "join",
-                "image": "ghcr.io/schmidtdse/hexbuild:latest",
+                "image": "ghcr.io/boettiger-lab/datasets:latest",
                 "imagePullPolicy": "Always",
                 "env": [
                     {"name": "AWS_ACCESS_KEY_ID", "valueFrom": {"secretKeyRef": {"name": "aws", "key": "AWS_ACCESS_KEY_ID"}}},

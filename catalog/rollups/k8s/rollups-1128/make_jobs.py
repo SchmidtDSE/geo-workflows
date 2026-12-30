@@ -50,7 +50,7 @@ spec:
             - {{matchExpressions: [{{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}}]}}
       containers:
       - name: rollup
-        image: ghcr.io/schmidtdse/hexbuild:latest
+        image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         command: [python3, /script/rollup.py, {name}]
         env:
