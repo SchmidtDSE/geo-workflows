@@ -2,7 +2,7 @@
 # cirrus's public handoff into repository-locations/chunks/, where the repartition reads them, after
 # checking each sha256. A chunk also built on NRP is the same file, so a second copy changes nothing.
 # The source is read anonymously, so no cirrus key is on NRP.
-# -2: the second pass, after armada-cirrus-hex-3.yaml.
+# -2-2: the second pass, after armada-cirrus-hex-3.yaml (the doubled suffix is an editing slip).
 apiVersion: batch/v1
 kind: Job
 metadata:
