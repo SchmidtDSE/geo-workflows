@@ -2,9 +2,11 @@
 # repository-tracks-pmtiles-overview-copy has put it on NRP; only the queue's key can delete there (#1223).
 # -2, the rebuild: also empties the tracks handoff (armada-cirrus-tracks-convert.yaml) once
 # repository-tracks-cirrus-copy has put it on NRP, keeping the run logs.
+# -3: also the PMTiles parts and merged tiles built on cirrus (armada-cirrus-pmtiles-parts.yaml,
+# armada-cirrus-pmtiles-merge.yaml), after their NRP copies.
 # Submit: armadactl -c cirrus submit armada-cirrus-handoff-cleanup.yaml
 queue: cboettig
-jobSetId: movebank-mdr-1223-handoff-cleanup-2
+jobSetId: movebank-mdr-1223-handoff-cleanup-3
 jobs:
 - namespace: armada-jobs
   priority: 1
@@ -23,7 +25,7 @@ jobs:
       - -c
       - |
         set -eo pipefail
-        for d in movebank-mdr-1223 movebank-mdr-1223-tracks; do
+        for d in movebank-mdr-1223 movebank-mdr-1223-tracks movebank-mdr-1223-parts movebank-mdr-1223-tracks-pmtiles; do
           rclone delete rustfs:public-armada/cboettig/$d/ --exclude "logs/**"
           rclone lsf -R rustfs:public-armada/cboettig/$d/ || true
         done
