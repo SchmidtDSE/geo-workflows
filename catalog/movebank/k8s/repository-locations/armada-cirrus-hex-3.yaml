@@ -1,0 +1,769 @@
+# HAND-ROLLED (#1223): hex chunks of repository-locations.parquet on cirrus Armada, which cng-datasets
+# cannot target for a step. On NRP each chunk is one pod of about 95 minutes, and at opportunistic
+# priority about a third of them were preempted partway (repository-locations-hex-fill-2), while at
+# default priority no request fits the run (OOM at 2Gi writing the chunk; under 40% of 4Gi early on).
+# Each job runs `cng-datasets vector` on its chunks exactly as the NRP jobs do, reading the published
+# GeoParquet anonymously over HTTPS and writing the chunk files to cirrus's public handoff bucket;
+# repository-locations-hex-cirrus-copy.yaml copies them into repository-locations/chunks/ on NRP.
+# Logs go to the public handoff (logs/). Edit CHUNKS and jobSetId per submit.
+# Generated from armada-cirrus-hex.yaml: -3 is the 13 chunks that were running on NRP when -2 was
+# split off and had still not finished there at 07:53 UTC (repeated preemption); a chunk done on both
+# is the same file.
+# Submit: armadactl -c cirrus submit armada-cirrus-hex.yaml
+queue: cboettig
+jobSetId: movebank-mdr-1223-hex-3
+jobs:
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "18"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "29"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "52"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "64"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "67"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "79"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "82"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "102"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "109"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "110"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "111"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "112"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: CHUNKS, value: "121"}
+      - {name: TMPDIR, value: /work}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 6GiB}
+      - {name: CNG_POD_CPU, value: "2"}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-hex
+        mkdir -p /work/out && cd /work
+        L=hex-$(echo $CHUNKS | tr ' ' '-')-$(date +%Y%m%dT%H%M%S)
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/$L/ || true' EXIT
+        echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        for CHUNK in $CHUNKS; do
+          echo "chunk $CHUNK"
+          # The rustfs key is for the handoff only: the hex reads NRP anonymously.
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL \
+            AWS_S3_ENDPOINT=s3-west.nrp-nautilus.io AWS_HTTPS=true AWS_VIRTUAL_HOSTING=FALSE \
+            cng-datasets vector --input https://s3-west.nrp-nautilus.io/public-movebank/repository-locations.parquet \
+              --output /work/out --chunk-id $CHUNK --chunk-size 2500000 --intermediate-chunk-size 10 \
+              --resolution 10 --parent-resolutions 9,8,0
+          (cd /work/out && sha256sum chunk_$(printf %06d $CHUNK).parquet > chunk_$(printf %06d $CHUNK).parquet.sha256)
+          rclone copy /work/out/ rustfs:public-armada/cboettig/$P/chunks/ --exclude '_manifest/**'
+          date -u
+        done
+        ls -la /work/out; echo DONE
+      resources:
+        requests: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "2", memory: 8Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 50Gi}}

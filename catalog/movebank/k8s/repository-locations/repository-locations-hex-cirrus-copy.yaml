@@ -1,0 +1,57 @@
+# HAND-ROLLED (#1223): copies the hex chunk files built on cirrus (armada-cirrus-hex.yaml, -2) from
+# cirrus's public handoff into repository-locations/chunks/, where the repartition reads them, after
+# checking each sha256. A chunk also built on NRP is the same file, so a second copy changes nothing.
+# The source is read anonymously, so no cirrus key is on NRP.
+# -2-2: the second pass, after armada-cirrus-hex-3.yaml (the doubled suffix is an editing slip).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: repository-locations-hex-cirrus-copy-2-2
+  namespace: geo-workflows
+  labels:
+    k8s-app: repository-locations-hex-cirrus-copy-2
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 4
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  activeDeadlineSeconds: 7200
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        k8s-app: repository-locations-hex-cirrus-copy-2
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: copy
+        image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -eo pipefail
+          SRC=":s3,provider=Other,endpoint='https://s3.carlboettiger.info':public-armada/cboettig/movebank-mdr-1223-hex/chunks"
+          rclone copy "$SRC" /tmp/in/ --retries 10
+          cd /tmp/in && n=0
+          for s in chunk_*.parquet.sha256; do sha256sum -c "$s"; n=$((n+1)); done
+          echo "$n chunks checked"
+          rclone copy /tmp/in/ nrp:public-movebank/repository-locations/chunks/ --include 'chunk_*.parquet' --retries 10
+          rclone lsf nrp:public-movebank/repository-locations/chunks/ --include 'chunk_*.parquet' | wc -l
+        resources:
+          requests: {cpu: "1", memory: 2Gi, ephemeral-storage: 10Gi}
+          limits: {cpu: "1", memory: 2Gi, ephemeral-storage: 10Gi}
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config

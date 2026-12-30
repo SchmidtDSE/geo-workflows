@@ -1,0 +1,37 @@
+# HAND-ROLLED (#1223): removes the 192 hex chunks and their _manifest/ from
+# public-movebank/repository-locations/chunks/ now that the repartitioned hex is live and verified.
+# Carl asked for this deletion on 2026-12-30. Small, at default priority.
+#   kubectl apply -n geo-workflows -f catalog/movebank/k8s/repository-locations/repository-locations-chunks-cleanup.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: repository-locations-chunks-cleanup
+  namespace: geo-workflows
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 10800
+  template:
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1200
+      automountServiceAccountToken: false
+      containers:
+      - name: cleanup
+        image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          n=$(rclone lsf -R --files-only nrp:public-movebank/repository-locations/hex/ | grep -c 'data_0.parquet$')
+          echo "$n hex partitions"; [ "$n" = 122 ]
+          rclone delete nrp:public-movebank/repository-locations/chunks/ --retries 5
+          rclone rmdirs nrp:public-movebank/repository-locations/chunks/ || true
+          echo "left: $(rclone lsf -R --files-only nrp:public-movebank/repository-locations/chunks/ 2>/dev/null | wc -l)"
+        resources:
+          requests: {cpu: '1', memory: 1Gi}
+          limits:   {cpu: '1', memory: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

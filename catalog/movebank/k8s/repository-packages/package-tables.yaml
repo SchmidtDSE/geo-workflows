@@ -12,11 +12,12 @@
 # To run chosen packages, rename the job, set completions to their count and add
 #   {name: INDEXES, value: "<manifest positions>"} to the env.
 # Renamed -2: the first run typed text with leading zeros ("0012") as DOUBLE and was suspended after
-# 70 packages; FORCE rebuilds them.
+# 70 packages; FORCE rebuilds them. Renamed -3: DuckDB casts "17_07" to DOUBLE (1707), and an
+# identifier typed DOUBLE loses its text ("1.10" as 1.1); -3 rebuilds every package with the stricter check.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: mdr-package-tables-2
+  name: mdr-package-tables-3
   namespace: geo-workflows
   labels: {k8s-app: mdr-package-tables}
 spec:
@@ -41,10 +42,10 @@ spec:
       - name: tables
         image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
         env:
-        - {name: SHA, value: 40f7d1c36dc51050a874ba45e825a9b9790c7e8a}
+        - {name: SHA, value: 1920fc12ee03d722967ce3ac2deed835f0162402}
         - {name: DUCKDB_MEMORY_LIMIT, value: 4GB}
         - {name: WORK, value: /tmp/pkg}
-        # FORCE: rebuild packages written by the test runs and the suspended first run.
+        # FORCE: rebuild every package (see -3 above).
         - {name: FORCE, value: "1"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}

@@ -687,6 +687,7 @@ open gaps that legitimately force a hand edit today:
 | profiles cannot set https, mark a bucket private (drop setup-bucket), add a nodeSelector, or redirect the `s3://` → `s3-west.nrp-nautilus.io` rewrites; convert has no ephemeral-storage flag; Armada keeps the k8s `--max-completions 200` default and emits one full pod spec per index; the banner drops most flags | datasets#373 |
 | PMTiles `TIPPECANOE_MAX_THREADS` aborts on ≥256-CPU nodes | datasets#273 |
 | the generated `<name>-yamls` ConfigMap has no ownerReference, so it outlives its Job (apply it with `scripts/job-configmap.py`) | datasets#390 |
+| opportunistic jobs keep a required non-GPU node affinity, shutting them out of GPU nodes' idle CPU (remove it by hand) | datasets#421 |
 
 No longer gaps — use the flag, not a hand edit: `--convert-memory` (#275), `--namespace` (#190), `--h0-cells`/`--h0-subset`
 (#191, #213), `--hex-retries`/`--max-failed-indexes` and default priority (#201). cng-datasets emits no

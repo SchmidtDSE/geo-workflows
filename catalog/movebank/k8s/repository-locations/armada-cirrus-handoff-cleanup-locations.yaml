@@ -1,0 +1,28 @@
+# HAND-ROLLED: removes the merged locations handoff copy from cirrus's public-armada bucket once
+# repository-locations-cirrus-copy has put it on NRP; only the queue's key can delete there (#1223).
+# Submit: armadactl -c cirrus submit armada-cirrus-handoff-cleanup-locations.yaml
+queue: cboettig
+jobSetId: movebank-mdr-1223-locations-handoff-cleanup
+jobs:
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/arch: amd64
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        rclone delete rustfs:public-armada/cboettig/movebank-mdr-1223-locations/ --exclude "logs/**"
+        rclone lsf -R rustfs:public-armada/cboettig/movebank-mdr-1223-locations/ || true
+      resources:
+        requests: {cpu: "1", memory: 1Gi}
+        limits: {cpu: "1", memory: 1Gi}

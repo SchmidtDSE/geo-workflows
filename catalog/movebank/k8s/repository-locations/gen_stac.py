@@ -144,6 +144,9 @@ def main(work, out):
         con.sql(f"""CREATE SECRET nrp (TYPE s3, KEY_ID '{os.environ["AWS_ACCESS_KEY_ID"]}',
             SECRET '{os.environ["AWS_SECRET_ACCESS_KEY"]}', ENDPOINT 'rook-ceph-rgw-nautiluss3.rook',
             USE_SSL false, URL_STYLE 'path')""")
+    elif "S3_PUBLIC_ENDPOINT" in os.environ:  # off NRP (cirrus): the bucket is public, read it anonymously
+        con.sql(f"""CREATE SECRET nrp (TYPE s3, KEY_ID '', SECRET '', ENDPOINT '{os.environ["S3_PUBLIC_ENDPOINT"]}',
+            USE_SSL true, URL_STYLE 'path')""")
     q = lambda s: con.sql(s).fetchall()
 
     pts = f"read_parquet('{S3}/{DS}.parquet')"

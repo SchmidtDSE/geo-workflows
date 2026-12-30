@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Merge the staged Movebank Data Repository location rows into one table (#1223).
+"""Merge the Movebank Data Repository location rows into one table (#1223).
 
 Usage: merge.py MANIFEST.json OUT.parquet
 
-Reads every s3://public-movebank/raw/mdr/<key>/parts/*.parquet written by stage_extract.py over the
-internal endpoint, adds each package's DOI, title, citation and licence from the manifest, and
+Reads every package's published location table, s3://public-movebank/repository-packages/<key>/
+locations.parquet (written by repository-packages/package_tables.py), over the internal endpoint,
+keeps the columns common to every study under the combined table's names, parsed as staging parsed
+them (timestamp, visible and event-id with TRY_CAST, identifiers as text), adds each package's DOI, title, citation and licence from the manifest, and
 writes one GeoParquet, grouped by package in file order, with a point geometry (geom) beside the
 longitude and latitude columns.
 cng-datasets then builds the GeoParquet and hex from it.
@@ -39,33 +41,48 @@ def main(manifest, out):
     con = duckdb.connect()
     con.execute(f"SET memory_limit='{os.environ.get('DUCKDB_MEMORY_LIMIT', '12GB')}'")
     con.execute(f"SET temp_directory='{os.environ.get('DUCKDB_TEMP', '/tmp/duck')}'")
+    if os.environ.get("DUCKDB_THREADS"):  # DuckDB sizes itself to the node's cores, not the pod's
+        con.execute(f"SET threads={int(os.environ['DUCKDB_THREADS'])}")
     # No global sort: sorting ~490 million rows with their geometry outgrew a 16 GiB pod. Rows
     # keep the order of the part files (grouped by package, then in each file's own order).
     con.execute("SET preserve_insertion_order=true")
     con.execute("INSTALL spatial; LOAD spatial")
-    if "AWS_ACCESS_KEY_ID" in os.environ:
+    if os.environ.get("MDR_S3_PUBLIC"):  # off NRP (cirrus): read the public bucket anonymously over HTTPS
+        con.execute(f"""CREATE SECRET nrp_public (TYPE s3, PROVIDER config, ENDPOINT '{os.environ["MDR_S3_PUBLIC"]}',
+            USE_SSL true, URL_STYLE 'path', SCOPE 's3://public-movebank')""")
+    elif "AWS_ACCESS_KEY_ID" in os.environ:
         con.execute(f"""CREATE SECRET nrp (TYPE s3, KEY_ID '{os.environ["AWS_ACCESS_KEY_ID"]}',
             SECRET '{os.environ["AWS_SECRET_ACCESS_KEY"]}', ENDPOINT 'rook-ceph-rgw-nautiluss3.rook',
             USE_SSL false, URL_STYLE 'path')""")
     json.dump(pk, open("/tmp/packages.json", "w"))
     con.execute("CREATE TABLE packages AS SELECT * FROM read_json('/tmp/packages.json')")
 
-    glob = os.environ.get("MDR_PARTS", "s3://public-movebank/raw/mdr/*/parts/*.parquet")
+    glob = os.environ.get("MDR_TABLES", "s3://public-movebank/repository-packages/*/locations.parquet")
     src = f"read_parquet('{glob}', filename=true, union_by_name=true)"
-    con.execute(f"CREATE VIEW parts AS SELECT *, regexp_extract(filename, 'raw/mdr/([^/]+)/parts/', 1) AS package FROM {src}")
-    n_all, n_bad = con.execute("""SELECT count(*), count(*) FILTER (WHERE abs(location_long) > 180
-        OR abs(location_lat) > 90) FROM parts""").fetchone()
+    cols = {r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {src}").fetchall()}
+    col = lambda c: f'"{c}"' if c in cols else "NULL"  # a column no package has
+    con.execute(f"""CREATE VIEW parts AS SELECT *,
+        regexp_extract(filename, 'repository-packages/([^/]+)/locations', 1) AS package FROM {src}""")
+    n_all, n_bad = con.execute("""SELECT count(*), count(*) FILTER (WHERE NOT (abs("location-long") <= 180
+        AND abs("location-lat") <= 90)) FROM parts""").fetchone()
     print(f"rows {n_all:,}; outside the coordinate range, left out: {n_bad:,}")
 
+    # study_id comes from the manifest, as in staging: a package with no single study id has none.
     con.execute(f"""COPY (
-        SELECT r.package, k.package_doi, k.package_title, k.license, r.study_id,
-               coalesce(r.study_name, k.package_title) AS study_name,
-               r.individual_local_identifier, r.tag_local_identifier, r.individual_taxon_canonical_name,
-               nullif(trim(r.sensor_type, '"'), '') AS sensor_type,
-               r.timestamp, r.location_long, r.location_lat, r.visible, r.event_id, r.source_file,
-               ST_Point(r.location_long, r.location_lat) AS geom
+        SELECT r.package, k.package_doi, k.package_title, k.license,
+               TRY_CAST(k.package_study_id AS BIGINT) AS study_id,
+               coalesce(CAST({col('study-name')} AS VARCHAR), k.package_title) AS study_name,
+               CAST({col('individual-local-identifier')} AS VARCHAR) AS individual_local_identifier,
+               CAST({col('tag-local-identifier')} AS VARCHAR) AS tag_local_identifier,
+               CAST({col('individual-taxon-canonical-name')} AS VARCHAR) AS individual_taxon_canonical_name,
+               nullif(trim(CAST({col('sensor-type')} AS VARCHAR), '"'), '') AS sensor_type,
+               TRY_CAST(CAST({col('timestamp')} AS VARCHAR) AS TIMESTAMP) AS timestamp,
+               "location-long" AS location_long, "location-lat" AS location_lat,
+               TRY_CAST(CAST({col('visible')} AS VARCHAR) AS BOOLEAN) AS visible,
+               TRY_CAST({col('event-id')} AS BIGINT) AS event_id, r.source_file,
+               ST_Point("location-long", "location-lat") AS geom
         FROM parts r JOIN packages k USING (package)
-        WHERE abs(r.location_long) <= 180 AND abs(r.location_lat) <= 90
+        WHERE abs("location-long") <= 180 AND abs("location-lat") <= 90
     ) TO '{out}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 1000000)""")
 
     s = con.execute(f"""SELECT count(*), count(DISTINCT package), count(DISTINCT (package, individual_local_identifier)),

@@ -1,13 +1,17 @@
-# HAND-ROLLED (#1223): merges the per-package location parts that stage.yaml wrote into one table,
-# s3://public-movebank/raw/mdr/locations.parquet, grouped by package (merge.py).
+# HAND-ROLLED (#1223): merges the per-package location tables (repository-packages/package-tables.yaml)
+# into one table, s3://public-movebank/raw/mdr/locations.parquet, grouped by package (merge.py).
+# Renamed -4: it read stage.yaml's parts until the per-package tables showed that staging missed or
+# doubled three packages' files (move.258, move.377, move.1394); it now reads the per-package tables.
+# The _TABLES check passes on an earlier run's markers too: apply it only once package-tables has completed.
+# -5: -4 compared _TABLES with the manifest's 449 packages, but packages with no locations write none.
 # It is an intermediate under raw/: cng-datasets builds the published GeoParquet and hex from it.
 # ephemeral-storage 100Gi (above the 50Gi default): the output (tens of GB) is written locally
 # before upload, and DuckDB may spill beside it.
-#   kubectl apply -f merge.yaml   (after stage.yaml has finished)
+#   kubectl apply -f merge.yaml   (after package-tables.yaml has finished)
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: mdr-merge-3
+  name: mdr-merge-5
   namespace: geo-workflows
   labels: {k8s-app: mdr-merge}
 spec:
@@ -26,10 +30,9 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: merge
-        image: ghcr.io/boettiger-lab/datasets:latest
-        imagePullPolicy: Always
+        image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
         env:
-        - {name: SHA, value: 0c2bdf7bb7c0d3e0807d1328fa07d54183a426b3}
+        - {name: SHA, value: 8b3f25066259ebcbff4f8be7ab5f11049c22b805}
         - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
         - {name: DUCKDB_TEMP, value: /tmp/duck}
         - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
@@ -44,10 +47,11 @@ spec:
           mkdir -p /tmp/s /tmp/duck && cd /tmp/s
           curl -fsSL -o merge.py "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/catalog/movebank/k8s/mdr-1223/merge.py"
           rclone copyto nrp:public-movebank/raw/mdr/manifest.json manifest.json --retries 10
-          # Every package must be staged first.
-          N=$(python3 -I -c "import json;print(len(json.load(open('manifest.json'))['packages']))")
-          D=$(rclone lsf -R --files-only nrp:public-movebank/raw/mdr | grep -c '^[^/]*/_DONE$' || true)
-          echo "packages $N, staged $D"; [ "$N" = "$D" ]
+          # Every package with location records must have its tables built (_TABLES), and only those
+          # packages have a locations.parquet; the 16 packages with none write no _TABLES.
+          D=$(rclone lsf -R --files-only nrp:public-movebank/raw/mdr | grep -c '^[^/]*/_TABLES$' || true)
+          L=$(rclone lsf -R --files-only nrp:public-movebank/repository-packages | grep -c '^[^/]*/locations.parquet$' || true)
+          echo "tables built $D, location tables $L"; [ "$D" = "$L" ] && [ "$L" -gt 0 ]
           python3 -I merge.py manifest.json /tmp/s/locations.parquet
           rclone copyto /tmp/s/locations.parquet nrp:public-movebank/raw/mdr/locations.parquet --retries 10
           rclone lsl nrp:public-movebank/raw/mdr/locations.parquet

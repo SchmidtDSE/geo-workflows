@@ -1,0 +1,100 @@
+# HAND-ROLLED (#1223): the heavy half of repository-locations-publish-stac on cirrus Armada, because
+# STAC-PUBLISH-GUARD: not needed: writes no STAC node to NRP; it hands an archive to the cirrus handoff, and repository-locations-publish-stac.yaml runs the guard before each upload.
+# NRP preempted both pods of publish-stac-8 (4 CPU, 24Gi, opportunistic) and it never ran. It reads
+# public-movebank anonymously, simplifies the tracks, draws the style and thumbnail, runs gen_stac.py,
+# and writes the outputs as out.tar.gz with its sha256 to cirrus's public handoff. It prints the
+# collection between BEGIN/END markers in its log for scripts/verify-stac.py --no-data. The upload
+# stays on NRP (repository-locations-publish-stac.yaml -9), which holds the only write key.
+# Submit: armadactl -c cirrus submit armada-cirrus-publish-prep.yaml
+queue: cboettig
+jobSetId: movebank-mdr-1223-publish-prep-1
+jobs:
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: SHA, value: 3a8be3d1361bc0a1f5cde08dcd8021cf2deb2823}
+      - {name: TMPDIR, value: /tmp}
+      - {name: DUCKDB_MEMORY_LIMIT, value: 24GB}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-publish
+        B=public-movebank; DS=repository-locations; TR=repository-tracks
+        PUB=https://s3-west.nrp-nautilus.io/$B
+        RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+        mkdir -p /work/w /work/out /tmp/duck && cd /work/w
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/prep-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        df -h /work /tmp; echo "node $NODE_NAME"; grep -m1 'model name' /proc/cpuinfo; date -u
+        curl -fsSL "$RAW/catalog/movebank/k8s/repository-locations/gen_stac.py" -o gen_stac.py
+        curl -fsSL "$RAW/catalog/movebank/k8s/repository-locations/draw_thumbnail.py" -o draw_thumbnail.py
+        curl -fsSL "$PUB/raw/mdr/manifest.json" -o manifest.json
+        for f in $DS.checksums.json $TR.checksums.json catalog.json README.md; do curl -fsSL "$PUB/$f" -o $f; done
+        ANON="env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_ENDPOINT_URL -u AWS_REGION S3_PUBLIC_ENDPOINT=s3-west.nrp-nautilus.io"
+
+        $ANON python3 - <<'PY'
+        import os, duckdb
+        c = duckdb.connect()
+        c.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs; SET threads=8; SET preserve_insertion_order=false; SET temp_directory='/tmp/duck'")
+        c.execute(f"SET memory_limit='{os.environ['DUCKDB_MEMORY_LIMIT']}'")
+        c.execute("CREATE SECRET nrp (TYPE s3, KEY_ID '', SECRET '', ENDPOINT 's3-west.nrp-nautilus.io', USE_SSL true, URL_STYLE 'path')")
+        c.execute("""COPY (SELECT * EXCLUDE (geom, bbox), ST_Simplify(geom, 0.01) AS geom
+                          FROM read_parquet('s3://public-movebank/repository-tracks.parquet'))
+                     TO 'tracks-simple.parquet' (FORMAT parquet, COMPRESSION zstd)""")
+        print(c.execute("SELECT count(*), sum(ST_NPoints(geom)) FROM 'tracks-simple.parquet'").fetchall())
+        c.execute("""COPY (SELECT sensor_types, ST_Simplify(geom, 0.05) AS geom FROM 'tracks-simple.parquet')
+                     TO 'tracks-thumb.parquet' (FORMAT parquet)""")
+        print(c.execute("SELECT count(*), sum(ST_NPoints(geom)) FROM 'tracks-thumb.parquet'").fetchall())
+        PY
+        date -u
+
+        $ANON cng-datasets style "$PUB/$TR.pmtiles" \
+          --parquet tracks-simple.parquet --output style.json \
+          --column sensor_types --kind categorical \
+          --colors '{"gps": "#2166ac", "argos-doppler-shift": "#d6604d", "argos-doppler-shift, gps": "#f4a582", "solar-geolocator": "#1b7837", "radio-transmitter": "#762a83"}' \
+          --labels '{"gps": "GPS", "argos-doppler-shift": "Argos satellite", "argos-doppler-shift, gps": "Argos and GPS", "solar-geolocator": "Light-level geolocator", "radio-transmitter": "Radio telemetry"}' \
+          --title "Movebank animal tracks" --label "tracking sensor" \
+          --why "The sensor decides how far apart and how precise the fixes are, so it tells a reader how to read a line: GPS tracks follow the animal closely, while Argos and geolocator tracks join fixes that can be tens to hundreds of kilometres off." \
+          --tooltip individual_local_identifier,individual_taxon_canonical_name,study_name,first_timestamp,last_timestamp,n_locations
+        python3 draw_thumbnail.py style.json tracks-thumb.parquet thumbnail.png
+        rm tracks-simple.parquet tracks-thumb.parquet
+        $ANON python3 gen_stac.py /work/w /work/out
+        date -u
+        find /work/out -type f | sort
+        for f in $DS/collection.json catalog.json README.md $DS/README.md $DS/styles/$TR-sensor.json; do
+          echo "BEGIN $f"; cat "/work/out/$f"; echo "END $f"
+        done
+        cd /work && tar czf out.tar.gz -C /work/out . && sha256sum out.tar.gz > out.tar.gz.sha256 && cat out.tar.gz.sha256
+        rclone copy /work/out.tar.gz rustfs:public-armada/cboettig/$P/
+        rclone copy /work/out.tar.gz.sha256 rustfs:public-armada/cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "8", memory: 32Gi, ephemeral-storage: 10Gi}
+        limits: {cpu: "8", memory: 32Gi, ephemeral-storage: 10Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+      - {name: work, mountPath: /tmp, subPath: tmp}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 100Gi}}

@@ -9,10 +9,11 @@
 # gen_stac.py reads only small JSON, so its output was checked before this run by running it on the
 # same inputs and scripts/verify-stac.py --no-data on every collection. DRY_RUN=1 uploads nothing.
 #   kubectl apply -n geo-workflows -f catalog/movebank/k8s/repository-packages/publish-stac.yaml
+# Renamed -2: republishes after mdr-package-tables-3 retyped the identifier columns.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-packages-publish-stac
+  name: repository-packages-publish-stac-2
   namespace: geo-workflows
   labels: {k8s-app: repository-packages-publish-stac}
 spec:

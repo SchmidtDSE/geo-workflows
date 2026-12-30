@@ -1,0 +1,54 @@
+# HAND-ROLLED (#1223): copies repository-tracks.parquet, built and converted on cirrus
+# (armada-cirrus-tracks-convert.yaml), from cirrus's public handoff bucket into place on NRP after
+# checking its sha256. The source is read anonymously, so no cirrus key is on NRP. ephemeral-storage
+# 20Gi holds the file (about 4.3 GB) while it is checked and uploaded.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: repository-tracks-cirrus-copy
+  namespace: geo-workflows
+  labels:
+    k8s-app: repository-tracks-cirrus-copy
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 4
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  activeDeadlineSeconds: 7200
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        k8s-app: repository-tracks-cirrus-copy
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: copy
+        image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -eo pipefail
+          SRC=":s3,provider=Other,endpoint='https://s3.carlboettiger.info':public-armada/cboettig/movebank-mdr-1223-tracks"
+          rclone copy "$SRC" /tmp/in/ --exclude 'logs/**' --retries 10
+          cd /tmp/in && sha256sum -c repository-tracks.parquet.sha256 && echo "features $(cat features.txt)"
+          rclone copyto /tmp/in/repository-tracks.parquet nrp:public-movebank/repository-tracks.parquet --retries 10
+          rclone lsl nrp:public-movebank/repository-tracks.parquet
+        resources:
+          requests: {cpu: "1", memory: 2Gi, ephemeral-storage: 20Gi}
+          limits: {cpu: "1", memory: 2Gi, ephemeral-storage: 20Gi}
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config

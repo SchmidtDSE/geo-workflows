@@ -2,7 +2,7 @@
 # location GeoParquet, s3://public-movebank/repository-locations.parquet, and writes
 # s3://public-movebank/raw/mdr/tracks.parquet, the input cng-datasets converts and tiles as
 # repository-tracks. cng-datasets has no points-to-tracks step.
-# Opportunistic and resumable: each finished package is copied to raw/mdr/tracks-parts-v2/ and is
+# Opportunistic and resumable: each finished package is copied to raw/mdr/tracks-parts-v3/ and is
 # skipped when a preempted pod restarts.
 # ephemeral-storage 100Gi (above the 50Gi default): the 18 GB source is localized, the parts and
 # the combined output are written beside it, and DuckDB spills there.
@@ -10,7 +10,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: mdr-tracks-6
+  name: mdr-tracks-7
   namespace: geo-workflows
   labels: {k8s-app: mdr-tracks}
 spec:
@@ -35,7 +35,7 @@ spec:
         - {name: SHA, value: 0bc19fe8597a94e1788373b2a28b84b108a3f7da}
         - {name: DUCKDB_MEMORY_LIMIT, value: 12GB}
         - {name: DUCKDB_TEMP, value: /tmp/duck}
-        - {name: PARTS_REMOTE, value: "nrp:public-movebank/raw/mdr/tracks-parts-v2"}
+        - {name: PARTS_REMOTE, value: "nrp:public-movebank/raw/mdr/tracks-parts-v3"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         command:

@@ -1,10 +1,11 @@
 # DEVIATION from generated output (#1223): renamed -2 because the first run (from a tracks file that still had
 # no-movement pieces) holds the name. --no-tile-size-limit: one zoom-11 tile of a dense track is 597 KB, over
 # tippecanoe's 500 KB default, and dropping cannot shrink it further (part 2 failed with Error 100).
+# -3: the rebuild from the per-package tables (#1223).
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-tracks-pmtiles-parts-2
+  name: repository-tracks-pmtiles-parts-3
   namespace: geo-workflows
   labels:
     k8s-app: repository-tracks-pmtiles-parts

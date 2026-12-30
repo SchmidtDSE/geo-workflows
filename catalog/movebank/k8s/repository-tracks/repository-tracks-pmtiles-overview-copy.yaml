@@ -4,7 +4,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-tracks-pmtiles-overview-copy
+  name: repository-tracks-pmtiles-overview-copy-2
   namespace: geo-workflows
   labels:
     k8s-app: repository-tracks-pmtiles-overview-copy

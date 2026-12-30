@@ -163,6 +163,9 @@ def lit(s):
     return "'" + s.replace("'", "''") + "'"
 
 
+IDENTIFIER = re.compile(r"(identifier|[-_:]id)$", re.I)
+
+
 class Package:
     def __init__(self, key, d):
         self.key, self.d = key, d
@@ -237,9 +240,11 @@ class Package:
                 f"count({v}) AS n{i}",
                 f"count(*) FILTER (WHERE {v} IS NOT NULL AND (TRY_CAST({v} AS BIGINT) IS NULL "
                 f"OR CAST(TRY_CAST({v} AS BIGINT) AS VARCHAR) <> {v})) AS i{i}",
-                # a leading zero ("0012") would be lost as a number: such a column stays text
+                # A plain decimal only: DuckDB also casts "17_07" (as 1707), and a leading zero
+                # ("0012") would be lost as a number, so either keeps the column text.
                 f"count(*) FILTER (WHERE {v} IS NOT NULL AND (TRY_CAST({v} AS DOUBLE) IS NULL "
-                f"OR regexp_matches({v}, '^\\s*[+-]?0[0-9]'))) AS f{i}",
+                f"OR NOT regexp_full_match({v}, '\\s*[+-]?([1-9][0-9]*|0)?(\\.[0-9]+)?([eE][+-]?[0-9]+)?\\s*') "
+                f"OR NOT regexp_matches({v}, '[0-9]'))) AS f{i}",
                 f"count(*) FILTER (WHERE {v} IS NOT NULL AND lower({v}) NOT IN ('true', 'false')) AS b{i}",
                 f"count(*) FILTER (WHERE {v} IS NOT NULL AND TRY_CAST({v} AS TIMESTAMP) IS NULL) AS t{i}",
                 f"approx_count_distinct({v}) AS a{i}",
@@ -254,7 +259,8 @@ class Package:
                 out[c] = "VARCHAR"
             elif bad_i == 0:
                 out[c] = "BIGINT"
-            elif bad_f == 0:
+            elif bad_f == 0 and not IDENTIFIER.search(c):
+                # an identifier is text unless it is a whole number: "1.10" must not become 1.1
                 out[c] = "DOUBLE"
             elif bad_b == 0:
                 out[c] = "BOOLEAN"
