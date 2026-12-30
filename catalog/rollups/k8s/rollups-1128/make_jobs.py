@@ -42,12 +42,8 @@ spec:
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - {{matchExpressions: [{{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}}]}}
       containers:
       - name: rollup
         image: ghcr.io/boettiger-lab/datasets:latest

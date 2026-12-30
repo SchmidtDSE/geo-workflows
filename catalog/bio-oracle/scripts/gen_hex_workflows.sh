@@ -65,18 +65,30 @@ s = open(p).read()
 assert 'backoffLimit: 0' in s, f'{p}: expected backoffLimit: 0 to replace'
 s = s.replace('  backoffLimit: 0\n',
               '  backoffLimitPerIndex: 2\n  maxFailedIndexes: 0\n')
-# 3. keep pods off the known bad-egress hosts
-old = """              - key: feature.node.kubernetes.io/pci-10de.present
-                operator: NotIn"""
-new = """              - key: kubernetes.io/hostname
-                operator: NotIn
-                values:
-                - hpc-nrp-g1.nmsu.edu
-                - service-02.nrp.mghpcc.org
-              - key: feature.node.kubernetes.io/pci-10de.present
-                operator: NotIn"""
-assert old in s, f'{p}: expected nodeAffinity block'
-s = s.replace(old, new)
+# 3. keep pods off the known bad-egress hosts, as a required rule of its own. Since
+#    hexbuild 0.22.11 the generated GPU term is a preference (or absent), so the hosts
+#    cannot ride on it (#1262).
+import re
+assert 'requiredDuringSchedulingIgnoredDuringExecution' not in s, \
+    f'{p}: generator wrote a required node affinity; regenerate with hexbuild >= 0.22.11'
+hosts = """{i}  requiredDuringSchedulingIgnoredDuringExecution:
+{i}    nodeSelectorTerms:
+{i}    - matchExpressions:
+{i}      - key: kubernetes.io/hostname
+{i}        operator: NotIn
+{i}        values:
+{i}        - hpc-nrp-g1.nmsu.edu
+{i}        - service-02.nrp.mghpcc.org
+"""
+m = re.search(r'^( *)nodeAffinity:\n', s, re.M)
+if m:
+    s = s[:m.end()] + hosts.format(i=m.group(1)) + s[m.end():]
+else:
+    m = re.search(r'^( *)containers:\n', s, re.M)
+    assert m, f'{p}: no pod spec found'
+    i = m.group(1)
+    s = (s[:m.start()] + f"{i}affinity:\n{i}  nodeAffinity:\n" + hosts.format(i=i + '  ')
+         + s[m.start():])
 open(p, 'w').write(s)
 PY
 

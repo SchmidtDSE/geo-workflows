@@ -620,7 +620,8 @@ Both belong to other issues. Neither is a defect here.
   and the coverage gate.
 - `parallelism: 61`, not 12: every index in these jobs is real work. CONUS runs at **117**
   (234 = 117 x 2, two clean waves).
-- 🔴 **Do not keep the generator's GPU-node exclusion on these jobs.** `cng-datasets` emits a
+- 🔴 **Do not keep the generator's GPU-node exclusion on these jobs.** (From hexbuild 0.22.11
+  the generator no longer requires it, so a rebuild needs no hand removal: #1262.) `cng-datasets` emits a
   `feature.node.kubernetes.io/pci-10de.present NotIn true` affinity term; AGENTS.md says not to
   keep it for CPU-only work, and on this build it was the single biggest throughput constraint.
   With it, the scheduler rejected pods with *"158 node(s) didn't match Pod's node

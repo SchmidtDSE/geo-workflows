@@ -699,10 +699,10 @@ open gaps that legitimately force a hand edit today:
 | profiles cannot set https, mark a bucket private (drop setup-bucket), add a nodeSelector, or redirect the `s3://` → `s3-west.nrp-nautilus.io` rewrites; convert has no ephemeral-storage flag; Armada keeps the k8s `--max-completions 200` default and emits one full pod spec per index; the banner drops most flags | hexbuild#373 |
 | PMTiles `TIPPECANOE_MAX_THREADS` aborts on ≥256-CPU nodes | hexbuild#273 |
 | the generated `<name>-yamls` ConfigMap has no ownerReference, so it outlives its Job (apply it with `scripts/job-configmap.py`) | hexbuild#390 |
-| opportunistic jobs keep a required non-GPU node affinity, shutting them out of GPU nodes' idle CPU (remove it by hand) | hexbuild#421 |
 
 No longer gaps — use the flag, not a hand edit: `--convert-memory` (#275), `--namespace` (#190), `--h0-cells`/`--h0-subset`
-(#191, #213), `--hex-retries`/`--max-failed-indexes` and default priority (#201). hexbuild emits no
+(#191, #213), `--hex-retries`/`--max-failed-indexes` and default priority (#201), and the GPU-node
+affinity (0.22.11, #421: none on opportunistic pods, preferred on default-priority ones). hexbuild emits no
 Armada orchestrator, by design (#39 closed); `scripts/armada-run.py` runs the steps in order.
 
 **The gate.** CI runs `scripts/check-generated-manifests.py --base origin/main` over the recipes your
