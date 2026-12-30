@@ -73,6 +73,32 @@ class Convert(unittest.TestCase):
         self.assertEqual(si.item_id("mtbs-severity-ak-cog-1984"), "mtbs-severity-ak-1984")
         self.assertEqual(si.item_id("aa-1990-cog"), "aa-1990")
 
+    def test_summary_is_its_own_asset(self):
+        d = coll()
+        d["assets"]["d-median-cog"] = {**d["assets"]["d-1990-cog"], "href": f"{BASE}-median-1990-2000-cog.tif",
+                                       "title": "D, median"}
+        d["renders"]["d-median"] = {"title": "D, median", "assets": ["d-median-cog"], "rescale": [[0, 9]]}
+        new, items = si.convert(d, summary="median")
+        self.assertEqual([i["id"] for i in items], ["d-median", "d-1990", "d-2000"])
+        self.assertEqual([list(i["assets"]) for i in items], [["median"], ["data"], ["data"]])
+        self.assertEqual(items[0]["properties"]["end_datetime"], "2000-12-31T23:59:59Z")
+        self.assertEqual(new["renders"]["median"], {"title": "D, median", "assets": ["median"], "rescale": [[0, 9]]})
+        self.assertEqual(new["renders"]["data"]["rescale"], [[0, 1]])
+        self.assertEqual(set(new["item_assets"]), {"data", "median"})
+        got = vs.with_newest_item(new, load=lambda u: next(i for i in items if u.endswith(f"/{i['id']}.json")))
+        self.assertTrue(got["assets"]["data"]["href"].endswith("2000-cog.tif"))
+        self.assertIn("median", got["assets"])
+
+    def test_named_copies_of_one_class_colormap_agree(self):
+        d = coll()
+        for k, r in d["renders"].items():
+            r.pop("rescale")
+            r.update(colormap={"1": "#fff"}, colormap_name=f"x--{k}")
+        self.assertEqual(si.convert(d)[0]["renders"]["data"]["colormap_name"], "x--d-2000")
+        d["renders"]["d-1990"]["colormap"] = {"1": "#000"}
+        with self.assertRaises(SystemExit):
+            si.convert(d)
+
     def test_differing_renders_are_refused(self):
         d = coll()
         d["renders"]["d-2000"]["rescale"] = [[0, 9]]

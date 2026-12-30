@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Model a raster series as STAC items, with an items.parquet mirror (#1026, PORTO-CORE-071).
 
-    series_items.py <collection.json> --out DIR [--asset-key data] [--keep-assets] [--readme README.md]
+    series_items.py <collection.json> --out DIR [--asset-key data] [--summary median]
+                    [--keep-assets] [--readme README.md]
 
 Reads a collection that lists one COG per date as collection assets and writes, under
 DIR/<bucket>/<path>/:
@@ -12,9 +13,15 @@ DIR/<bucket>/<path>/:
                                asset, and one render on `data` in place of one per date
 
 No COG is read, moved or changed. An asset's dates come from its start_datetime/end_datetime
-(or datetime), else from the year or years in its key (`aa-1990-cog`, `seagrass-2019-2020-cog`).
+(or datetime), else from the year or years in its key (`aa-1990-cog`, `seagrass-2019-2020-cog`),
+else from those in its file name (`greenup-median-2001-2025-cog.tif`).
 A COG with neither is refused rather than guessed. Renders that differ between dates are refused
-too: one render on `data` could not reproduce them.
+too: one render on `data` could not reproduce them. Class renders may differ in `colormap_name`
+alone, when their inline `colormap` is the same; the newest date's name is kept.
+
+--summary WORD: a COG with WORD in its key (`greenup-median-cog`) summarises the whole series. Its
+item covers the whole period and holds the COG under the asset key WORD, with its own render, so an
+app plays only the dates with `"control": {"bind": "frame", "frames": "items", "asset": "data"}`.
 
 --keep-assets leaves the COG assets and their renders on the collection, for a series that apps
 still pin by asset key. A collection with no COG assets is refused.
@@ -49,10 +56,10 @@ def dates(key: str, asset: dict) -> dict:
                 "end_datetime": asset["end_datetime"]}
     if asset.get("datetime"):
         return {"datetime": asset["datetime"]}
-    found = YEARS.findall(key)
+    found = YEARS.findall(key) or YEARS.findall(asset.get("href", "").rsplit("/", 1)[-1])
     if len(found) != 1:
         raise SystemExit(f"asset '{key}': no start_datetime/end_datetime, and its key does not name "
-                         f"one year or range of years")
+                         f"one year or range of years, nor its file name")
     a, b = found[0][0], found[0][1] or found[0][0]
     return {"datetime": None, "start_datetime": f"{a}-01-01T00:00:00Z",
             "end_datetime": f"{b}-12-31T23:59:59Z"}
@@ -68,7 +75,19 @@ def geometry(bbox: list) -> dict:
     return {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}
 
 
-def convert(coll: dict, asset_key: str = "data", keep: bool = False) -> tuple[dict, list[dict]]:
+def one_look(renders: list[dict]) -> dict:
+    """What the renders, oldest date first, share: everything but title and asset. Named copies of
+    one inline class colormap count as the same."""
+    bare = [{k: v for k, v in r.items() if k not in ("title", "assets")} for r in renders]
+    same = {json.dumps({k: v for k, v in r.items() if not (k == "colormap_name" and r.get("colormap"))},
+                       sort_keys=True) for r in bare}
+    if len(same) > 1:
+        raise SystemExit("the COGs' renders differ, so one render cannot replace them")
+    return bare[-1]
+
+
+def convert(coll: dict, asset_key: str = "data", keep: bool = False,
+            summary: str | None = None) -> tuple[dict, list[dict]]:
     new = json.loads(json.dumps(coll))
     cogs = {k: a for k, a in new["assets"].items() if is_cog(a)}
     if not cogs:
@@ -77,6 +96,7 @@ def convert(coll: dict, asset_key: str = "data", keep: bool = False) -> tuple[di
     base = self_.rsplit("/", 1)[0]
     bbox = new["extent"]["spatial"]["bbox"][0]
 
+    slot = {k: summary if summary and summary in re.split(r"[-_]", k) else asset_key for k in cogs}
     items = []
     for key, a in cogs.items():
         iid = item_id(key)
@@ -97,21 +117,24 @@ def convert(coll: dict, asset_key: str = "data", keep: bool = False) -> tuple[di
                  "type": "application/json"},
                 {"rel": "parent", "href": "../collection.json", "type": "application/json"},
                 {"rel": "collection", "href": "../collection.json", "type": "application/json"}],
-            "assets": {asset_key: asset}})
+            "assets": {slot[key]: asset}})
     ids = [i["id"] for i in items]
     if len(set(ids)) != len(ids):
         raise SystemExit(f"item ids repeat: {ids}")
-    items.sort(key=lambda i: (i["properties"].get("start_datetime") or i["properties"]["datetime"], i["id"]))
+    # Summaries first, then the dates in order: the last item is always the newest date.
+    items.sort(key=lambda i: (asset_key in i["assets"], i["properties"].get("start_datetime") or i["properties"]["datetime"], i["id"]))
 
-    # One render on `data`: the per-date renders may differ only in title and asset.
+    # One render per item asset: the per-date renders may differ only in title and asset.
     of_cogs = {k: r for k, r in (new.get("renders") or {}).items() if set(r.get("assets", [])) <= set(cogs)}
-    looks = {json.dumps({k: v for k, v in r.items() if k not in ("title", "assets")}, sort_keys=True)
-             for r in of_cogs.values()}
-    if len(looks) > 1:
-        raise SystemExit("the COGs' renders differ, so one render cannot replace them")
-    renders = {} if not keep else dict(new.get("renders") or {})
-    if looks:
-        renders = {asset_key: {"title": coll["title"], "assets": [asset_key], **json.loads(looks.pop())}, **renders}
+    slots = [asset_key] + sorted(set(slot.values()) - {asset_key})
+    renders = {}
+    for sl in slots:
+        mine = sorted((k, r) for k, r in of_cogs.items() if r.get("assets") and slot[r["assets"][0]] == sl)
+        if mine:
+            title = coll["title"] if sl == asset_key else mine[-1][1].get("title") or sl
+            renders[sl] = {"title": title, "assets": [sl], **one_look([r for _, r in mine])}
+    if keep:
+        renders.update(new.get("renders") or {})
     if not keep:
         renders.update({k: r for k, r in (new.get("renders") or {}).items() if k not in of_cogs})
         for k in cogs:
@@ -123,11 +146,19 @@ def convert(coll: dict, asset_key: str = "data", keep: bool = False) -> tuple[di
     if renders:
         new["renders"] = renders
 
-    first = items[-1]["assets"][asset_key]
-    new["item_assets"] = {asset_key: {
-        "type": first["type"], "roles": first["roles"], "title": "Cloud-Optimized GeoTIFF for the item's dates",
-        "description": f"One raster per item, for the dates in the item's start_datetime and end_datetime "
-                       f"(or datetime). The items are listed in items.parquet."}}
+    new["item_assets"] = {}
+    for sl in slots:
+        a = next((i["assets"][sl] for i in reversed(items) if sl in i["assets"]), None)
+        if a is None:
+            raise SystemExit("every COG is a summary: there is no series")
+        dated = sl == asset_key
+        new["item_assets"][sl] = {
+            "type": a["type"], "roles": a["roles"],
+            "title": "Cloud-Optimized GeoTIFF for the item's dates" if dated else
+                     f"Cloud-Optimized GeoTIFF of the {sl} over the whole period",
+            "description": "One raster per item, for the dates in the item's start_datetime and end_datetime "
+                           "(or datetime). The items are listed in items.parquet." if dated else
+                           f"The {sl} of the series, on an item of its own that covers the whole period."}
     new["links"] = [l for l in new["links"] if l["rel"] != "item"] + [
         {"rel": "item", "href": f"./{i['id']}/{i['id']}.json", "type": "application/geo+json",
          "title": i["properties"]["title"]} for i in items]
@@ -167,14 +198,19 @@ def mirror_columns(path: pathlib.Path) -> list[dict]:
 
 def readme_section(coll: dict, items: list[dict], asset_key: str) -> str:
     base = next(l["href"] for l in coll["links"] if l["rel"] == "self").rsplit("/", 1)[0]
+    n = sum(asset_key in i["assets"] for i in items)
+    rest = sorted({k for i in items for k in i["assets"]} - {asset_key})
+    more = "".join(f" The {k} over the whole period is an item too, with its raster at "
+                   f"`assets.{k}.href`." for k in rest)
+    where = f" WHERE assets.{asset_key} IS NOT NULL" if rest else ""
     return f"""## Rasters by date
 
-Each raster is a STAC item. `items.parquet` lists all {len(items)}, with their dates and locations:
+Each raster is a STAC item. `items.parquet` lists all {n} dates with their locations.{more}
 
 ```sql
 INSTALL httpfs; LOAD httpfs;
 SELECT id, start_datetime, end_datetime, assets.{asset_key}.href
-FROM read_parquet('{base}/items.parquet') ORDER BY id;
+FROM read_parquet('{base}/items.parquet'){where} ORDER BY id;
 ```
 
 """
@@ -210,11 +246,12 @@ def main() -> int:
     ap.add_argument("collection", type=pathlib.Path)
     ap.add_argument("--out", type=pathlib.Path, required=True)
     ap.add_argument("--asset-key", default="data")
+    ap.add_argument("--summary")
     ap.add_argument("--keep-assets", action="store_true")
     ap.add_argument("--readme", type=pathlib.Path)
     a = ap.parse_args()
     coll = json.loads(a.collection.read_text())
-    new, items = convert(coll, a.asset_key, a.keep_assets)
+    new, items = convert(coll, a.asset_key, a.keep_assets, a.summary)
     self_ = next(l["href"] for l in coll["links"] if l["rel"] == "self")
     out = a.out / self_.removeprefix(NRP).rsplit("/", 1)[0]
     for i in items:

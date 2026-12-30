@@ -639,7 +639,10 @@ and the collection with `item` links, `item_assets` and one render on the item a
 date must share one colormap and range. Upload items and mirror before the collection. Hex assets
 stay on the collection. `--keep-assets` adds items without removing the COG assets, for a series
 that apps still pin by asset key. An app plays the series with
-`"control": {"bind": "frame", "frames": "items"}` (glen core). The guard refuses a regenerated
+`"control": {"bind": "frame", "frames": "items"}` (glen core).
+A COG that summarises the whole series (`greenup-median-cog`) goes on an item too: pass
+`--summary median`, which gives it the asset key `median`, its own render and the whole period as
+its dates. The app then adds `"asset": "data"` to `control`, or the summary plays as a frame. The guard refuses a regenerated
 collection that drops the items, and `verify-stac.py` checks the mirror, the renders and each item.
 
 ### Thumbnail
