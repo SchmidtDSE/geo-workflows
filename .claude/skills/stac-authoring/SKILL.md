@@ -218,7 +218,9 @@ id `tpl/landvote`, the bucket node `public-tpl/catalog.json` has id `tpl`. Never
     link needs `.../web-map-links/v1.3.0/schema.json`: `verify-stac.py` fails either one undeclared;
   - `created` / `updated` on the collection, and **`created` per asset**, each measured from the
     object itself — this is what keeps "which asset came from which conversion" answerable (#549,
-    where a flat and hex built 33 days apart carried different `_cng_fid` numbering);
+    where a flat and hex built 33 days apart carried different `_cng_fid` numbering). Since
+    hexbuild 0.22.3 `_cng_fid` is deterministic, so the same source rebuilds with the same ids
+    (hexbuild#396); a changed source still renumbers;
   - the staged raw's **path, size and checksum in the description** — recomputed from the object,
     never transcribed.
   ⛔ **Do NOT add a `raw` asset** whose href points under `raw/`, tempting as it is: the

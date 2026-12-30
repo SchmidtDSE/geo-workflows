@@ -81,18 +81,20 @@ ephemeral storage, which is NRP's usual shape. **Localize** (one sequential rclo
 reads) when the node has a slow link but fast, roomy local disk: thelio has 1 Gbit and NVMe with
 ~7 TB allocatable, and copied the 19 GB GDB in ~3 min (~105 MB/s, line rate). A FileGDB or GPKG
 read through format-level random access over a slow link is the worst case. Request ephemeral
-storage for whatever you localize (the generator sets none on convert, hexbuild#373).
+storage for whatever you localize (`--convert-storage`, default 50Gi).
 
 ## Generating
 
 Write a profile (`--profile path.yaml`) with `s3_endpoint`/`s3_public_endpoint`
-`s3.carlboettiger.info`, the two secret names, `rclone_remote: nrp`, `namespace: armada-jobs`.
+`s3.carlboettiger.info`, `s3_https: true`, `public_bucket: false` (no setup-bucket step, which
+would make the bucket public-read), the two secret names, `rclone_remote: nrp`,
+`namespace: armada-jobs`.
 Then `hexbuild workflow --profile ... --backend armada --armada-queue <login>
 --priority-class '' --node-affinity none ...`. A remote `.gdb` source is localized by the tool
 through the `nrp:` rclone remote, which here is the office store, so no preprocess job is needed.
 
-**Chunking.** Pass `--max-completions` of at least `N-features / 1000`. The generator keeps the
-k8s default of 200 even on Armada, and would pack 12.9M parcels into 200 × 64k chunks. Small
+**Chunking.** Leave `--max-completions` unset: since hexbuild 0.22.0 the plan step sets the
+chunk count on Armada (before, the k8s default of 200 packed 12.9M parcels into 200 × 64k). Small
 chunks need small requests: probe a few hex indexes, measure peak RSS, then set `--hex-memory`.
 The hex file for thousands of indexes runs to tens of MB: keep it out of git (`.gitignore` it;
 it regenerates from the recorded command) and run the recipe with `scripts/armada-run.py`, which
@@ -101,19 +103,20 @@ batches the submits.
 **Record the full generation command** in the recipe. The configmap banner drops `--profile`,
 `--backend`, `--max-completions` and the memory flags.
 
-Edits the generator cannot make yet (all tracked in hexbuild#373). Keep them in a script beside
-the recipe (`patch-private.py` in the worked example), so a regeneration reapplies them, and
-declare each one with a `# DEVIATION` header:
+Since hexbuild 0.22.0 the profile and flags cover what used to be hand edits here (hexbuild#373):
+`s3_https: true` sets `AWS_HTTPS`, `public_bucket: false` leaves out setup-bucket, and
+`--convert-storage` sizes convert's disk for the localized source plus scratch. Since 0.22.8 and
+0.22.9 the PMTiles flags (`--pmtiles-min-zoom`, `--pmtiles-max-zoom`, `--pmtiles-columns`,
+`--pmtiles-no-drop`) and the merge's feature check (`--pmtiles-min-area-m2`,
+`--pmtiles-feature-check`) replace the PMTiles edits and merge gate in `patch-private.py`. The
+feature check reads the GeoParquet with the pod's own S3 settings and has not yet run against the
+office store. One edit may remain; keep it in a script beside the recipe (`patch-private.py` in
+the worked example), so a regeneration reapplies it, with a `# DEVIATION` header:
 
-- **`AWS_HTTPS: 'true'`**: profiles have no https key and the generator emits `'false'`;
-  the office store is https-only.
-- **Delete setup-bucket** (both backends) and the k8s `workflow.yaml`, which runs it.
-  setup-bucket sets public-read + CORS. Keep `configmap.yaml`: it carries the generator banner.
 - **`RCLONE_S3_NO_CHECK_BUCKET=true`** in every pod: rclone tries CreateBucket before uploading,
   a scoped key cannot, and every upload fails `AccessDenied` (NRP keys reach every bucket, so
-  NRP never hits it).
-- **Convert ephemeral storage** big enough for the localized source plus scratch (the
-  generator sets none on convert).
+  NRP never hits it). The tool passes `--s3-no-check-bucket` on some of its copies, not all:
+  check a regenerated recipe before dropping it.
 
 ## Afterwards
 

@@ -252,7 +252,10 @@ every namespace. Unowned ConfigMaps never expire: 389 had piled up here by 2026-
   apply it with `scripts/job-configmap.py`, which applies the Job and then the ConfigMap with an
   ownerReference to it, so the Job's TTL deletes both. It refuses anything over 256 KiB. CI
   (`scripts/check-configmap-storage.py`) rejects `kubectl create configmap` and
-  `kubectl apply -f configmap.yaml` in recipes a PR touches. The generator gap is hexbuild#390.
+  `kubectl apply -f configmap.yaml` in recipes a PR touches. Since hexbuild 0.22.3 the generated
+  orchestrator also patches that ownerReference onto its own `<name>-yamls` when it starts
+  (hexbuild#390). That needs `patch` on configmaps in `workflow-rbac.yaml`; without it the
+  orchestrator warns and runs on.
 
 ⛔ **Never add any other remote or secret to a workflow namespace** (the three above are all). If a job appears to need
 one, it is out of scope — stop and ask.
@@ -390,25 +393,24 @@ hexbuild workflow \
 Add `--layer <LayerName>` for multi-layer sources (one workflow per layer). The `/` in `--dataset` creates hierarchical S3 paths; `-` is used in k8s job names.
 
 **Off NRP** (cirrus, the office store), pass `--profile <file>`: the built-in defaults are NRP's
-endpoints, namespace and node affinity. Some NRP settings cannot be overridden yet (hexbuild#373);
-skill `private-ingest` lists the hand edits.
+endpoints, namespace and node affinity. Since 0.22.0 a profile can also set https, a private bucket
+and a node selector (hexbuild#373); skill `private-ingest` lists the hand edits that remain.
 
 **Prefer `--backend armada` for hex-heavy workflows.** k8s backend caps at 200 indexed completions, and the namespace quota caps pods (300 in `geo-workflows`). Armada removes both and allows `--chunk-size 1` (one feature per job), critical when polygon sizes vary wildly (a single Russia/China chunk can run for hours while 199 others finish in minutes):
 ```bash
-hexbuild workflow ... --h3-resolution 8 --parent-resolutions "0" \
-  --max-completions <N-features> --backend armada ...
+hexbuild workflow ... --h3-resolution 8 --parent-resolutions "0" --backend armada ...
 ```
 
-⛔ **Under Armada, never leave `--max-completions` at 200.** 200 is the NRP k8s indexed-Job cap
-and nothing else. The generator still defaults to it on the Armada backend, and then silently
-packs the whole dataset into 200 fat chunks (12.9M parcels became 200 × 64k, #1104). Set it to at
-least `N-features / 1000`, so the planner's 1,000-features-per-chunk default decides, or to
-`N-features` for `--chunk-size 1` when feature sizes vary wildly. Many small chunks are the point
+**Under Armada, leave `--max-completions` unset.** 200 is the NRP k8s indexed-Job cap and
+nothing else. Since hexbuild 0.22.0 the plan step sets the hex chunk count on the Armada backend
+(`--cells-per-chunk`, or `--chunk-size` features per chunk, 1 when feature sizes vary wildly), and
+`hexbuild armada-hex` writes the hex jobs after it, in batch files of 500 (hexbuild#373). A recipe
+generated earlier kept the k8s default and packed 12.9M parcels into 200 × 64k chunks (#1104):
+regenerate it. Many small chunks are the point
 of Armada: hex RAM follows the cells in a chunk, so small chunks need small requests, and a
 4–8Gi pod places on almost any of NRP's 500+ nodes, while a 32Gi pod waits for the few that
 have that much free. **Size `--hex-memory` from a probe of a few chunks** (skill
-`hex-tuning`), not by copying 16–32Gi from a k8s recipe. Submit a job file of thousands of
-pods in batches: one multi-MB submit is too large for the API.
+`hex-tuning`), not by copying 16–32Gi from a k8s recipe.
 With `--backend armada` (or `auto`) the CLI emits `armada-<name>-<step>.yaml` for every step
 alongside the k8s manifests. **Run them with `scripts/armada-run.py <recipe-dir> -c <context>`**:
 it submits each step in dependency order, waits on Armada's job-set state (not on pods, which
@@ -419,9 +421,11 @@ hand-submit step by step or write your own batch loop (#1104).
 ⛔ **Never let Armada start thousands of short pods at once.** NRP's queues run Armada's
 default settings, so nothing paces them: on 2026-12-16 23k one-minute jobs became pods whose
 etcd churn stopped NRP's control plane for an hour (hexbuild#393). `armada-run.py` keeps at most
-`--max-in-flight` (200) jobs unfinished and refuses a step of more than `--max-jobs` (1000) pods;
-bundle short jobs with `--per-job K` so each pod runs 10+ minutes (under 30 keeps it inside
-NRP's usage-check exemption). It must stay running while it feeds a step: run it in tmux.
+`--max-in-flight` (200) jobs unfinished and refuses a step of more than `--max-jobs` (1000) pods.
+Since hexbuild 0.22.6 a raster or mdim hex chunked below h0 already runs 8 chunks per Armada job
+on NRP (`--chunks-per-job K`, hexbuild#411), and `armada-run.py` leaves such a step as it is.
+Bundle any other short step with `--per-job K` so each pod runs 10+ minutes (under 30 keeps it
+inside NRP's usage-check exemption). It must stay running while it feeds a step: run it in tmux.
 
 ⛔ **Load skill `armada-pipeline` before your first `armadactl` command, not after it hangs** —
 auth is a device-code flow, not the documented PKCE one, and the code expires in 60 seconds. It
@@ -617,7 +621,8 @@ hex on 2026-12-22, which locked the account).
 
 - **Before submitting:** every pod spec passes `scripts/check-job-policy.py`. A pod over 1 CPU or
   2 GiB passes only at `priorityClassName: opportunistic` (pods under about an hour; pass
-  `--priority-class opportunistic` to `hexbuild`) or with a `geo-workflows/measured-use`
+  `--priority-class opportunistic` to `hexbuild`, the default since 0.22.4 for the hex Job of a
+  raster or mdim build chunked below h0 on NRP's k8s backend, hexbuild#395) or with a `geo-workflows/measured-use`
   annotation, measured on a probe pod, that its requests fit within 40-150%. The Claude Code
   hook `.claude/hooks/guard-usage-policy.py` runs it on every `kubectl apply|create|replace -f`
   and blocks manifests from stdin and `kubectl run`; `scripts/job-configmap.py` runs it too; CI
@@ -696,13 +701,16 @@ open gaps that legitimately force a hand edit today:
 |---|---|
 | multi-dimension fan-out (h0 × year/layer/reducer) for per-year COGs (zarr/netCDF cubes: `mdim-workflow`, #181) | hexbuild#172 |
 | Armada converter keeps k8s pod shape, drops retry | hexbuild#183 |
-| profiles cannot set https, mark a bucket private (drop setup-bucket), add a nodeSelector, or redirect the `s3://` → `s3-west.nrp-nautilus.io` rewrites; convert has no ephemeral-storage flag; Armada keeps the k8s `--max-completions 200` default and emits one full pod spec per index; the banner drops most flags | hexbuild#373 |
 | PMTiles `TIPPECANOE_MAX_THREADS` aborts on ≥256-CPU nodes | hexbuild#273 |
-| the generated `<name>-yamls` ConfigMap has no ownerReference, so it outlives its Job (apply it with `scripts/job-configmap.py`) | hexbuild#390 |
 
 No longer gaps — use the flag, not a hand edit: `--convert-memory` (#275), `--namespace` (#190), `--h0-cells`/`--h0-subset`
 (#191, #213), `--hex-retries`/`--max-failed-indexes` and default priority (#201), and the GPU-node
-affinity (0.22.11, #421: none on opportunistic pods, preferred on default-priority ones). hexbuild emits no
+affinity (0.22.11, #421: none on opportunistic pods, preferred on default-priority ones), profile
+`s3_https`/`public_bucket`/`node_selector`, `--convert-storage` and the Armada chunk count from the
+plan (0.22.0, #373), the `-yamls` ConfigMap's ownerReference (0.22.3, #390), Armada chunk bundling
+(`--chunks-per-job`, 0.22.6, #411), rollups (`--rollup-resolution`, 0.22.7, #391; `docs/rollups.md`)
+and the PMTiles zoom, column and no-drop flags with their feature check (0.22.8–0.22.9, #383, #416).
+hexbuild emits no
 Armada orchestrator, by design (#39 closed); `scripts/armada-run.py` runs the steps in order.
 
 **The gate.** CI runs `scripts/check-generated-manifests.py --base origin/main` over the recipes your

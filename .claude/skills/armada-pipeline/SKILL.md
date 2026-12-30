@@ -26,9 +26,9 @@ the gap-fill by hand for a raster hex build.
 
 The real reason is that Armada is not bound by the k8s indexed-Job completion cap (~200, an etcd
 pressure limit). Many thousands of completions are fine, **but not all at once and not as
-one-minute pods**: see "Feeding Armada" below. ⛔ For a vector hex, that means raising
-`--max-completions` yourself: the generator keeps the k8s default of 200 on the Armada backend
-(#1104). That makes **microslicing** practical, and
+one-minute pods**: see "Feeding Armada" below. Since hexbuild 0.22.0 the plan step sets the
+hex chunk count on the Armada backend, so leave `--max-completions` unset (recipes generated
+earlier kept the k8s default of 200, #1104). That makes **microslicing** practical, and
 microslicing improves four things at once:
 
 | | few large jobs | many small slices |
@@ -296,13 +296,21 @@ the pacing is ours. NRP asked for at most ~200 pods at once and jobs of 10+ minu
   runtime, 1/K the pods. Pick K for 10–30 minutes per pod from the measured chunk time (30 to
   110 s raster chunks: K=12). A bundle runs every job even when one fails, exits non-zero, and is
   retried whole. Jobs that differ in more than their command cannot be bundled.
+- **Steps the generator already bundled are left alone.** Since hexbuild 0.22.6 (hexbuild#411)
+  a raster or mdim hex chunked below h0 runs 8 chunks per Armada job on NRP: `--chunks-per-job K`,
+  or the profile's `armada_chunks_per_job`. Vector and h0-level hex stay at one chunk per job
+  unless the flag is passed. Each chunk runs in its own shell and the job exits non-zero at the
+  end if any failed. K is recorded on the hex Job as the annotation
+  `cng-datasets/armada-chunks-per-job`, and `armada-hex` and `gapfill` reuse it. Such jobs carry
+  a `CNG_UNIT_SCRIPT` variable, and `armada-run.py --per-job` skips those steps rather than
+  bundling bundles (`--per-job 12` on top would make 96 chunks, ~2 h, per pod).
 - `--max-jobs M` (default 1000): a step over M pods is refused. Bundle it, or raise the limit
   only when the pods are already long.
 
 The window needs `armada-run.py` alive while a step is fed, so run it in tmux. If it dies, the
 jobs already submitted finish and nothing more is submitted: it fails safe. Rerunning a step
 resubmits all of it; for chunked hex, resume with a gap-fill that reads the chunk markers.
-The generator-side fix (`--chunks-per-job`) is hexbuild#393. The manual equivalent, for reference only:
+The manual equivalent, for reference only:
 
 ```bash
 armadactl submit catalog/<dataset>/k8s/<name>/armada-<name>-setup-bucket.yaml
