@@ -43,7 +43,7 @@ spec:
       - name: publish
         image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
         env:
-        - {name: SHA, value: SHA_PLACEHOLDER}
+        - {name: SHA, value: 3a8be3d1361bc0a1f5cde08dcd8021cf2deb2823}
         - {name: DRY_RUN, value: "0"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}

@@ -25,7 +25,7 @@ jobs:
         valueFrom:
           fieldRef:
             fieldPath: spec.nodeName
-      - {name: SHA, value: SHA_PLACEHOLDER}
+      - {name: SHA, value: 3a8be3d1361bc0a1f5cde08dcd8021cf2deb2823}
       - {name: TMPDIR, value: /tmp}
       - {name: DUCKDB_MEMORY_LIMIT, value: 24GB}
       command:
