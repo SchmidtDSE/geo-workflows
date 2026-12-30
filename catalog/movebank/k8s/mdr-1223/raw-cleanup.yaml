@@ -1,0 +1,44 @@
+# HAND-ROLLED (#1223): removes the staged Movebank Data Repository packages, raw/mdr/ in public-movebank
+# (84.9 GB, 3,981 objects), now that the combined and per-package products are published and verified and no
+# STAC node links into raw/. Carl asked for this deletion on 2026-12-30. A rebuild re-stages from Movebank.
+# raw/mdr/manifest.json goes too: a later republish of the combined collection needs a fresh staging, or
+# gen_stac.py taking the access date from the live collection.
+#   kubectl apply -n geo-workflows -f catalog/movebank/k8s/mdr-1223/raw-cleanup.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mdr-raw-cleanup
+  namespace: geo-workflows
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 10800
+  template:
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      automountServiceAccountToken: false
+      containers:
+      - name: cleanup
+        image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          B=nrp:public-movebank
+          n=$(rclone lsf -R --files-only $B/repository-locations/hex/ | grep -c 'data_0.parquet$')
+          echo "$n hex partitions"; [ "$n" = 122 ]
+          for f in repository-locations.parquet repository-tracks.parquet repository-tracks.pmtiles repository-locations/collection.json; do
+            rclone lsl $B/$f
+          done
+          rclone size $B/raw/mdr/
+          rclone delete $B/raw/mdr/ --retries 5 --transfers 32 --checkers 32
+          rclone rmdirs $B/raw/ --leave-root || true
+          echo "left: $(rclone lsf -R --files-only $B/raw/mdr/ 2>/dev/null | wc -l)"
+        resources:
+          requests: {cpu: '1', memory: 1Gi}
+          limits:   {cpu: '1', memory: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
