@@ -1,7 +1,8 @@
 # HAND-ROLLED: the generator does not write STAC. Models the yearly COGs of the collections in
 # collections.txt as STAC items with an items.parquet mirror (#1026); scripts/series_items.py says
 # what it writes. Reads and rewrites STAC only: no COG or hex file is touched. Scripts are fetched
-# at a pinned commit; no ConfigMap. A collection already converted is reported SAME.
+# at a pinned commit; no ConfigMap. Options after a path in collections.txt go to series_items.py
+# (--keep-assets for a series that apps pin by asset key). A collection already converted is reported SAME.
 # DRY_RUN=1 uploads nothing and prints a tar of the new files between BEGIN/END markers.
 #   kubectl create -n geo-workflows -f catalog/portolan/k8s/series-items-1026/portolan-series-items-publish-stac.yaml
 apiVersion: batch/v1
@@ -28,7 +29,7 @@ spec:
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
         env:
-        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/b2e4800f38d281d6c96e17627ef6cbd54ebeb801"}
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/57f4b83e53c957c6974a55f1b9f7336c3015592c"}
         - {name: DRY_RUN, value: "0"}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
@@ -44,20 +45,20 @@ spec:
           get "$SRC/catalog/portolan/k8s/series-items-1026/collections.txt" /tmp/collections.txt
           python3 -m pip install --quiet --target /tmp/lib stac-geoparquet==0.9.1
           mkdir -p /tmp/out && cd /tmp/out
-          for c in $(cat /tmp/collections.txt); do
+          while read -r c flags <&3; do
             rclone cat "nrp:$c/collection.json" > /tmp/live.json
             if python3 -c 'import json,sys; sys.exit(not any(l["rel"]=="item" for l in json.load(open("/tmp/live.json"))["links"]))'; then
               echo "SAME $c"; continue
             fi
             rclone cat "nrp:$c/README.md" > /tmp/README.md
-            PYTHONPATH=/tmp/lib python3 /tmp/series_items.py /tmp/live.json --out /tmp/out --readme /tmp/README.md --summary median
+            PYTHONPATH=/tmp/lib python3 /tmp/series_items.py /tmp/live.json --out /tmp/out --readme /tmp/README.md --summary median $flags
             python3 /tmp/guard.py "$c/collection.json" /tmp/live.json
             [ "$DRY_RUN" = 1 ] && continue
             # items, mirror and README first, so the collection never links a file that is not there
             rclone copy "$c" "nrp:$c" --exclude /collection.json $R
             rclone copyto "$c/collection.json" "nrp:$c/collection.json" $R
             echo "DONE $c"
-          done
+          done 3< /tmp/collections.txt
           if [ "$DRY_RUN" = 1 ]; then echo BEGIN; tar czf - . | base64 -w 1000; echo END; fi
         resources:
           requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}

@@ -70,6 +70,12 @@ def item_id(key: str) -> str:
     return re.sub(r"-cog(?=-|$)", "", key)
 
 
+def plain_title(title: str) -> str:
+    """The title without its file format: `(cloud-optimized GeoTIFF, ~30 m)` -> `(~30 m)`."""
+    title = re.sub(r"\((?:cloud-optimized geotiff|cog)(?:, )?", "(", title, flags=re.I)
+    return re.sub(r" \(\)$", "", re.sub(r",? COG\)$", ")", title))
+
+
 def geometry(bbox: list) -> dict:
     w, s, e, n = bbox if len(bbox) == 4 else (bbox[0], bbox[1], bbox[3], bbox[4])
     return {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}
@@ -103,13 +109,14 @@ def convert(coll: dict, asset_key: str = "data", keep: bool = False,
         when = dates(key, a)
         asset = {k: v for k, v in a.items() if k not in ("datetime", "start_datetime", "end_datetime")}
         exts = [e for e in new.get("stac_extensions", [])
-                if (e.startswith(FILE_EXT) and "file:checksum" in a)
-                or (e.startswith(RASTER_EXT) and "raster:bands" in a)
+                if (e.startswith(RASTER_EXT) and "raster:bands" in a)
                 or (e.startswith(CLASS_EXT) and "classification:classes" in json.dumps(a))]
+        if any(k.startswith("file:") for k in a):  # declared here even when the collection omits it
+            exts.append(FILE_EXT + "v2.1.0/schema.json")
         items.append({
             "type": "Feature", "stac_version": "1.1.0", "stac_extensions": exts,
             "id": iid, "collection": new["id"], "geometry": geometry(bbox), "bbox": bbox,
-            "properties": {"title": re.sub(r" \((Cloud-Optimized GeoTIFF|COG)\)$", "", a.get("title") or iid),
+            "properties": {"title": plain_title(a.get("title") or iid),
                            **when},
             "links": [
                 {"rel": "self", "href": f"{base}/{iid}/{iid}.json", "type": "application/geo+json"},

@@ -1680,6 +1680,17 @@ def _get_json(url: str) -> dict:
         return json.load(r)
 
 
+def _item_beside(source: str, doc: dict, url: str) -> dict:
+    """An item of the collection read from `source`: the file beside an unpublished collection,
+    else the published one."""
+    self_ = next((l.get("href", "") for l in doc.get("links", []) if l.get("rel") == "self"), "")
+    if "://" not in source:
+        path = Path(source).parent / url.removeprefix(self_.rsplit("/", 1)[0] + "/")
+        if path.is_file():
+            return json.loads(path.read_text())
+    return _get_json(url)
+
+
 def with_newest_item(doc: dict, load=_get_json) -> dict:
     """The collection with its newest item's assets added, so a render on an item asset has a
     COG to measure (#1026). A summary asset (a median) is on the first item. An unreadable item
@@ -3144,11 +3155,13 @@ def verify(source: str, do_data: bool = True, do_recall: bool = True,
         findings.extend(check(doc if check in AS_PUBLISHED_CHECKS else resolved))
 
     # Reuse the two standalone linters (these fetch/parse the doc themselves, so hand them
-    # the resolved doc as a file when the collection carries a column dictionary).
+    # the resolved doc as a file when the collection carries a column dictionary). A series
+    # keeps its class legend on the items, so the newest one goes along (#1026).
     linted = source
-    if resolved is not doc:
+    whole = with_newest_item(resolved, load=lambda url: _item_beside(source, doc, url))
+    if whole is not doc:
         tmp = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
-        json.dump(resolved, tmp)
+        json.dump(whole, tmp)
         tmp.close()
         linted = tmp.name
     try:
