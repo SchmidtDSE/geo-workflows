@@ -2,13 +2,14 @@
 # cirrus's public handoff into repository-locations/chunks/, where the repartition reads them, after
 # checking each sha256. A chunk also built on NRP is the same file, so a second copy changes nothing.
 # The source is read anonymously, so no cirrus key is on NRP.
+# -2: the second pass, after armada-cirrus-hex-3.yaml.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: repository-locations-hex-cirrus-copy
+  name: repository-locations-hex-cirrus-copy-2-2
   namespace: geo-workflows
   labels:
-    k8s-app: repository-locations-hex-cirrus-copy
+    k8s-app: repository-locations-hex-cirrus-copy-2
 spec:
   completions: 1
   parallelism: 1
@@ -23,7 +24,7 @@ spec:
   template:
     metadata:
       labels:
-        k8s-app: repository-locations-hex-cirrus-copy
+        k8s-app: repository-locations-hex-cirrus-copy-2
     spec:
       restartPolicy: Never
       priorityClassName: opportunistic
