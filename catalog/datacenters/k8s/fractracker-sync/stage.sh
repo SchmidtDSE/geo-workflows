@@ -1,5 +1,6 @@
 #!/bin/bash
-# Weekly FracTracker sync, step 1 (#931): download both sheets, vet them, and stage whichever changed.
+# Weekly FracTracker sync, step 1 (#931): download the sheets in $SHEETS (dc, mo, or both),
+# vet them, and stage whichever changed. A sheet left out counts as unchanged and is not fetched.
 #
 # Writes its decision to the termination message, read by sync.sh:
 #   dc=<0|1> ndc=<rows> mo=<0|1> nmo=<rows> snap=<snapshot id>
@@ -11,6 +12,8 @@
 # CURRENT only once the rebuilt layer is published, so a run that fails partway is redone by the
 # next one. gen_stac.py cites PENDING when present, else CURRENT.
 set -euo pipefail
+case ",${SHEETS:?}," in ,dc,|,mo,|,dc,mo,) ;; *) echo "SHEETS=$SHEETS: use dc, mo or dc,mo"; exit 1 ;; esac
+on() { [[ ",$SHEETS," == *",$1,"* ]]; }
 R=nrp:public-datacenters/raw/fractracker
 RC="--retries 10 --low-level-retries 20 --retries-sleep 20s --s3-no-check-bucket"
 C="curl -fsSL --retry 8 --retry-all-errors --retry-delay 30 --max-time 600"
@@ -29,20 +32,30 @@ manifest() {  # manifest <dir> <files...>: sha256, size, name relative to dir
 rows() { python3 -I -c "import csv,sys; print(sum(1 for _ in csv.DictReader(open(sys.argv[1], encoding='utf-8'))))" "$1"; }
 
 # ---- download
-$C -o dc/data-centers.csv "$DC_SHEET/export?format=csv&gid=386766486"
-$C -o dc/data-centers-workbook.xlsx "$DC_SHEET/export?format=xlsx"
-$C -o dc/data-dictionary.xlsx "$DICT_SHEET/export?format=xlsx"
-$C -o mo/moratoriums-workbook.xlsx "$MO_SHEET/export?format=xlsx"
+if on dc; then
+  $C -o dc/data-centers.csv "$DC_SHEET/export?format=csv&gid=386766486"
+  $C -o dc/data-centers-workbook.xlsx "$DC_SHEET/export?format=xlsx"
+  $C -o dc/data-dictionary.xlsx "$DICT_SHEET/export?format=xlsx"
+fi
+if on mo; then
+  $C -o mo/moratoriums-workbook.xlsx "$MO_SHEET/export?format=xlsx"
+  python3 -I /scripts/sheet_to_csv.py mo/moratoriums-workbook.xlsx "Live Data" mo/moratoriums.csv
+fi
 echo "accessed $NOW"
-python3 -I /scripts/sheet_to_csv.py mo/moratoriums-workbook.xlsx "Live Data" mo/moratoriums.csv
 
 # ---- vet against the published snapshot: same columns, known codes, no sharp drop in rows
-rclone copyto $R/data-centers.csv prev/dc.csv $RC
-rclone copyto $R/moratoriums/moratoriums.csv prev/mo.csv $RC
-PDC=$(rows prev/dc.csv); PMO=$(rows prev/mo.csv)
-python3 -I /sync/gen_stac.py check dc/data-centers.csv mo/moratoriums.csv \
-  --min-dc $((PDC * 9 / 10)) --min-mo $((PMO * 9 / 10))
-NDC=$(rows dc/data-centers.csv); NMO=$(rows mo/moratoriums.csv)
+PDC=0 PMO=0 NDC=0 NMO=0 vet=()
+if on dc; then
+  rclone copyto $R/data-centers.csv prev/dc.csv $RC
+  PDC=$(rows prev/dc.csv) NDC=$(rows dc/data-centers.csv)
+  vet+=(--dc dc/data-centers.csv --min-dc $((PDC * 9 / 10)))
+fi
+if on mo; then
+  rclone copyto $R/moratoriums/moratoriums.csv prev/mo.csv $RC
+  PMO=$(rows prev/mo.csv) NMO=$(rows mo/moratoriums.csv)
+  vet+=(--mo mo/moratoriums.csv --min-mo $((PMO * 9 / 10)))
+fi
+python3 -I /sync/gen_stac.py check "${vet[@]}"
 published() {  # published <CURRENT path> <file> <fallback copy>: sha256 of the published snapshot's file
   local cur snap
   if cur=$(rclone cat "$1" 2>/dev/null) && [ -n "$cur" ]; then
@@ -52,14 +65,17 @@ published() {  # published <CURRENT path> <file> <fallback copy>: sha256 of the 
     sha256sum "$3" | cut -d' ' -f1
   fi
 }
-DC=1; MO=1
-[ "$(sha256sum dc/data-centers.csv | cut -d' ' -f1)" = "$(published $R/CURRENT data-centers.csv prev/dc.csv)" ] && DC=0
-[ "$(sha256sum mo/moratoriums.csv | cut -d' ' -f1)" = "$(published $R/moratoriums/CURRENT moratoriums.csv prev/mo.csv)" ] && MO=0
-echo "data centers: $NDC rows (was $PDC), changed=$DC; moratoriums: $NMO rows (was $PMO), changed=$MO"
+DC=0; MO=0
+on dc && DC=1
+on mo && MO=1
+[ $DC = 1 ] && [ "$(sha256sum dc/data-centers.csv | cut -d' ' -f1)" = "$(published $R/CURRENT data-centers.csv prev/dc.csv)" ] && DC=0
+[ $MO = 1 ] && [ "$(sha256sum mo/moratoriums.csv | cut -d' ' -f1)" = "$(published $R/moratoriums/CURRENT moratoriums.csv prev/mo.csv)" ] && MO=0
+echo "sheets: $SHEETS; data centers: $NDC rows (was $PDC), changed=$DC; moratoriums: $NMO rows (was $PMO), changed=$MO"
 msg="dc=$DC ndc=$NDC mo=$MO nmo=$NMO snap=$SNAP"
 if [ $DC = 0 ] && [ $MO = 0 ]; then
   echo "$msg" > /dev/termination-log; echo "no change"; exit 0
 fi
+if [ -n "${DRY_RUN:-}" ]; then echo "DRY_RUN: $msg; nothing staged"; exit 0; fi
 
 # ---- first sync only: archive the initial 2026-11-15 staging before the fixed paths are overwritten
 if [ -z "$(rclone lsf $R/snapshots/ 2>/dev/null)" ]; then

@@ -1,7 +1,10 @@
 # HAND-ROLLED: the generator emits no CronJob and no change-detecting refresh (#931).
 #
-# Weekly FracTracker sync. Mondays 17:00 UTC, sync.sh downloads both FracTracker sheets and stops
-# if neither changed. Otherwise it stages the new snapshot (kept under
+# Weekly FracTracker sync. Mondays 17:00 UTC, sync.sh downloads the FracTracker sheets named in
+# SHEETS and stops if none changed. SHEETS is "mo" (moratoriums) alone: FracTracker stopped
+# offering the data centers sheet as a public download in December 2026, so that layer stays at its snapshot of 2026-12-07 (#1270).
+# With access again it is "dc,mo"; stage.sh then needs the new address and, if the columns changed,
+# gen_stac.py the new header. Otherwise it stages the new snapshot (kept under
 # s3://public-datacenters/raw/fractracker/snapshots/), reruns the generated convert, pmtiles, hex
 # and repartition jobs for each changed layer, and republishes its STAC with counts measured from
 # the new data. A sheet with new columns or coded values, or far fewer rows, fails the stage step
@@ -11,8 +14,8 @@
 #   kubectl create job -n geo-workflows --from=cronjob/fractracker-sync fractracker-sync-manual
 #
 # No ConfigMap: this pod and the two jobs it creates fetch the committed scripts and the generated
-# job files from GitHub at the commit in REPO_SRC. (A mounted ConfigMap was deleted in the clean-up
-# of 2026-12-10 and the sync failed every week until it was noticed, #1061.) After changing any of
+# job files from GitHub at the commit in REPO_SRC. (One it used to mount disappeared
+# from the cluster in December 2026, and the sync failed for three weeks, #1270.) After changing any of
 # them, push, set REPO_SRC to that commit, and apply this file:
 #   kubectl apply -n geo-workflows -f catalog/datacenters/k8s/fractracker-sync/fractracker-sync-cronjob.yaml
 #
@@ -63,6 +66,7 @@ spec:
               exec bash /sync/sync.sh
             env:
             - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/b4969580412bf300ebf4e9d92d18f390804e527c"}
+            - {name: SHEETS, value: "mo"}
             - name: DATASETS_IMAGE  # DEVIATION (#931): every job of the run uses this tested image, not :latest; bump deliberately
               value: ghcr.io/boettiger-lab/datasets:0.12.2@sha256:ae0ced1543c3ce4d8a84d7652f5f01ae9cddb61a3efa98e9ed2fcc82ff8c33bd
             resources:

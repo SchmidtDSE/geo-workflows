@@ -9,6 +9,9 @@ metadata:
   labels: {k8s-app: fractracker-sync}
 spec:
   backoffLimit: 1
+  podFailurePolicy:  # a preempted pod is replaced and does not count as a failure
+    rules:
+    - {action: Ignore, onPodConditions: [{type: DisruptionTarget}]}
   ttlSecondsAfterFinished: 86400
   template:
     metadata: {labels: {k8s-app: fractracker-sync}}
