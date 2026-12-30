@@ -248,7 +248,7 @@ done
 python3 gen_stac.py
 ```
 
-The live Alaska severity record also lists its yearly COGs as STAC items (#1026), which `gen_stac.py`
+The two live severity records also list their yearly COGs as STAC items (#1026), which `gen_stac.py`
 does not write. After a rebuild, run `scripts/series_items.py <collection.json> --keep-assets` on its
 output; the publish guard refuses a file without the items.
 

@@ -71,7 +71,7 @@ def stage(url: str, root: Path) -> Path:
         elif r in ("root", "parent"):
             link["href"] = to_root
         elif r == "item":  # #1026: stage the item too, so the item and mirror rules see it
-            url_ = urllib.parse.urljoin(base + coll_dir + "/", href)
+            url_ = urllib.parse.urljoin(url, href)  # coll_dir is empty at a bucket root
             item = json.loads(fetch(url_) or b"null")
             path = rel(url_)
             link["href"] = path

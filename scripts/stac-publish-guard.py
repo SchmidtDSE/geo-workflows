@@ -109,7 +109,8 @@ def guard(new: dict, live: dict, allow: set[str]) -> tuple[list[str], list[str]]
     if (_items(live) and not _items(new) and new.get("type") != "Catalog"
             and "items" not in allow):
         refused.append("items: the live collection models its rasters as STAC items and this file "
-                       "has no item links; run scripts/series_items.py on it (#1026), or set "
+                       "has no item links; run scripts/series_items.py on it (#1026; with "
+                       "--keep-assets if the live one also lists the rasters as assets), or set "
                        "STAC_GUARD_ALLOW=items")
     if refused:
         return kept, refused
