@@ -1,0 +1,479 @@
+# Auto-generated ConfigMap containing job definitions
+# Generated from: peru-piaci-reserves-setup-bucket.yaml, peru-piaci-reserves-convert.yaml, peru-piaci-reserves-pmtiles.yaml, peru-piaci-reserves-hex.yaml, peru-piaci-reserves-repartition.yaml
+# Generation command: hexbuild workflow --dataset peru-piaci-reserves --source-url https://s3-west.nrp-nautilus.io/public-indigenous/raw/peru-piaci-reserves/mc_reserva_piaci_ubigeo.geojson --bucket public-indigenous --h3-resolution 10 --parent-resolutions 9,8,0 --hex-memory 8Gi --max-completions 14 --max-parallelism 14 --chunk-size 1 --row-group-size 2000 --namespace geo-workflows --priority-class opportunistic --output-dir out
+#
+# This ConfigMap is equivalent to running:
+#   kubectl create configmap peru-piaci-reserves-yamls \
+#     --from-file=peru-piaci-reserves-setup-bucket.yaml \
+#     --from-file=peru-piaci-reserves-convert.yaml \
+#     --from-file=peru-piaci-reserves-pmtiles.yaml \
+#     --from-file=peru-piaci-reserves-hex.yaml \
+#     --from-file=peru-piaci-reserves-repartition.yaml
+#
+# To update: regenerate workflow with hexbuild and re-apply with kubectl apply -f configmap.yaml
+apiVersion: v1
+data:
+  peru-piaci-reserves-checksums.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: peru-piaci-reserves-checksums
+      namespace: geo-workflows
+      labels:
+        k8s-app: peru-piaci-reserves-checksums
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: peru-piaci-reserves-checksums
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: checksums-task
+            image: ghcr.io/schmidtdse/hexbuild:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              hexbuild checksums s3://public-indigenous/peru-piaci-reserves.parquet s3://public-indigenous/peru-piaci-reserves.pmtiles s3://public-indigenous/peru-piaci-reserves/hex/ --output s3://public-indigenous/peru-piaci-reserves.checksums.json --workers 8
+            resources:
+              requests:
+                cpu: '4'
+                memory: 2Gi
+              limits:
+                cpu: '4'
+                memory: 2Gi
+          priorityClassName: opportunistic
+  peru-piaci-reserves-convert.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: peru-piaci-reserves-convert
+      namespace: geo-workflows
+      labels:
+        k8s-app: peru-piaci-reserves-convert
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: peru-piaci-reserves-convert
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: convert-task
+            image: ghcr.io/schmidtdse/hexbuild:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: BUCKET
+              value: public-indigenous
+            - name: DUCKDB_MEMORY_LIMIT
+              value: 6963MiB
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              hexbuild-convert-to-parquet \
+                https://s3-west.nrp-nautilus.io/public-indigenous/raw/peru-piaci-reserves/mc_reserva_piaci_ubigeo.geojson \
+                s3://public-indigenous/peru-piaci-reserves.parquet \
+                --row-group-size 2000
+            resources:
+              requests:
+                cpu: '4'
+                memory: 8Gi
+                ephemeral-storage: 50Gi
+              limits:
+                cpu: '4'
+                memory: 8Gi
+                ephemeral-storage: 50Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+  peru-piaci-reserves-hex.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: peru-piaci-reserves-hex
+      namespace: geo-workflows
+      labels:
+        k8s-app: peru-piaci-reserves-hex
+    spec:
+      completions: 14
+      parallelism: 14
+      completionMode: Indexed
+      backoffLimitPerIndex: 2
+      maxFailedIndexes: 1
+      podFailurePolicy:
+        rules:
+        - action: Ignore
+          onPodConditions:
+          - type: DisruptionTarget
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: peru-piaci-reserves-hex
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: hex-task
+            image: ghcr.io/schmidtdse/hexbuild:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: TMPDIR
+              value: /tmp
+            - name: BUCKET
+              value: public-indigenous
+            - name: DATASET
+              value: peru-piaci-reserves
+            - name: DUCKDB_MEMORY_LIMIT
+              value: 6963MiB
+            - name: CNG_POD_CPU
+              value: '4'
+            command:
+            - bash
+            - -c
+            - |-
+              set -e
+              hexbuild vector --input s3://public-indigenous/peru-piaci-reserves.parquet --output s3://public-indigenous/peru-piaci-reserves/chunks --chunk-id ${JOB_COMPLETION_INDEX} --chunk-size 1 --intermediate-chunk-size 10 --resolution 10 --parent-resolutions 9,8,0
+            resources:
+              requests:
+                cpu: '4'
+                memory: 8Gi
+                ephemeral-storage: 10Gi
+              limits:
+                cpu: '4'
+                memory: 8Gi
+                ephemeral-storage: 10Gi
+          priorityClassName: opportunistic
+  peru-piaci-reserves-pmtiles.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: peru-piaci-reserves-pmtiles
+      namespace: geo-workflows
+      labels:
+        k8s-app: peru-piaci-reserves-pmtiles
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: peru-piaci-reserves-pmtiles
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: pmtiles-task
+            image: ghcr.io/schmidtdse/hexbuild:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: TMPDIR
+              value: /tmp
+            - name: BUCKET
+              value: public-indigenous
+            - name: DATASET
+              value: peru-piaci-reserves
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              # Use optimized GeoParquet (has ID column) from convert job
+              ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /tmp/$DATASET.geojsonl /vsis3/public-indigenous/peru-piaci-reserves.parquet -progress
+
+              # Generate PMTiles from GeoJSONSeq
+              # TIPPECANOE_MAX_THREADS must be a power of 2; Kubernetes nodes can expose
+              # non-power-of-2 logical CPU counts which triggers an internal assertion
+              # failure "N shards not a power of 2" (felt/tippecanoe#216).
+              # Size from the pod's cgroup CPU quota, not os.cpu_count() (the node's cores),
+              # round down to a power of 2, and cap at 128: at 256+ threads tippecanoe caps
+              # its shards at 745, not a power of 2, and aborts anyway (issue #273).
+              # Must be `export`ed: tippecanoe is a child process and reads this from the
+              # environment, not the shell. A plain assignment is invisible to it, so it
+              # falls back to the raw (non-power-of-2) CPU count and crashes (issue #77).
+              export TIPPECANOE_MAX_THREADS=$(python3 -c "from hexbuild.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+
+              # Raise the soft open-file limit before tippecanoe (issue #154). It opens many
+              # temp files (per-thread x per-tile shards); on high-core nodes os.cpu_count()
+              # reports the node's full core count, so the thread/shard count blows past the
+              # container's default soft nofile limit (often 1024) and aborts with
+              # "Too many open files". `|| true` keeps going if the limit can't be raised.
+              ulimit -n 65536 || true
+              # -r1: keep every point at every zoom (issue #319). Without it tippecanoe thins
+              # points 2.5x per zoom below the max zoom, so a national view of 1,733 points
+              # showed 1 at z0 and 97 at z6. The rate applies only to points, so lines and
+              # polygons tile identically. The drop flags bound tile size, unless the build
+              # is lossless (--pmtiles-no-drop, #383).
+              tippecanoe -o /tmp/$DATASET.pmtiles -l $DATASET -r1 --coalesce-densest-as-needed --drop-densest-as-needed -Z 0 -z 13 --force /tmp/$DATASET.geojsonl
+
+              # Upload to S3 using rclone
+              rclone copy /tmp/$DATASET.pmtiles nrp:public-indigenous/
+              rm /tmp/$DATASET.geojsonl /tmp/$DATASET.pmtiles
+            resources:
+              requests:
+                cpu: '4'
+                memory: 8Gi
+              limits:
+                cpu: '4'
+                memory: 8Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+  peru-piaci-reserves-repartition.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: peru-piaci-reserves-repartition
+      namespace: geo-workflows
+      labels:
+        k8s-app: peru-piaci-reserves-repartition
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: peru-piaci-reserves-repartition
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: repartition-task
+            image: ghcr.io/schmidtdse/hexbuild:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: TMPDIR
+              value: /tmp
+            - name: BUCKET
+              value: public-indigenous
+            - name: CNG_POD_CPU
+              value: '4'
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              hexbuild repartition --chunks-dir s3://public-indigenous/peru-piaci-reserves/chunks --output-dir s3://public-indigenous/peru-piaci-reserves/hex --source-parquet s3://public-indigenous/peru-piaci-reserves.parquet --cleanup --memory-limit 27GiB --usage-out s3://public-indigenous/peru-piaci-reserves.usage.json --build-shape '{"cells_per_chunk": null, "chunk_size": 1, "h3_resolution": 10, "hex_cpu": "4", "hex_memory": "8Gi", "layer": null, "parent_resolutions": [9, 8, 0], "polyfill": "centre", "resolution_by_area": null, "source": ["https://s3-west.nrp-nautilus.io/public-indigenous/raw/peru-piaci-reserves/mc_reserva_piaci_ubigeo.geojson"], "workflow": "vector"}'
+            resources:
+              requests:
+                cpu: '4'
+                memory: 32Gi
+                ephemeral-storage: 50Gi
+              limits:
+                cpu: '4'
+                memory: 32Gi
+                ephemeral-storage: 50Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+  peru-piaci-reserves-setup-bucket.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: peru-piaci-reserves-setup-bucket
+      namespace: geo-workflows
+      labels:
+        k8s-app: peru-piaci-reserves-setup-bucket
+    spec:
+      completions: 1
+      parallelism: 1
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 10800
+      template:
+        metadata:
+          labels:
+            k8s-app: peru-piaci-reserves-setup-bucket
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: setup-bucket-task
+            image: ghcr.io/schmidtdse/hexbuild:latest
+            imagePullPolicy: Always
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_S3_ENDPOINT
+              value: rook-ceph-rgw-nautiluss3.rook
+            - name: AWS_PUBLIC_ENDPOINT
+              value: s3-west.nrp-nautilus.io
+            - name: AWS_HTTPS
+              value: 'false'
+            - name: AWS_VIRTUAL_HOSTING
+              value: 'FALSE'
+            - name: CNG_RCLONE_REMOTE
+              value: nrp
+            - name: BUCKET
+              value: public-indigenous
+            volumeMounts:
+            - name: rclone-config
+              mountPath: /root/.config/rclone
+              readOnly: true
+            command:
+            - bash
+            - -c
+            - |
+              set -e
+              echo "Setting up bucket with public access and CORS..."
+              hexbuild storage setup-bucket \
+                --bucket "${BUCKET}" \
+                --remote nrp \
+                --verify
+
+              echo "Bucket setup complete!"
+            resources:
+              requests:
+                cpu: '1'
+                memory: 2Gi
+              limits:
+                cpu: '1'
+                memory: 2Gi
+          volumes:
+          - name: rclone-config
+            secret:
+              secretName: rclone-config
+          priorityClassName: opportunistic
+kind: ConfigMap
+metadata:
+  name: peru-piaci-reserves-yamls
+  namespace: geo-workflows

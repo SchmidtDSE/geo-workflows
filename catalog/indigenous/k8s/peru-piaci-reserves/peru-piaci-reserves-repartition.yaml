@@ -1,0 +1,73 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: peru-piaci-reserves-repartition
+  namespace: geo-workflows
+  labels:
+    k8s-app: peru-piaci-reserves-repartition
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata:
+      labels:
+        k8s-app: peru-piaci-reserves-repartition
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: repartition-task
+        image: ghcr.io/schmidtdse/hexbuild:latest
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: TMPDIR
+          value: /tmp
+        - name: BUCKET
+          value: public-indigenous
+        - name: CNG_POD_CPU
+          value: '4'
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -e
+          hexbuild repartition --chunks-dir s3://public-indigenous/peru-piaci-reserves/chunks --output-dir s3://public-indigenous/peru-piaci-reserves/hex --source-parquet s3://public-indigenous/peru-piaci-reserves.parquet --cleanup --memory-limit 27GiB --usage-out s3://public-indigenous/peru-piaci-reserves.usage.json --build-shape '{"cells_per_chunk": null, "chunk_size": 1, "h3_resolution": 10, "hex_cpu": "4", "hex_memory": "8Gi", "layer": null, "parent_resolutions": [9, 8, 0], "polyfill": "centre", "resolution_by_area": null, "source": ["https://s3-west.nrp-nautilus.io/public-indigenous/raw/peru-piaci-reserves/mc_reserva_piaci_ubigeo.geojson"], "workflow": "vector"}'
+        resources:
+          requests:
+            cpu: '4'
+            memory: 32Gi
+            ephemeral-storage: 50Gi
+          limits:
+            cpu: '4'
+            memory: 32Gi
+            ephemeral-storage: 50Gi
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
+      priorityClassName: opportunistic
