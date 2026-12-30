@@ -172,4 +172,4 @@ kubectl apply -f k8s/annual/crw-5km-annual-compact.yaml         # once, after th
 kubectl apply -f k8s/annual/crw-5km-annual-cronjob.yaml
 ```
 
-The annual manifests mount no ConfigMap: each fetches the scripts from GitHub at the commit in its `SRC`. After editing a script, push, set `SRC` to that commit in all three, and apply the CronJob again.
+The annual manifests mount no ConfigMap: each fetches the scripts from GitHub at the commit in its `REPO_SRC`. After editing a script, push, set `REPO_SRC` to that commit in all three, and apply the CronJob again.
