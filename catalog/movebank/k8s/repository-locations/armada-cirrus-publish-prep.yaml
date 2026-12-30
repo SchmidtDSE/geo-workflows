@@ -1,4 +1,5 @@
 # HAND-ROLLED (#1223): the heavy half of repository-locations-publish-stac on cirrus Armada, because
+# STAC-PUBLISH-GUARD: not needed: writes no STAC node to NRP; it hands an archive to the cirrus handoff, and repository-locations-publish-stac.yaml runs the guard before each upload.
 # NRP preempted both pods of publish-stac-8 (4 CPU, 24Gi, opportunistic) and it never ran. It reads
 # public-movebank anonymously, simplifies the tracks, draws the style and thumbnail, runs gen_stac.py,
 # and writes the outputs as out.tar.gz with its sha256 to cirrus's public handoff. It prints the
