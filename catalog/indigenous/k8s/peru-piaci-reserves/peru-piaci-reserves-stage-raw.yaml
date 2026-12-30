@@ -1,0 +1,52 @@
+# HAND-ROLLED: the generator has no step that downloads from a WFS (#1279).
+# Copies the ministry's layer to raw/, with the access date and checksum in source.json.
+# Refuses anything but the 14 polygons that were scoped, so a changed source is looked at first.
+#   kubectl create -n geo-workflows -f catalog/indigenous/k8s/peru-piaci-reserves/peru-piaci-reserves-stage-raw.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: peru-piaci-reserves-stage-raw-
+  namespace: geo-workflows
+  labels: {k8s-app: peru-piaci-reserves-stage-raw}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: peru-piaci-reserves-stage-raw}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 900
+      automountServiceAccountToken: false
+      containers:
+      - name: stage
+        image: ghcr.io/schmidtdse/hexbuild:latest
+        imagePullPolicy: Always
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          URL='https://geoservicios.cultura.gob.pe/geoserver/geoprocesamiento/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=geoprocesamiento%3Amc_reserva_piaci_ubigeo&outputFormat=application%2Fjson'
+          F=mc_reserva_piaci_ubigeo.geojson
+          cd /tmp
+          curl -fsSL --retry 5 --max-time 180 -o $F "$URL"
+          python3 - "$F" "$URL" <<'PY'
+          import collections, datetime, hashlib, json, os, sys
+          f, url = sys.argv[1:]
+          b = open(f, "rb").read(); d = json.loads(b)
+          kinds = collections.Counter(x["properties"]["categoria"] for x in d["features"])
+          print(dict(kinds))
+          assert len(d["features"]) == 14 and kinds["Solicitud de creación de Reserva Indígena"] == 5, kinds
+          s = {"url": url, "accessed": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+               "file": f, "size": len(b), "sha256": hashlib.sha256(b).hexdigest()}
+          json.dump(s, open("source.json", "w"), indent=2); print(s)
+          PY
+          for x in $F source.json; do rclone copyto $x nrp:public-indigenous/raw/peru-piaci-reserves/$x --retries 10; done
+          echo STAGED
+        resources:
+          requests: {cpu: 500m, memory: 1Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: 500m, memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

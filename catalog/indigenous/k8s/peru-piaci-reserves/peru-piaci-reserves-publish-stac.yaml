@@ -1,0 +1,90 @@
+# HAND-ROLLED: the generator does not write STAC (#1279, #1061). After the workflow has finished: builds
+# the default style (by categoria) and the thumbnail, writes the collection, README and the bucket node with
+# gen_stac.py, and uploads them through the publish guard. Scripts are fetched at a pinned commit; no ConfigMap.
+#
+# DRY_RUN=1 uploads nothing and prints a tar of the files between BEGIN/END markers, to run
+# scripts/verify-stac.py --no-data on the collection first.
+#   kubectl create -n geo-workflows -f catalog/indigenous/k8s/peru-piaci-reserves/peru-piaci-reserves-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: peru-piaci-reserves-publish-stac-
+  namespace: geo-workflows
+  labels: {k8s-app: peru-piaci-reserves-publish-stac}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: peru-piaci-reserves-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 1200
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/schmidtdse/hexbuild:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: 686fc2d383b1b5864394f828f2760c3a037bd7d6}
+        - {name: DRY_RUN, value: "0"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=nrp:public-indigenous
+          DS=peru-piaci-reserves
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/w/hex /tmp/out && cd /tmp/w
+          curl -fsSL "$RAW/catalog/indigenous/k8s/$DS/gen_stac.py" -o gen_stac.py
+          curl -fsSL "$RAW/catalog/portolan/k8s/agents-md-1057/catalog-agents.md" -o /tmp/out/AGENTS.md
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o guard.py
+          for f in $DS.parquet $DS.pmtiles catalog.json README.md; do rclone copyto $B/$f $f $R; done
+          rclone copyto $B/$DS.checksums.json checksums.json $R
+          rclone copyto $B/raw/$DS/source.json source.json $R
+          rclone copy $B/$DS/hex hex $R
+          python3 - <<'PY'
+          import duckdb, glob, json
+          con = duckdb.connect(); con.execute("SET memory_limit='1GB'; SET threads=1")
+          H = "read_parquet('hex/h0=*/data_0.parquet', hive_partitioning = true)"
+          cols = con.execute(f"DESCRIBE SELECT * FROM {H}").fetchall()
+          rows, fids, cells = con.execute(f"SELECT count(*), count(DISTINCT _cng_fid), count(DISTINCT h10) FROM {H}").fetchone()
+          assert fids == 14, fids
+          pairs = con.execute(f"""SELECT a.nombre, b.nombre, count(*) FROM {H} a JOIN {H} b
+              ON a.h10 = b.h10 AND a.h0 = b.h0 AND a._cng_fid < b._cng_fid GROUP BY ALL ORDER BY 3 DESC""").fetchall()
+          print("rows", rows, "cells", cells, "cells shared by polygon pairs", pairs)
+          note = ("No cell is in two polygons." if rows == cells else
+                  f"{rows - cells:,} cells are in two polygons, so count distinct cells for an area.")
+          json.dump({"columns": [{"name": c[0], "type": c[1]} for c in cols], "rows": rows, "cells": cells,
+                     "files": len(glob.glob("hex/h0=*/data_0.parquet")), "overlap_note": note}, open("hex.json", "w"))
+          PY
+          hexbuild style https://s3-west.nrp-nautilus.io/public-indigenous/$DS.pmtiles \
+            --parquet $DS.parquet --output style.json --column categoria --kind categorical \
+            --title "Peru reserves for peoples in isolation" --label "legal category" \
+            --colors '{"Reserva Indígena":"#7b3294","Reserva Territorial":"#c2a5cf","Solicitud de creación de Reserva Indígena":"#f1a340"}' \
+            --labels '{"Reserva Indígena":"Indigenous reserve","Reserva Territorial":"Territorial reserve","Solicitud de creación de Reserva Indígena":"Requested reserve (not established)"}' \
+            --why "Purple areas are established reserves; orange areas have been requested and have no reserve status." \
+            --tooltip nombre,categoria,departamento
+          hexbuild vector-thumbnail --style style.json --parquet $DS.parquet --output thumbnail.png
+          python3 gen_stac.py /tmp/w /tmp/out
+          cp thumbnail.png /tmp/out/
+          rclone cat $B/$DS/collection.json > live.json 2>/dev/null || : > live.json
+          python3 guard.py /tmp/out/collection.json live.json
+          python3 guard.py /tmp/out/node/catalog.json catalog.json
+          if [ "$DRY_RUN" = 1 ]; then
+            echo BEGIN; tar czf - -C /tmp/out . | base64 -w 1000; echo END
+            exit 0
+          fi
+          rclone copyto /tmp/out/style.json $B/$DS/styles/$DS-categoria.json $R
+          for f in thumbnail.png README.md AGENTS.md collection.json; do rclone copyto /tmp/out/$f $B/$DS/$f $R; done
+          rclone copyto /tmp/out/node/README.md $B/README.md $R
+          rclone copyto /tmp/out/node/catalog.json $B/catalog.json $R
+          echo PUBLISHED
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 4Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 4Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

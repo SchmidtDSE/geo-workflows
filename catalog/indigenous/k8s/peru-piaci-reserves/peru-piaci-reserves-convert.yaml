@@ -1,0 +1,86 @@
+# DEVIATION from generated output (#1279): 1 CPU in every step, set by hand where the generator has no flag
+# (convert, pmtiles, repartition, checksums ask for 4). The source is 1.4 MB, and a 4-CPU pod could not be
+# placed on a full cluster.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: peru-piaci-reserves-convert
+  namespace: geo-workflows
+  labels:
+    k8s-app: peru-piaci-reserves-convert
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata:
+      labels:
+        k8s-app: peru-piaci-reserves-convert
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: convert-task
+        image: ghcr.io/schmidtdse/hexbuild:latest
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: BUCKET
+          value: public-indigenous
+        - name: DUCKDB_MEMORY_LIMIT
+          value: 1740MiB
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -e
+          hexbuild-convert-to-parquet \
+            https://s3-west.nrp-nautilus.io/public-indigenous/raw/peru-piaci-reserves/mc_reserva_piaci_ubigeo.geojson \
+            s3://public-indigenous/peru-piaci-reserves.parquet \
+            --row-group-size 2000
+        resources:
+          requests:
+            cpu: '1'
+            memory: 2Gi
+            ephemeral-storage: 50Gi
+          limits:
+            cpu: '1'
+            memory: 2Gi
+            ephemeral-storage: 50Gi
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: feature.node.kubernetes.io/pci-10de.present
+                operator: NotIn
+                values:
+                - 'true'
