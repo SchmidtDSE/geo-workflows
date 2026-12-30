@@ -1,0 +1,64 @@
+# HAND-ROLLED (#1223): the tile-join of repository-tracks-pmtiles-merge.yaml (overview plus the 8 high-zoom
+# parts), on cirrus Armada: on 2026-12-29 NRP preempted the 4-CPU 16Gi opportunistic merge pod twice and
+# then had no node for it for an hour. The same commands, reading the parts from NRP anonymously over
+# HTTPS and writing repository-tracks.pmtiles with its sha256 to cirrus's public handoff;
+# repository-tracks-pmtiles-cirrus-copy.yaml puts it in place and removes the parts.
+# Submit: armadactl -c cirrus submit armada-cirrus-pmtiles-merge.yaml
+queue: cboettig
+jobSetId: movebank-mdr-1223-pmtiles-merge-1
+jobs:
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/boettiger-lab/datasets@sha256:2bc0c42bae642ad4b71356e8f7eb06ffb01596f14e7f781de95d7f40d111948c
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - name: NODE_NAME
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - {name: TMPDIR, value: /work}
+      - {name: DATASET, value: repository-tracks}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=movebank-mdr-1223-tracks-pmtiles
+        mkdir -p /work/parts /work/out && cd /work
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:public-armada/cboettig/$P/logs/merge-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        echo "node $NODE_NAME"; date -u
+        U=https://s3-west.nrp-nautilus.io/public-movebank/repository-tracks/pmtiles-parts
+        PARTS=""
+        for f in overview $(for i in $(seq 0 7); do printf 'part-%05d ' $i; done); do
+          curl -fL --retry 5 -o /work/parts/$f.pmtiles $U/$f.pmtiles
+          [ "$f" = overview ] || PARTS="$PARTS /work/parts/$f.pmtiles"
+        done
+        ls -l /work/parts
+        # -pk keeps a merged tile over 500 KB; without it tile-join drops the tile and still exits 0.
+        tile-join -pk --force -o /work/out/$DATASET.pmtiles /work/parts/overview.pmtiles $PARTS
+        cng-datasets pmtiles-check /work/out/$DATASET.pmtiles
+        (cd /work/out && sha256sum $DATASET.pmtiles > $DATASET.pmtiles.sha256)
+        rclone copy /work/out/ rustfs:public-armada/cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "4", memory: 16Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 100Gi}}
