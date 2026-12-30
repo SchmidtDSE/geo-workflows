@@ -20,6 +20,9 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 2
+      podFailurePolicy:  # a preempted pod is replaced and does not count as a failure
+        rules:
+        - {action: Ignore, onPodConditions: [{type: DisruptionTarget}]}
       activeDeadlineSeconds: 14400
       template:
         metadata:
