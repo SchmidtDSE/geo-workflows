@@ -1,4 +1,4 @@
-# DEVIATION from generated output (#1223): priorityClassName opportunistic (single short pod; NRP usage policy, #1228),
+# DEVIATION from generated output (#1223): priorityClassName opportunistic (single short pod; NRP usage policy, #1228), No GPU-node affinity (datasets#421).
 # with podFailurePolicy Ignore on DisruptionTarget and backoffLimit 6 so preemption is retried (the first run was
 # preempted twice and exhausted backoffLimit 1), renamed -2 because the failed run holds the name.
 apiVersion: batch/v1
@@ -79,12 +79,3 @@ spec:
       - name: rclone-config
         secret:
           secretName: rclone-config
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: feature.node.kubernetes.io/pci-10de.present
-                operator: NotIn
-                values:
-                - 'true'

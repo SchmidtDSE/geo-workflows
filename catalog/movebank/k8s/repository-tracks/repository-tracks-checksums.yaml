@@ -1,4 +1,4 @@
-# DEVIATION from generated output (#1223): the track lines are not hexed, so repository-tracks/hex/ is left out of the checksums.
+# DEVIATION from generated output (#1223): the track lines are not hexed, so repository-tracks/hex/ is left out of the checksums. No GPU-node affinity (datasets#421).
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -56,12 +56,3 @@ spec:
             cpu: '4'
             memory: 2Gi
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: feature.node.kubernetes.io/pci-10de.present
-                operator: NotIn
-                values:
-                - 'true'
