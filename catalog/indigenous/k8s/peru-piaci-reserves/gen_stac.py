@@ -14,7 +14,6 @@ import hashlib
 import json
 import struct
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 import duckdb
@@ -116,7 +115,8 @@ Source: map service of the Ministry of Culture's geoportal, layer mc_reserva_pia
                    **({"values": list(CATEGORIES)} if c == "categoria" else {})} for c in present]
 
     sums = json.loads((W / "checksums.json").read_text())
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    made = {k: v["created"] for k, v in sums["files"].items()}
+    hex_made = max(v for k, v in made.items() if k.startswith(f"{DS}/hex/"))
     style = json.loads((W / "style.json").read_text())
     style["sources"]["data"]["url"] = f"pmtiles://../../{DS}.pmtiles"
     (O / "style.json").write_text(json.dumps(style, indent=2, ensure_ascii=False) + "\n")
@@ -141,7 +141,7 @@ Source: map service of the Ministry of Culture's geoportal, layer mc_reserva_pia
         ],
         "extent": {"spatial": {"bbox": [[round(v, 5) for v in box]]},
                    "temporal": {"interval": [[None, src["accessed"]]]}},
-        "created": now, "updated": now,
+        "created": min(made.values()), "updated": max(made.values()),
         "sci:citation": (f"Ministerio de Cultura del Perú. Reserva PIACI (reservas indígenas y territoriales, y "
                          f"solicitudes). Geoportal, {PORTAL}. Accessed {day}."),
         "table:columns": dictionary,
@@ -168,17 +168,17 @@ Source: map service of the Ministry of Culture's geoportal, layer mc_reserva_pia
         "assets": {
             f"{DS}-parquet": {
                 "href": f"{PUB}/{DS}.parquet", "type": "application/vnd.apache.parquet",
-                "title": "Reserves (GeoParquet)", "roles": ["data"], "created": now, "table:row_count": n,
+                "title": "Reserves (GeoParquet)", "roles": ["data"], "created": made[f"{DS}.parquet"], "table:row_count": n,
                 "description": "One row per polygon: 14 polygons, 9 for the 8 established reserves and 5 for requested ones.",
                 "table:columns": [{"name": k, "type": stype(t)} for k, t in schema.items()], **facts(pq)},
             f"{DS}-pmtiles": {
                 "href": f"{PUB}/{DS}.pmtiles", "type": "application/vnd.pmtiles",
-                "title": "Reserves (vector tiles)", "roles": ["data", "visual"], "created": now,
+                "title": "Reserves (vector tiles)", "roles": ["data", "visual"], "created": made[f"{DS}.pmtiles"],
                 "description": "Vector tiles of all 14 polygons, established and requested, for web maps.",
                 "vector:layers": [DS], "table:columns": tile_fields(pm), **facts(pm)},
             f"{DS}-hex": {
                 "href": f"{PUB}/{DS}/hex/h0=*/data_0.parquet", "type": "application/vnd.apache.parquet",
-                "title": "Reserves (H3 resolution 10)", "roles": ["data"], "created": now,
+                "title": "Reserves (H3 resolution 10)", "roles": ["data"], "created": hex_made,
                 "description": (f"One row per polygon and H3 resolution-10 cell (about 1.5 ha), {hexa['rows']:,} rows. Every "
                                 "attribute is repeated on every cell the polygon covers. Established and requested reserves "
                                 "are both included, so filter on categoria to use one kind. "
@@ -195,9 +195,9 @@ Source: map service of the Ministry of Culture's geoportal, layer mc_reserva_pia
                 **facts(W / "thumbnail.png")},
         },
     }
-    want = {k: v for k, v in ((f"{DS}.parquet", c["assets"][f"{DS}-parquet"]), (f"{DS}.pmtiles", c["assets"][f"{DS}-pmtiles"]))}
-    for f, a in want.items():
-        assert a["file:checksum"][4:] in json.dumps(sums), f"checksum of {f} differs from {DS}.checksums.json"
+    for ext in ("parquet", "pmtiles"):
+        a, b = c["assets"][f"{DS}-{ext}"]["file:checksum"], sums["files"][f"{DS}.{ext}"]["file:checksum"]
+        assert a == b, f"{DS}.{ext}: {a} here, {b} in checksums.json"
     (O / "collection.json").write_text(json.dumps(c, indent=2, ensure_ascii=False) + "\n")
 
     table = "\n".join(f"| {a} | {b} | {d} |" for a, b, d in con.execute(
@@ -259,7 +259,7 @@ Cite as: {c['sci:citation']}
         for l in node["links"]:
             if l["rel"] == "license":
                 l["title"] = "CC BY-SA 4.0 (LandMark layers)"
-    (O / "node/catalog.json").write_text(json.dumps(node, indent=4, ensure_ascii=False) + "\n")
+    (O / "node/catalog.json").write_text(json.dumps(node, indent=2, ensure_ascii=False) + "\n")
     r = (W / "README.md").read_text()
     if DS not in r:
         head, mark = "# LandMark: Indigenous & Community Land Rights (v202509)\n", "---\n\n## Field Descriptions\n\nThe layers share"
