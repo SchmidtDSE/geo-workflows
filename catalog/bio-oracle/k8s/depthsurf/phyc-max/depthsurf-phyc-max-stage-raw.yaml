@@ -1,0 +1,63 @@
+# HAND-ROLLED: the generator has no step that pulls a subset from an ERDDAP server (#798).
+# Stages Bio-ORACLE v3.0 surface phyc_max (decade 2010 slice of phyc_baseline_2000_2020_depthsurf,
+# the slice #53 took for the depth-mean layers) to s3://public-bio-oracle/raw/depthsurf/phyc-max/,
+# with provenance.json (access time, URL, size, sha256) for the collection description.
+#   kubectl apply -n geo-workflows -f catalog/bio-oracle/k8s/depthsurf/phyc-max/depthsurf-phyc-max-stage-raw.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: depthsurf-phyc-max-stage-raw
+  namespace: geo-workflows
+  labels: {k8s-app: depthsurf-phyc-max-stage-raw}
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: depthsurf-phyc-max-stage-raw}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 3600
+      automountServiceAccountToken: false
+      containers:
+      - name: stage
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: DATASET, value: phyc_baseline_2000_2020_depthsurf}
+        - {name: VAR, value: phyc_max}
+        - {name: TIME, value: "2010-01-01T00:00:00Z"}
+        - {name: FILE, value: phyc_max_baseline_2000_2020_depthsurf.nc}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          mkdir -p /tmp/raw && cd /tmp/raw
+          URL="https://erddap.bio-oracle.org/erddap/griddap/${DATASET}.nc?${VAR}%5B(${TIME})%5D%5B(-89.975):1:(89.975)%5D%5B(-179.975):1:(179.975)%5D"
+          ACCESSED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          curl -fsSL --retry 5 --retry-delay 30 -o "$FILE" "$URL"
+          # A NetCDF file starts with CDF or the HDF5 signature; ERDDAP returns HTML on an error.
+          head -c 4 "$FILE" | grep -qE '^(CDF|.HDF)' || { echo "not a NetCDF file"; head -c 400 "$FILE"; exit 1; }
+          BYTES=$(stat -c %s "$FILE"); SHA=$(sha256sum "$FILE" | cut -d' ' -f1)
+          python3 - "$FILE" <<'PY'
+          import sys
+          from osgeo import gdal
+          ds = gdal.Open(f'NETCDF:"{sys.argv[1]}":phyc_max')
+          print("gdal", ds.RasterXSize, "x", ds.RasterYSize, "bands", ds.RasterCount, "gt", ds.GetGeoTransform())
+          assert (ds.RasterXSize, ds.RasterYSize, ds.RasterCount) == (7200, 3600, 1)
+          PY
+          cat > provenance.json <<JSON
+          {"accessed": "$ACCESSED", "url": "$URL", "erddap_dataset": "$DATASET", "variable": "$VAR",
+           "time": "$TIME", "file": "$FILE", "bytes": $BYTES, "sha256": "$SHA"}
+          JSON
+          cat provenance.json
+          rclone copy /tmp/raw nrp:public-bio-oracle/raw/depthsurf/phyc-max/ --retries 5 --low-level-retries 20
+          rclone lsl nrp:public-bio-oracle/raw/depthsurf/phyc-max/
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 4Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 4Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

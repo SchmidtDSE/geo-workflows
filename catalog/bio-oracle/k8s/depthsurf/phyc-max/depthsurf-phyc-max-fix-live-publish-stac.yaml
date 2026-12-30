@@ -1,0 +1,56 @@
+# HAND-ROLLED: the generator does not write STAC. Runs fix_live.py once on the published
+# collection and README (#1061), through the publish guard. Reads and rewrites those two files only.
+# Run on 2026-12-30 with DRY_RUN=0. DRY_RUN=1 uploads nothing and prints the changes. The script is fetched at a pinned commit.
+#   kubectl create -n geo-workflows -f catalog/bio-oracle/k8s/depthsurf/phyc-max/depthsurf-phyc-max-fix-live-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: depthsurf-phyc-max-fix-live-
+  namespace: geo-workflows
+  labels: {k8s-app: depthsurf-phyc-max-fix-live}
+spec:
+  backoffLimit: 1
+  podFailurePolicy:  # a preempted pod is replaced and does not count as a failure
+    rules:
+    - {action: Ignore, onPodConditions: [{type: DisruptionTarget}]}
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: depthsurf-phyc-max-fix-live}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 900
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/boettiger-lab/datasets:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/9030247ddb7e04b51ed8bb08e0aebab24abc5bcf"}
+        - {name: DRY_RUN, value: "1"}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          C=nrp:public-bio-oracle/depthsurf/phyc-max
+          cd /tmp && mkdir -p live new
+          curl -fsSL --retry 5 --retry-all-errors "$SRC/catalog/bio-oracle/k8s/depthsurf/phyc-max/fix_live.py" -o fix_live.py
+          curl -fsSL --retry 5 --retry-all-errors "$SRC/scripts/stac-publish-guard.py" -o guard.py
+          for f in collection.json README.md; do rclone cat "$C/$f" > "live/$f"; done
+          cp live/* new/
+          python3 fix_live.py new/collection.json new/README.md
+          python3 guard.py new/collection.json live/collection.json
+          diff -r live new || true
+          [ "$DRY_RUN" = 1 ] && { echo "DRY_RUN: nothing uploaded"; exit 0; }
+          for f in README.md collection.json; do
+            rclone copyto "new/$f" "$C/$f" --retries 10 --low-level-retries 20 --retries-sleep 20s
+          done
+          echo DONE
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+          limits:   {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

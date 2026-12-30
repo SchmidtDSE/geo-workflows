@@ -46,6 +46,8 @@ TASKS = [
     ("aspect-cos",  "terrain_aspect.nc",                           "aspect",      "cos", "terrain"),
     ("tpi",         "terrain_topographic_position_index.nc",       "topographic_position_index", None, "terrain"),
     ("tri",         "terrain_terrain_ruggedness_index.nc",         "terrain_ruggedness_index",   None, "terrain"),
+    # Surface realm, maximum statistic (#798). Appended last so indexes 0-17 keep their layers.
+    ("phyc-max",    "phyc_max_baseline_2000_2020_depthsurf.nc",    "phyc_max",    None,  "depthsurf"),
 ]
 
 # Orientation probe: 100 degE / 40 degN is inland Asia (no marine value), while
