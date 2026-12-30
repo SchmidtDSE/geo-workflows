@@ -2,7 +2,7 @@
 """Model a raster series as STAC items, with an items.parquet mirror (#1026, PORTO-CORE-071).
 
     series_items.py <collection.json> --out DIR [--asset-key data] [--summary median]
-                    [--keep-assets] [--readme README.md]
+                    [--keep-assets] [--not-series mask] [--readme README.md]
 
 Reads a collection that lists one COG per date as collection assets and writes, under
 DIR/<bucket>/<path>/:
@@ -25,6 +25,9 @@ app plays only the dates with `"control": {"bind": "frame", "frames": "items", "
 
 --keep-assets leaves the COG assets and their renders on the collection, for a series that apps
 still pin by asset key. A collection with no COG assets is refused.
+
+--not-series WORD: a COG with WORD in its key (`tidal-flats-v1-1-datamask-cog`) is not a date of the
+series. It stays a collection asset with its own render, and gets no item.
 
 --readme also writes the collection's README with a section that says how to read the item list.
 
@@ -93,9 +96,10 @@ def one_look(renders: list[dict]) -> dict:
 
 
 def convert(coll: dict, asset_key: str = "data", keep: bool = False,
-            summary: str | None = None) -> tuple[dict, list[dict]]:
+            summary: str | None = None, not_series: str | None = None) -> tuple[dict, list[dict]]:
     new = json.loads(json.dumps(coll))
-    cogs = {k: a for k, a in new["assets"].items() if is_cog(a)}
+    cogs = {k: a for k, a in new["assets"].items()
+            if is_cog(a) and not (not_series and not_series in re.split(r"[-_]", k))}
     if not cogs:
         raise SystemExit("no COG data asset on the collection: nothing to convert")
     self_ = next(l["href"] for l in new["links"] if l["rel"] == "self")
@@ -141,7 +145,7 @@ def convert(coll: dict, asset_key: str = "data", keep: bool = False,
             title = coll["title"] if sl == asset_key else mine[-1][1].get("title") or sl
             renders[sl] = {"title": title, "assets": [sl], **one_look([r for _, r in mine])}
     if keep:
-        renders.update(new.get("renders") or {})
+        renders = {**(new.get("renders") or {}), **renders}
     if not keep:
         renders.update({k: r for k, r in (new.get("renders") or {}).items() if k not in of_cogs})
         for k in cogs:
@@ -265,10 +269,11 @@ def main() -> int:
     ap.add_argument("--asset-key", default="data")
     ap.add_argument("--summary")
     ap.add_argument("--keep-assets", action="store_true")
+    ap.add_argument("--not-series")
     ap.add_argument("--readme", type=pathlib.Path)
     a = ap.parse_args()
     coll = json.loads(a.collection.read_text())
-    new, items = convert(coll, a.asset_key, a.keep_assets, a.summary)
+    new, items = convert(coll, a.asset_key, a.keep_assets, a.summary, a.not_series)
     self_ = next(l["href"] for l in coll["links"] if l["rel"] == "self")
     out = a.out / self_.removeprefix(NRP).rsplit("/", 1)[0]
     for i in items:

@@ -77,6 +77,24 @@ class Convert(unittest.TestCase):
                 "Burn severity 1984 (Alaska, 30 m COG)": "Burn severity 1984 (Alaska, 30 m)"}.items():
             self.assertEqual(si.plain_title(title), want)
 
+    def test_keep_assets_rebuild_takes_the_new_look(self):
+        new, _ = si.convert(coll(), keep=True)
+        new["renders"]["data"]["rescale"] = [[5, 6]]  # an earlier look
+        again, _ = si.convert(new, keep=True)
+        self.assertEqual(again["renders"]["data"]["rescale"], [[0, 1]])
+
+    def test_a_mask_is_not_part_of_the_series(self):
+        before = coll()
+        before["assets"]["d-mask-cog"] = {**before["assets"]["d-1990-cog"], "href": f"{BASE}-mask-cog.tif"}
+        before["renders"]["d-mask"] = {"title": "Mask", "assets": ["d-mask-cog"], "colormap": {"1": "#000"}}
+        for keep in (True, False):
+            new, items = si.convert(before, keep=keep, not_series="mask")
+            self.assertEqual([i["id"] for i in items], ["d-1990", "d-2000"])
+            self.assertIn("d-mask-cog", new["assets"])
+            self.assertEqual(new["renders"]["d-mask"], before["renders"]["d-mask"])
+        with self.assertRaises(SystemExit):
+            si.convert(before)
+
     def test_dates(self):
         self.assertEqual(si.dates("seagrass-2019-2020-cog", {})["end_datetime"], "2020-12-31T23:59:59Z")
         stated = {"start_datetime": "2004-01-01T00:00:00Z", "end_datetime": "2004-01-31T23:59:59Z"}

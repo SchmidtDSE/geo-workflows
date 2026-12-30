@@ -56,3 +56,7 @@ so no other partition moved. 14/14 indexes, no pod failures, no old-path log lin
   build's frame bug, not a truly empty h0 (corrected on the issue); the synthetic MRE stands.
 
 STAC and README live on S3 only (`public-coastal/<collection>/stac-collection.json`).
+
+Both tidal-flat records also list their periods as STAC items (#1026). After rebuilding one, run
+`scripts/series_items.py <collection.json> --keep-assets --not-series datamask`; the publish guard
+refuses a file without the items.

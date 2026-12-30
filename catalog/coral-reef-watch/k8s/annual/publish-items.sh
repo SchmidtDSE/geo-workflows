@@ -7,6 +7,7 @@
 # cog-assets.py rebuilds the one-asset-per-year collection from the bucket listing into a local
 # folder, and scripts/series_items.py turns that into items. Only the result is uploaded: items,
 # mirror and README first, then the collection. A collection that would not change is left alone.
+# ssta-mean and dhw-max also keep one collection asset per year, since apps pin those keys.
 # DRY_RUN=1 uploads nothing; the files stay in OUT_DIR.
 set -euo pipefail
 BUCKET=$1 PREFIX=$2; shift 2
@@ -27,10 +28,11 @@ DRY_RUN=1 OUT_DIR="$TMP/flat" python3 "$COG_ASSETS" "$BUCKET" "$PREFIX" annual "
 
 for p in "$@"; do
   c="$BUCKET/$PREFIX/$p"
-  [ -f "$TMP/flat/$p.json" ] || continue  # no collection, no COG, or still one asset per year and unchanged
+  [ -f "$TMP/flat/$p.json" ] || continue  # no collection, no COG, or no new year
+  case $p in ssta-mean|dhw-max) keep=--keep-assets ;; *) keep= ;; esac
   rclone cat "nrp:$c/collection.json" > "$TMP/live.json"
   rclone cat "nrp:$c/README.md" > "$TMP/README.md"
-  PYTHONPATH="$TMP/lib" python3 "$TMP/series_items.py" "$TMP/flat/$p.json" --out "$OUT" --readme "$TMP/README.md"
+  PYTHONPATH="$TMP/lib" python3 "$TMP/series_items.py" "$TMP/flat/$p.json" --out "$OUT" --readme "$TMP/README.md" $keep
   python3 "$TMP/stac-publish-guard.py" "$OUT/$c/collection.json" "$TMP/live.json"
   if python3 - "$OUT/$c/collection.json" "$TMP/live.json" <<'PY'
 import json, sys

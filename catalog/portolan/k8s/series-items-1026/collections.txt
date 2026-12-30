@@ -1,2 +1,10 @@
-public-wetlands/global-mangrove-watch-v4-1-12
-public-fire/mtbs-severity-1984-2024-ak --keep-assets
+public-land-cover/nlcd --keep-assets
+public-fire/mtbs-severity-1984-2024-conus --keep-assets
+public-gfw --keep-assets
+public-coastal/tidal-flats-v1-1 --keep-assets --not-series datamask
+public-coastal/tidal-flats-v1-2 --keep-assets
+public-coastal/seagrass-peng-2026 --keep-assets
+public-usgs-sagebrush/sagebrush-conservation-design --keep-assets
+public-basemaps/bmng-2004 --keep-assets
+public-coral-reef-watch/crw-5km-annual/ssta-mean --keep-assets
+public-coral-reef-watch/crw-5km-annual/dhw-max --keep-assets

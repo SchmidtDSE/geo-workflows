@@ -136,3 +136,7 @@ ScienceBase files by checksum; the old one is not, so it should not be used to j
 `scripts/verify-stac.py --no-data` passed before publishing; after publishing,
 `scripts/verify-stac.py --bucket public-usgs-sagebrush --dataset sagebrush-conservation-design`
 exits 0, and so does the bucket-level `usgs-sagebrush` collection.
+
+The live record also lists its periods as STAC items (#1026), which `make-stac.py` does not write.
+After a rebuild, run `scripts/series_items.py <collection.json> --keep-assets` on its output; the
+publish guard refuses a file without the items.
