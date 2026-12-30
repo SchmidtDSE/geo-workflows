@@ -10,8 +10,8 @@
 # DRY_RUN=1 uploads nothing; the files stay in OUT_DIR.
 set -euo pipefail
 BUCKET=$1 PREFIX=$2; shift 2
-# scripts/ of this repo at a pinned commit; bump deliberately, since the CronJob runs unattended.
-SCRIPTS_SRC=${SCRIPTS_SRC:-https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/b2e4800f38d281d6c96e17627ef6cbd54ebeb801/scripts}
+# This repo at a pinned commit; the manifests set SRC and fetch this script from it too.
+: "${SRC:?}"
 HERE=$(cd "$(dirname "$0")" && pwd)
 COG_ASSETS=${COG_ASSETS:-$HERE/cog-assets.py}
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
@@ -19,7 +19,7 @@ OUT=${OUT_DIR:-$TMP/out}
 mkdir -p "$TMP/flat" "$OUT"
 
 for s in series_items.py stac-publish-guard.py; do
-  curl -fsSL --retry 5 --retry-all-errors "$SCRIPTS_SRC/$s" -o "$TMP/$s"
+  curl -fsSL --retry 5 --retry-all-errors "$SRC/scripts/$s" -o "$TMP/$s"
 done
 python3 -m pip install --quiet --target "$TMP/lib" stac-geoparquet==0.9.1
 

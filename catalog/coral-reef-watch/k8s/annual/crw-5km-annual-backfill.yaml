@@ -40,12 +40,18 @@ spec:
         - -c
         - |
           set -euo pipefail
+          mkdir -p /scripts
+          # the committed scripts, at the commit in SRC; bump SRC deliberately after editing one
+          for f in annual/update-annual.sh annual/publish-items.sh cog-assets.py; do
+            curl -fsSL --retry 5 --retry-all-errors "$SRC/catalog/coral-reef-watch/k8s/$f" -o "/scripts/${f##*/}"
+          done
           products=(sst-min sst-mean sst-max ssta-min ssta-mean ssta-max hs-max dhw-max baa-max baa5-max)
           export ONLY_PRODUCTS=${products[$((JOB_COMPLETION_INDEX % 10))]}
           y=$((1985 + 5 * (JOB_COMPLETION_INDEX / 10)))
           e=$((y + 4 > BACKFILL_END ? BACKFILL_END : y + 4))
           exec bash /scripts/update-annual.sh "$y" "$e"
         env:
+        - {name: SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/PINNED_COMMIT"}
         - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}}
         - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}}
         - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
@@ -63,10 +69,8 @@ spec:
           limits: {cpu: '2', memory: 3584Mi, ephemeral-storage: 10Gi}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
-        - {name: script, mountPath: /scripts, readOnly: true}
       volumes:
       - {name: rclone-config, secret: {secretName: rclone-config}}
-      - {name: script, configMap: {name: crw-5km-annual-script, defaultMode: 0755}}
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
