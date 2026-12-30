@@ -34,7 +34,9 @@ log (`tar czf - catalog | base64 -w0`, then decode it locally). Listing the buck
   no `opportunistic`, so pass `--priority-class ''`.
 - Armada matches only `kubernetes.io/arch`, `kubernetes.io/hostname` and
   `nvidia.com/gpu.product`. Every cirrus node carries `pci-10de.present`, so the NRP
-  `gpu-avoid` affinity makes a pod wait forever: pass `--node-affinity none`.
+  `gpu-avoid` affinity makes a pod wait forever: pass `--node-affinity none`. From hexbuild
+  0.22.11 the term is only *preferred* on default-priority pods, but whether cirrus Armada
+  accepts a preferred rule is untested, so keep passing the flag.
 - The nimbus nodes are arm64 GB10s. `ghcr.io/schmidtdse/hexbuild` is multi-arch
   (hexbuild#374), so no arch pin is needed for it. Any other image: check its manifest first.
 - Minimum request is 1 CPU / 1Gi.

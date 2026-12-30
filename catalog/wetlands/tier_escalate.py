@@ -163,19 +163,21 @@ def create_next_tier_job(failed_indices: Set[int], current_tier: int,
             "resources": {"requests": {"cpu": "1", "memory": "1Gi"}, "limits": {"cpu": "1", "memory": "1Gi"}}
         }]
     
-    # Add node affinity if needed
-    if config.get("avoid_gpu_nodes"):
+    # GPU nodes: opportunistic pods get no affinity, so they can use GPU nodes' idle CPU;
+    # default-priority pods only prefer to avoid them. Matches hexbuild 0.22.11 (#1262).
+    if config.get("avoid_gpu_nodes") and config.get("priority_class") != "opportunistic":
         manifest["spec"]["template"]["spec"]["affinity"] = {
             "nodeAffinity": {
-                "requiredDuringSchedulingIgnoredDuringExecution": {
-                    "nodeSelectorTerms": [{
+                "preferredDuringSchedulingIgnoredDuringExecution": [{
+                    "weight": 100,
+                    "preference": {
                         "matchExpressions": [{
                             "key": "feature.node.kubernetes.io/pci-10de.present",
                             "operator": "NotIn",
                             "values": ["true"]
                         }]
-                    }]
-                }
+                    }
+                }]
             }
         }
     

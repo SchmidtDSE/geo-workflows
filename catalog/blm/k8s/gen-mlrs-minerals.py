@@ -361,16 +361,8 @@ spec:
       - name: rclone-config
         secret:
           secretName: rclone-config
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: feature.node.kubernetes.io/pci-10de.present
-                operator: NotIn
-                values:
-                - 'true'
 '''
 
 # Live EFF_DT / CSE_DISP_DT coverage, measured 2026-07-24. Purely documentary -- it goes

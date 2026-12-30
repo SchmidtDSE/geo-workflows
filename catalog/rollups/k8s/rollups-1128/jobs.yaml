@@ -2,8 +2,8 @@
 # One indexed Job per rollup; each index rolls up one source partition with rollup.py and
 # writes only its own output file, so a preempted or retried index is safe. Short pods at
 # opportunistic priority; preemption is not counted against an index's retries.
-#   kubectl create configmap rollups-1128-script -n geo-workflows \
-#     --from-file=rollup.py=catalog/rollups/k8s/rollups-1128/rollup.py --dry-run=client -o yaml | kubectl apply -f -
+# Each pod fetches rollup.py from GitHub at the pinned commit ROLLUP_SHA (no ConfigMap;
+# AGENTS.md). Bump ROLLUP_SHA after changing rollup.py, then regenerate.
 #   kubectl apply -n geo-workflows -f catalog/rollups/k8s/rollups-1128/jobs.yaml
 ---
 apiVersion: batch/v1
@@ -28,30 +28,22 @@ spec:
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
       containers:
       - name: rollup
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
-        command: [python3, /script/rollup.py, flood]
+        command: [bash, -c, 'curl -fsSL --retry 3 -o /tmp/rollup.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/5cbc008d3564435e6c710e27096125836ac23857/catalog/rollups/k8s/rollups-1128/rollup.py && exec python3 /tmp/rollup.py flood']
         env:
         - name: AWS_ACCESS_KEY_ID
           valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
         - name: AWS_SECRET_ACCESS_KEY
           valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
         - {name: DUCKDB_MEMORY, value: 12GB}
-        volumeMounts:
-        - {name: script, mountPath: /script, readOnly: true}
         resources:
           requests: {cpu: '2', memory: 16Gi, ephemeral-storage: 30Gi}
           limits:   {cpu: '2', memory: 16Gi, ephemeral-storage: 30Gi}
-      volumes:
-      - {name: script, configMap: {name: rollups-1128-script}}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -75,30 +67,22 @@ spec:
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
       containers:
       - name: rollup
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
-        command: [python3, /script/rollup.py, nwi]
+        command: [bash, -c, 'curl -fsSL --retry 3 -o /tmp/rollup.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/5cbc008d3564435e6c710e27096125836ac23857/catalog/rollups/k8s/rollups-1128/rollup.py && exec python3 /tmp/rollup.py nwi']
         env:
         - name: AWS_ACCESS_KEY_ID
           valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
         - name: AWS_SECRET_ACCESS_KEY
           valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
         - {name: DUCKDB_MEMORY, value: 12GB}
-        volumeMounts:
-        - {name: script, mountPath: /script, readOnly: true}
         resources:
           requests: {cpu: '2', memory: 16Gi, ephemeral-storage: 30Gi}
           limits:   {cpu: '2', memory: 16Gi, ephemeral-storage: 30Gi}
-      volumes:
-      - {name: script, configMap: {name: rollups-1128-script}}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -122,30 +106,22 @@ spec:
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
       containers:
       - name: rollup
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
-        command: [python3, /script/rollup.py, landmark]
+        command: [bash, -c, 'curl -fsSL --retry 3 -o /tmp/rollup.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/5cbc008d3564435e6c710e27096125836ac23857/catalog/rollups/k8s/rollups-1128/rollup.py && exec python3 /tmp/rollup.py landmark']
         env:
         - name: AWS_ACCESS_KEY_ID
           valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
         - name: AWS_SECRET_ACCESS_KEY
           valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
         - {name: DUCKDB_MEMORY, value: 6GB}
-        volumeMounts:
-        - {name: script, mountPath: /script, readOnly: true}
         resources:
           requests: {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
           limits:   {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
-      volumes:
-      - {name: script, configMap: {name: rollups-1128-script}}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -169,30 +145,22 @@ spec:
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
       containers:
       - name: rollup
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
-        command: [python3, /script/rollup.py, wdpa-h8]
+        command: [bash, -c, 'curl -fsSL --retry 3 -o /tmp/rollup.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/5cbc008d3564435e6c710e27096125836ac23857/catalog/rollups/k8s/rollups-1128/rollup.py && exec python3 /tmp/rollup.py wdpa-h8']
         env:
         - name: AWS_ACCESS_KEY_ID
           valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
         - name: AWS_SECRET_ACCESS_KEY
           valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
         - {name: DUCKDB_MEMORY, value: 12GB}
-        volumeMounts:
-        - {name: script, mountPath: /script, readOnly: true}
         resources:
           requests: {cpu: '2', memory: 16Gi, ephemeral-storage: 30Gi}
           limits:   {cpu: '2', memory: 16Gi, ephemeral-storage: 30Gi}
-      volumes:
-      - {name: script, configMap: {name: rollups-1128-script}}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -216,30 +184,22 @@ spec:
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
       containers:
       - name: rollup
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
-        command: [python3, /script/rollup.py, wdpa-h6]
+        command: [bash, -c, 'curl -fsSL --retry 3 -o /tmp/rollup.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/5cbc008d3564435e6c710e27096125836ac23857/catalog/rollups/k8s/rollups-1128/rollup.py && exec python3 /tmp/rollup.py wdpa-h6']
         env:
         - name: AWS_ACCESS_KEY_ID
           valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
         - name: AWS_SECRET_ACCESS_KEY
           valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
         - {name: DUCKDB_MEMORY, value: 12GB}
-        volumeMounts:
-        - {name: script, mountPath: /script, readOnly: true}
         resources:
           requests: {cpu: '2', memory: 16Gi, ephemeral-storage: 30Gi}
           limits:   {cpu: '2', memory: 16Gi, ephemeral-storage: 30Gi}
-      volumes:
-      - {name: script, configMap: {name: rollups-1128-script}}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -263,30 +223,22 @@ spec:
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
       containers:
       - name: rollup
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
-        command: [python3, /script/rollup.py, ebsa]
+        command: [bash, -c, 'curl -fsSL --retry 3 -o /tmp/rollup.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/5cbc008d3564435e6c710e27096125836ac23857/catalog/rollups/k8s/rollups-1128/rollup.py && exec python3 /tmp/rollup.py ebsa']
         env:
         - name: AWS_ACCESS_KEY_ID
           valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
         - name: AWS_SECRET_ACCESS_KEY
           valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
         - {name: DUCKDB_MEMORY, value: 6GB}
-        volumeMounts:
-        - {name: script, mountPath: /script, readOnly: true}
         resources:
           requests: {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
           limits:   {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
-      volumes:
-      - {name: script, configMap: {name: rollups-1128-script}}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -310,30 +262,22 @@ spec:
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
       containers:
       - name: rollup
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
-        command: [python3, /script/rollup.py, nlcd]
+        command: [bash, -c, 'curl -fsSL --retry 3 -o /tmp/rollup.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/5cbc008d3564435e6c710e27096125836ac23857/catalog/rollups/k8s/rollups-1128/rollup.py && exec python3 /tmp/rollup.py nlcd']
         env:
         - name: AWS_ACCESS_KEY_ID
           valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
         - name: AWS_SECRET_ACCESS_KEY
           valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
         - {name: DUCKDB_MEMORY, value: 6GB}
-        volumeMounts:
-        - {name: script, mountPath: /script, readOnly: true}
         resources:
           requests: {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
           limits:   {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
-      volumes:
-      - {name: script, configMap: {name: rollups-1128-script}}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -357,30 +301,22 @@ spec:
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
       containers:
       - name: rollup
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
-        command: [python3, /script/rollup.py, carbon]
+        command: [bash, -c, 'curl -fsSL --retry 3 -o /tmp/rollup.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/5cbc008d3564435e6c710e27096125836ac23857/catalog/rollups/k8s/rollups-1128/rollup.py && exec python3 /tmp/rollup.py carbon']
         env:
         - name: AWS_ACCESS_KEY_ID
           valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
         - name: AWS_SECRET_ACCESS_KEY
           valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
         - {name: DUCKDB_MEMORY, value: 6GB}
-        volumeMounts:
-        - {name: script, mountPath: /script, readOnly: true}
         resources:
           requests: {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
           limits:   {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
-      volumes:
-      - {name: script, configMap: {name: rollups-1128-script}}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -404,30 +340,22 @@ spec:
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
       containers:
       - name: rollup
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
-        command: [python3, /script/rollup.py, population]
+        command: [bash, -c, 'curl -fsSL --retry 3 -o /tmp/rollup.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/5cbc008d3564435e6c710e27096125836ac23857/catalog/rollups/k8s/rollups-1128/rollup.py && exec python3 /tmp/rollup.py population']
         env:
         - name: AWS_ACCESS_KEY_ID
           valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
         - name: AWS_SECRET_ACCESS_KEY
           valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
         - {name: DUCKDB_MEMORY, value: 6GB}
-        volumeMounts:
-        - {name: script, mountPath: /script, readOnly: true}
         resources:
           requests: {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
           limits:   {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
-      volumes:
-      - {name: script, configMap: {name: rollups-1128-script}}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -451,27 +379,19 @@ spec:
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
       priorityClassName: opportunistic
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - {matchExpressions: [{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}]}
       containers:
       - name: rollup
         image: ghcr.io/boettiger-lab/datasets:latest
         imagePullPolicy: Always
-        command: [python3, /script/rollup.py, ship-density]
+        command: [bash, -c, 'curl -fsSL --retry 3 -o /tmp/rollup.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/5cbc008d3564435e6c710e27096125836ac23857/catalog/rollups/k8s/rollups-1128/rollup.py && exec python3 /tmp/rollup.py ship-density']
         env:
         - name: AWS_ACCESS_KEY_ID
           valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
         - name: AWS_SECRET_ACCESS_KEY
           valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
         - {name: DUCKDB_MEMORY, value: 6GB}
-        volumeMounts:
-        - {name: script, mountPath: /script, readOnly: true}
         resources:
           requests: {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
           limits:   {cpu: '2', memory: 8Gi, ephemeral-storage: 30Gi}
-      volumes:
-      - {name: script, configMap: {name: rollups-1128-script}}

@@ -111,11 +111,16 @@ spec:
           requiredDuringSchedulingIgnoredDuringExecution:
             nodeSelectorTerms:
             - matchExpressions:
-              - {{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}}
               # Known-bad egress/S3 hosts: pods schedule but hang on localize.
               - {{key: kubernetes.io/hostname, operator: NotIn, values: [hpc-nrp-g1.nmsu.edu, service-02.nrp.mghpcc.org,
                          nautilus-it-cpu05.fullerton.edu, nautilus-it-cpu13.fullerton.edu,
                          nautilus-it-cpu15.fullerton.edu, nautilus-it-cpu16.fullerton.edu]}}
+          # Default priority: prefer, not require, non-GPU nodes (hexbuild 0.22.11, #1262).
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - {{key: feature.node.kubernetes.io/pci-10de.present, operator: NotIn, values: ['true']}}
 """
 
 CONUS_H0 = [9, 12, 14, 20, 42, 50, 71, 78, 89, 100, 104, 120]
