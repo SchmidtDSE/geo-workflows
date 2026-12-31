@@ -50,14 +50,16 @@ class Sampler(threading.Thread):
 
     def __init__(self):
         super().__init__(daemon=True)
-        self.mem = self.disk = 0
+        self.mem = self.anon = self.disk = 0
         self.stop = False
 
     def run(self):
         while not self.stop:
             try:
                 self.mem = max(self.mem, int(open("/sys/fs/cgroup/memory.current").read()))
-            except OSError:
+                st = dict(l.split() for l in open("/sys/fs/cgroup/memory.stat"))
+                self.anon = max(self.anon, int(st.get("anon", 0)))
+            except (OSError, ValueError):
                 pass
             n = 0
             for root, _, files in os.walk(SCRATCH):
@@ -147,7 +149,8 @@ def split(out):
         (FORMAT parquet, PARTITION_BY (_b), COMPRESSION zstd)""")
     t_pass1 = time.time() - t - t_plan
     # Pass 2: sort each bucket, append in key order into one file.
-    writer, rows, biggest = None, 0, 0
+    # Each bucket file records its own nullability; append all of them under one nullable schema.
+    writer, schema, rows, biggest = None, None, 0, 0
     for k in range(b + 1):
         d = f"{SCRATCH}/buckets/_b={k}"
         if not os.path.isdir(d):
@@ -162,7 +165,10 @@ def split(out):
         for i in range(pf.num_row_groups):
             tb = pf.read_row_group(i)
             if writer is None:
-                writer = pq.ParquetWriter(f"{out}/data_0.parquet", tb.schema, compression="zstd")
+                import pyarrow as pa
+                schema = pa.schema([fld.with_nullable(True) for fld in tb.schema])
+                writer = pq.ParquetWriter(f"{out}/data_0.parquet", schema, compression="zstd")
+            tb = tb.cast(schema)
             writer.write_table(tb, row_group_size=1_000_000)
             rows += tb.num_rows
         os.remove(f)
@@ -188,7 +194,7 @@ def main():
     out_bytes = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(out) for f in fs)
     print("RESULT " + json.dumps({**P, **res, "error": err, "seconds": round(time.time() - t),
           "peak_mem_gib": round((cgroup_peak() or s.mem) / 2**30, 2),
-          "sampled_mem_gib": round(s.mem / 2**30, 2), "peak_disk_gib": round(s.disk / 2**30, 2),
+          "sampled_mem_gib": round(s.mem / 2**30, 2), "peak_anon_gib": round(s.anon / 2**30, 2), "peak_disk_gib": round(s.disk / 2**30, 2),
           "out_gib": round(out_bytes / 2**30, 2)}), flush=True)
     return 1 if err else 0
 
