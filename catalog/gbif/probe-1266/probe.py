@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Resource probes for a short-pod GBIF build (#1266, #695).
+
+    PROBES='[{...}, ...]' probe.py          # runs PROBES[JOB_COMPLETION_INDEX]
+
+Every probe writes only to the pod's local disk (/scratch), never to S3, so nothing needs
+cleaning up. Each prints one line `RESULT {json}` with wall time, peak memory (cgroup), peak
+local disk, row counts and the probe's own parameters. Modes:
+
+- stage1:  H3-index `files` source files of a GBIF snapshot (from file `offset`) and write them
+           h0-partitioned, as process_gbif_h3.py does, to local disk.
+- single:  dedup by gbifid and sort by h1..h5 one published h0 partition in ONE query, as
+           consolidate_h0_partitions.py does, under DuckDB's memory_limit with a local spill dir.
+- split:   the same result in bounded steps (#695): one streaming pass writes the partition into
+           local bucket files, each bucket a contiguous run of (h1, h2) pairs under a row budget;
+           each bucket is deduplicated and sorted on its own; the sorted buckets are appended in
+           key order into one file with 1M-row row groups.
+
+The published 2026-09 partitions are a stand-in for stage-1 chunks of a dense h0: they hold the
+same rows, already deduplicated and sorted. The split never filters by group on the input, so
+the input's order does not flatter it.
+"""
+import json
+import os
+import shutil
+import sys
+import threading
+import time
+
+import duckdb
+
+SCRATCH = os.environ.get("SCRATCH", "/scratch")
+IDX = int(os.environ.get("JOB_COMPLETION_INDEX", "0"))
+P = json.loads(os.environ["PROBES"])[IDX]
+THREADS = int(P.get("threads", 4))
+MEM = P.get("memory_limit", "12GB")
+
+
+def cgroup_peak():
+    for f in ("/sys/fs/cgroup/memory.peak", "/sys/fs/cgroup/memory/memory.max_usage_in_bytes"):
+        try:
+            return int(open(f).read())
+        except OSError:
+            pass
+    return None
+
+
+class Sampler(threading.Thread):
+    """Peak of memory.current and of the scratch dir size, sampled every 2 s."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.mem = self.disk = 0
+        self.stop = False
+
+    def run(self):
+        while not self.stop:
+            try:
+                self.mem = max(self.mem, int(open("/sys/fs/cgroup/memory.current").read()))
+            except OSError:
+                pass
+            n = 0
+            for root, _, files in os.walk(SCRATCH):
+                for f in files:
+                    try:
+                        n += os.path.getsize(os.path.join(root, f))
+                    except OSError:
+                        pass
+            self.disk = max(self.disk, n)
+            time.sleep(2)
+
+
+def connect(tmp=None):
+    con = duckdb.connect()
+    con.execute("INSTALL httpfs; LOAD httpfs")
+    con.execute(f"SET threads={THREADS}; SET memory_limit='{MEM}'")
+    con.execute("SET preserve_insertion_order=false")
+    con.execute("SET http_retries=10; SET http_retry_wait_ms=3000")
+    if tmp:
+        os.makedirs(tmp, exist_ok=True)
+        con.execute(f"SET temp_directory='{tmp}'")
+    con.execute("""CREATE SECRET nrp (TYPE S3, KEY_ID '', SECRET '', REGION 'us-east-1',
+        ENDPOINT 'rook-ceph-rgw-nautiluss3.rook', USE_SSL false, URL_STYLE 'path',
+        SCOPE 's3://public-gbif')""")
+    con.execute("""CREATE SECRET gbif (TYPE S3, KEY_ID '', SECRET '', REGION 'us-east-1',
+        SCOPE 's3://gbif-open-data-us-east-1')""")
+    return con
+
+
+def stage1(out):
+    import boto3
+    from botocore import UNSIGNED
+    from botocore.config import Config
+    s3 = boto3.client("s3", region_name="us-east-1", config=Config(signature_version=UNSIGNED))
+    prefix = f"occurrence/{P['snapshot']}/occurrence.parquet/"
+    files = sorted(f"s3://gbif-open-data-us-east-1/{o['Key']}"
+                   for pg in s3.get_paginator("list_objects_v2").paginate(
+                       Bucket="gbif-open-data-us-east-1", Prefix=prefix)
+                   for o in pg.get("Contents", []) if not o["Key"].endswith("/"))
+    chunk = files[P["offset"]:P["offset"] + P["files"]]
+    con = connect(f"{SCRATCH}/tmp")
+    con.execute("INSTALL h3 FROM community; LOAD h3")
+    cols = ",\n".join(f"h3_cell_to_parent(h3_latlng_to_cell(decimallatitude, decimallongitude, 10), {r}) AS h{r}"
+                      for r in range(10))
+    con.execute(f"""COPY (SELECT *, {cols},
+            h3_latlng_to_cell(decimallatitude, decimallongitude, 10) AS h10
+        FROM read_parquet({chunk})
+        WHERE decimallatitude BETWEEN -90 AND 90 AND decimallongitude BETWEEN -180 AND 180)
+        TO '{out}' (FORMAT parquet, PARTITION_BY (h0), COMPRESSION zstd)""")
+    rows = con.execute(f"SELECT COUNT(*) FROM read_parquet('{out}/*/*.parquet')").fetchone()[0]
+    return {"source_files": len(files), "files_read": len(chunk), "rows_out": rows}
+
+
+def src(h0):
+    return f"s3://public-gbif/2026-09/hex/h0={h0}/data_0.parquet"
+
+
+def single(out):
+    con = connect(f"{SCRATCH}/tmp")
+    con.execute(f"""COPY (SELECT * FROM read_parquet('{src(P['h0'])}')
+        QUALIFY row_number() OVER (PARTITION BY gbifid) = 1 ORDER BY h1, h2, h3, h4, h5)
+        TO '{out}/data_0.parquet' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 1000000)""")
+    n, d = con.execute(f"SELECT COUNT(*), COUNT(DISTINCT gbifid) FROM read_parquet('{out}/data_0.parquet')").fetchone()
+    return {"rows_out": n, "distinct_gbifid": d}
+
+
+def split(out):
+    import pyarrow.parquet as pq
+    budget = int(P.get("bucket_rows", 50_000_000))
+    con = connect(f"{SCRATCH}/tmp")
+    t = time.time()
+    # Pair counts read only h1, h2: cheap even for the densest partition.
+    pairs = con.execute(f"""SELECT h1, h2, COUNT(*) FROM read_parquet('{src(P['h0'])}')
+        GROUP BY 1, 2 ORDER BY 1, 2""").fetchall()
+    buckets, b, n = [], 0, 0
+    for h1, h2, c in pairs:
+        if n and n + c > budget:
+            b, n = b + 1, 0
+        buckets.append((h1, h2, b))
+        n += c
+    con.execute("CREATE TABLE bmap (h1 UBIGINT, h2 UBIGINT, b INTEGER)")
+    con.executemany("INSERT INTO bmap VALUES (?, ?, ?)", buckets)
+    t_plan = time.time() - t
+    # Pass 1: stream the partition into bucket files, no sort.
+    con.execute(f"""COPY (SELECT s.*, m.b AS _b FROM read_parquet('{src(P['h0'])}') s
+        JOIN bmap m USING (h1, h2)) TO '{SCRATCH}/buckets'
+        (FORMAT parquet, PARTITION_BY (_b), COMPRESSION zstd)""")
+    t_pass1 = time.time() - t - t_plan
+    # Pass 2: sort each bucket, append in key order into one file.
+    writer, rows, biggest = None, 0, 0
+    for k in range(b + 1):
+        d = f"{SCRATCH}/buckets/_b={k}"
+        if not os.path.isdir(d):
+            continue
+        f = f"{SCRATCH}/sorted_{k}.parquet"
+        con.execute(f"""COPY (SELECT * EXCLUDE (_b) FROM read_parquet('{d}/*.parquet')
+            QUALIFY row_number() OVER (PARTITION BY gbifid) = 1 ORDER BY h1, h2, h3, h4, h5)
+            TO '{f}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 1000000)""")
+        shutil.rmtree(d)
+        pf = pq.ParquetFile(f)
+        biggest = max(biggest, pf.metadata.num_rows)
+        for i in range(pf.num_row_groups):
+            tb = pf.read_row_group(i)
+            if writer is None:
+                writer = pq.ParquetWriter(f"{out}/data_0.parquet", tb.schema, compression="zstd")
+            writer.write_table(tb, row_group_size=1_000_000)
+            rows += tb.num_rows
+        os.remove(f)
+    writer.close()
+    ok = con.execute(f"""SELECT COUNT(*) = COUNT(DISTINCT gbifid) FROM read_parquet('{out}/data_0.parquet')""").fetchone()[0]
+    return {"buckets": b + 1, "pairs": len(pairs), "biggest_bucket_rows": biggest, "rows_out": rows,
+            "dedup_ok": ok, "s_plan": round(t_plan), "s_pass1": round(t_pass1)}
+
+
+def main():
+    out = f"{SCRATCH}/out"
+    os.makedirs(out, exist_ok=True)
+    s = Sampler()
+    s.start()
+    t = time.time()
+    res, err = {}, None
+    try:
+        res = {"stage1": stage1, "single": single, "split": split}[P["mode"]](out)
+    except Exception as e:  # noqa: BLE001 — a probe that fails is a result too
+        err = f"{type(e).__name__}: {e}"[:500]
+    s.stop = True
+    s.join(5)
+    out_bytes = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(out) for f in fs)
+    print("RESULT " + json.dumps({**P, **res, "error": err, "seconds": round(time.time() - t),
+          "peak_mem_gib": round((cgroup_peak() or s.mem) / 2**30, 2),
+          "sampled_mem_gib": round(s.mem / 2**30, 2), "peak_disk_gib": round(s.disk / 2**30, 2),
+          "out_gib": round(out_bytes / 2**30, 2)}), flush=True)
+    return 1 if err else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
