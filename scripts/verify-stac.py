@@ -810,6 +810,72 @@ def check_default_style_paint(doc: dict, fetch=_fetch_style) -> list[Finding]:
     return out
 
 
+# Columns no reader wants on hover: ids the pipeline adds and GIS bookkeeping.
+_NO_HOVER = re.compile(r"^(_cng_fid|ogc_fid|fid|objectid\w*|shape_+(area|len\w*)|globalid)$", re.I)
+
+
+def _pmtiles_fields(href: str) -> dict | None:
+    """{source layer: set of fields} from a PMTiles v3 file's metadata; None if unreadable."""
+    import gzip
+    import struct
+
+    def rng(a, b):
+        req = urllib.request.Request(href, headers={"Range": f"bytes={a}-{b}"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.read()
+    try:
+        head = rng(0, 126)
+        if head[:7] != b"PMTiles" or head[7] != 3:
+            return None
+        off, ln = struct.unpack_from("<QQ", head, 24)
+        raw = rng(off, off + ln - 1)
+        meta = json.loads(gzip.decompress(raw) if head[97] == 2 else raw)
+    except Exception:  # noqa: BLE001 — reported as a finding by the caller
+        return None
+    out = {l["id"]: set(l.get("fields") or {}) for l in meta.get("vector_layers") or []}
+    for l in (meta.get("tilestats") or {}).get("layers", []):
+        out.setdefault(l["layer"], {x["attribute"] for x in l.get("attributes", [])})
+    return out
+
+
+def check_style_tooltip_fields(doc: dict, fetch=_fetch_style, fields=_pmtiles_fields) -> list[Finding]:
+    """A style's hover fields (`glen:tooltip_fields`, which the GLEN apps read: glen#573) must
+    exist in its PMTiles file. A list of one field, usually the one the style colours by, is
+    advisory when the tiles have more to show: glen treats it as empty and guesses (#1246)."""
+    out = []
+    for key, a in doc.get("assets", {}).items():
+        if "style" not in (a.get("roles") or []) or key.startswith("style-fallback-"):
+            continue
+        href = a.get("href", "")
+        sty = fetch(href)
+        if not isinstance(sty, dict):
+            continue  # check_default_style_paint reports an unreadable default
+        tips = (sty.get("metadata") or {}).get("glen:tooltip_fields") or []
+        src = next(iter((sty.get("sources") or {}).values()), {}).get("url") or ""
+        if not tips or not src:
+            continue
+        pm = urllib.parse.urljoin(href, src.removeprefix("pmtiles://"))
+        layer = next((l.get("source-layer") for l in sty.get("layers", []) if l.get("source-layer")), None)
+        layers = fields(pm)
+        have = (layers or {}).get(layer) or (next(iter(layers.values())) if layers and len(layers) == 1 else None)
+        if have is None:
+            out.append(Finding(ADVISORY, "style-tooltip-unchecked",
+                               f"style '{key}': could not read the fields of layer '{layer}' "
+                               f"in {pm} to check its hover fields."))
+            continue
+        missing = [t for t in tips if t not in have]
+        if missing:
+            out.append(Finding(HARD, "style-tooltip-field-missing",
+                               f"style '{key}' lists hover field(s) {missing} that its PMTiles "
+                               f"layer '{layer}' lacks. Field names must match the tiles exactly."))
+        elif len(tips) == 1 and [f for f in have if f != tips[0] and not _NO_HOVER.match(f)]:
+            out.append(Finding(ADVISORY, "style-tooltip-one-field",
+                               f"style '{key}' names only `{tips[0]}` on hover, and glen treats "
+                               f"a one-field list as empty. List what a reader wants, starting "
+                               f"with the feature's name where it has one (#1246)."))
+    return out
+
+
 DTYPE_RANGE = {"int8": (-128, 127), "uint8": (0, 255), "int16": (-32768, 32767),
                "uint16": (0, 65535), "int32": (-2**31, 2**31 - 1), "uint32": (0, 2**32 - 1)}
 
@@ -2137,6 +2203,7 @@ STATIC_CHECKS = [
     check_vector_layers,
     check_styles,
     check_default_style_paint,
+    check_style_tooltip_fields,
     check_render_units,
     check_table_columns_placement,
     check_parquet_columns_shape,

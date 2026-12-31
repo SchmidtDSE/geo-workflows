@@ -1,0 +1,1685 @@
+[
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-blm/special-tar-sand-areas/styles/special-tar-sand-areas-name.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-blm/special-tar-sand-areas.pmtiles",
+  "layer": "special-tar-sand-areas",
+  "old": [
+   "NAME"
+  ],
+  "tooltip_fields": [
+   "NAME",
+   "area_ac"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca-dac/styles/dac-blockgroup-dac23.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca-dac/dac-2023/blockgroup.pmtiles",
+  "layer": "blockgroup",
+  "old": [
+   "DAC23"
+  ],
+  "tooltip_fields": [
+   "GEOID20",
+   "DAC23",
+   "MHI23",
+   "Pop23"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca-dac/styles/dac-place-dac23.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca-dac/dac-2023/place.pmtiles",
+  "layer": "place",
+  "old": [
+   "DAC23"
+  ],
+  "tooltip_fields": [
+   "PlaceNames",
+   "DAC23",
+   "MHI23",
+   "Pop23"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca-dac/styles/eda-blockgroup-flag-mhi-p.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca-dac/eda-2023/blockgroup.pmtiles",
+  "layer": "blockgroup",
+  "old": [
+   "Flag_MHI_P"
+  ],
+  "tooltip_fields": [
+   "GEOID20",
+   "Flag_MHI_P",
+   "MHI23",
+   "PopDensity"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca-dac/styles/eda-county-flag-mhi-p.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca-dac/eda-2023/county.pmtiles",
+  "layer": "county",
+  "old": [
+   "Flag_MHI_P"
+  ],
+  "tooltip_fields": [
+   "NAMELSAD20",
+   "Flag_MHI_P",
+   "MHI23",
+   "PopDensity"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca-dac/styles/eda-place-flag-mhi-p.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca-dac/eda-2023/place.pmtiles",
+  "layer": "place",
+  "old": [
+   "Flag_MHI_P"
+  ],
+  "tooltip_fields": [
+   "NAMELSAD",
+   "Flag_MHI_P",
+   "MHI2023",
+   "PopDensity"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca-dac/styles/eda-tract-flag-mhi-p.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca-dac/eda-2023/tract.pmtiles",
+  "layer": "tract",
+  "old": [
+   "Flag_MHI_P"
+  ],
+  "tooltip_fields": [
+   "GEOID20",
+   "Flag_MHI_P",
+   "MHI23",
+   "PopDensity"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca30x30/2024/conserved-areas-terrestrial/styles/conserved-areas-terrestrial-regap.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca30x30/2024/conserved-areas-terrestrial.pmtiles",
+  "layer": "conserved-areas-terrestrial",
+  "old": [
+   "reGAP"
+  ],
+  "tooltip_fields": [
+   "UNIT_NAME",
+   "MNG_AGNCY",
+   "reGAP",
+   "Acres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca30x30/fmmp-2022/styles/fmmp-2022-polygon-ty.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca30x30/fmmp-2022.pmtiles",
+  "layer": "fmmp-2022",
+  "old": [
+   "polygon_ty"
+  ],
+  "tooltip_fields": [
+   "county_nam",
+   "polygon_ty",
+   "polygon_ac",
+   "upd_year"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca30x30/williamson-act/2021/styles/williamson-act-2021-wa-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca30x30/williamson-act/2021.pmtiles",
+  "layer": "2021",
+  "old": [
+   "WA_Type"
+  ],
+  "tooltip_fields": [
+   "APN_Number",
+   "WA_Type",
+   "County",
+   "Acreage"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca30x30/williamson-act/2022/styles/williamson-act-2022-wa-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca30x30/williamson-act/2022.pmtiles",
+  "layer": "2022",
+  "old": [
+   "WA_Type"
+  ],
+  "tooltip_fields": [
+   "APN_Number",
+   "WA_Type",
+   "County",
+   "Acreage"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca30x30/williamson-act/2023/styles/williamson-act-2023-wa-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca30x30/williamson-act/2023.pmtiles",
+  "layer": "2023",
+  "old": [
+   "WA_Type"
+  ],
+  "tooltip_fields": [
+   "APN_Number",
+   "WA_Type",
+   "County",
+   "Acreage"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca30x30/williamson-act/2024/styles/williamson-act-2024-wa-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca30x30/williamson-act/2024.pmtiles",
+  "layer": "2024",
+  "old": [
+   "WA_Type"
+  ],
+  "tooltip_fields": [
+   "APN_Number",
+   "WA_Type",
+   "County",
+   "Acreage"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ca30x30/williamson-act/2025/styles/williamson-act-2025-wa-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ca30x30/williamson-act/2025.pmtiles",
+  "layer": "2025",
+  "old": [
+   "WA_Type"
+  ],
+  "tooltip_fields": [
+   "APN_Number",
+   "WA_Type",
+   "County",
+   "Acreage"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-cdfw/fish-passage-pad/styles/fish-passage-pad-barstatus.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-cdfw/fish-passage-pad.pmtiles",
+  "layer": "fish-passage-pad",
+  "old": [
+   "BarStatus"
+  ],
+  "tooltip_fields": [
+   "SiteName",
+   "StreamName",
+   "BarStatus",
+   "SiteType"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-census/census-2025/roads/styles/roads-mtfcc.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-census/census-2025/roads.pmtiles",
+  "layer": "roads",
+  "old": [
+   "MTFCC"
+  ],
+  "tooltip_fields": [
+   "FULLNAME",
+   "MTFCC",
+   "RTTYP"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-census/census-2026/elsd/styles/elsd-HIGRADE.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-census/census-2026/elsd.pmtiles",
+  "layer": "elsd",
+  "old": [
+   "HIGRADE"
+  ],
+  "tooltip_fields": [
+   "NAME",
+   "LOGRADE",
+   "HIGRADE"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-census/census-2026/scsd/styles/scsd-LOGRADE.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-census/census-2026/scsd.pmtiles",
+  "layer": "scsd",
+  "old": [
+   "LOGRADE"
+  ],
+  "tooltip_fields": [
+   "NAME",
+   "LOGRADE",
+   "HIGRADE"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/ccn-carbon-cores-v1-7/styles/ccn-carbon-cores-v1-7-habitat.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/ccn-carbon-cores-v1-7.pmtiles",
+  "layer": "ccn-carbon-cores-v1-7",
+  "old": [
+   "habitat"
+  ],
+  "tooltip_fields": [
+   "site_id",
+   "habitat",
+   "country",
+   "stock_0_30cm_mgha",
+   "year"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/coastal-typology-durr-2011/styles/catchments-fin-typ.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/coastal-typology-durr-2011/catchments.pmtiles",
+  "layer": "catchments",
+  "old": [
+   "FIN_TYP"
+  ],
+  "tooltip_fields": [
+   "SEANAME",
+   "OCEANNAME",
+   "FIN_TYP",
+   "BASINAREA"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/kelp-zones-eger-2026/styles/kelp-zones-eger-2026-kelptype.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/kelp-zones-eger-2026.pmtiles",
+  "layer": "kelp-zones-eger-2026",
+  "old": [
+   "kelptype"
+  ],
+  "tooltip_fields": [
+   "kelptype",
+   "major_minor"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/styles/mangrove-typology-1996-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/1996.pmtiles",
+  "layer": "1996",
+  "old": [
+   "Class"
+  ],
+  "tooltip_fields": [
+   "Class",
+   "Type"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/styles/mangrove-typology-2007-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/2007.pmtiles",
+  "layer": "2007",
+  "old": [
+   "Class"
+  ],
+  "tooltip_fields": [
+   "Class",
+   "Type"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/styles/mangrove-typology-2008-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/2008.pmtiles",
+  "layer": "2008",
+  "old": [
+   "Class"
+  ],
+  "tooltip_fields": [
+   "Class",
+   "Type"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/styles/mangrove-typology-2009-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/2009.pmtiles",
+  "layer": "2009",
+  "old": [
+   "Class"
+  ],
+  "tooltip_fields": [
+   "Class",
+   "Type"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/styles/mangrove-typology-2010-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/2010.pmtiles",
+  "layer": "2010",
+  "old": [
+   "Class"
+  ],
+  "tooltip_fields": [
+   "Class",
+   "Type"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/styles/mangrove-typology-2015-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/2015.pmtiles",
+  "layer": "2015",
+  "old": [
+   "Class"
+  ],
+  "tooltip_fields": [
+   "Class",
+   "Type"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/styles/mangrove-typology-2016-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/2016.pmtiles",
+  "layer": "2016",
+  "old": [
+   "Class"
+  ],
+  "tooltip_fields": [
+   "Class",
+   "Type"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/styles/mangrove-typology-2017-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/2017.pmtiles",
+  "layer": "2017",
+  "old": [
+   "Class"
+  ],
+  "tooltip_fields": [
+   "Class",
+   "Type"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/styles/mangrove-typology-2018-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/2018.pmtiles",
+  "layer": "2018",
+  "old": [
+   "Class"
+  ],
+  "tooltip_fields": [
+   "Class",
+   "Type"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/styles/mangrove-typology-2019-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/2019.pmtiles",
+  "layer": "2019",
+  "old": [
+   "Class"
+  ],
+  "tooltip_fields": [
+   "Class",
+   "Type"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/styles/mangrove-typology-2020-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/2020.pmtiles",
+  "layer": "2020",
+  "old": [
+   "Class"
+  ],
+  "tooltip_fields": [
+   "Class",
+   "Type"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/styles/mangrove-typology-composite-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coastal/mangrove-typology-v3/composite.pmtiles",
+  "layer": "composite",
+  "old": [
+   "Class"
+  ],
+  "tooltip_fields": [
+   "Class",
+   "Type"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-commodities/cacao-ucayali/styles/cacao-ucayali-cobertura.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-commodities/cacao-ucayali.pmtiles",
+  "layer": "cacao-ucayali",
+  "old": [
+   "COBERTURA"
+  ],
+  "tooltip_fields": [
+   "COBERTURA",
+   "ECOSISTEMA",
+   "DIST",
+   "AREA"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-connectivity/regional-connectivity-linkages/styles/regional-connectivity-linkages-proj-name.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-connectivity/regional-connectivity-linkages.pmtiles",
+  "layer": "regional-connectivity-linkages",
+  "old": [
+   "Proj_Name"
+  ],
+  "tooltip_fields": [
+   "Proj_Name",
+   "Area_acres",
+   "Proj_Desc"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-connectivity/wildlife-movement-barriers/styles/wildlife-movement-barriers-priority-2024.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-connectivity/wildlife-movement-barriers.pmtiles",
+  "layer": "wildlife-movement-barriers",
+  "old": [
+   "Priority_2024"
+  ],
+  "tooltip_fields": [
+   "Segment_Name",
+   "Priority_2024",
+   "County",
+   "Target_Species"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-coral-reefs/unep-wcmc-coral-reefs/points/styles/points-loc-def.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-coral-reefs/unep-wcmc-coral-reefs/points.pmtiles",
+  "layer": "points",
+  "old": [
+   "LOC_DEF"
+  ],
+  "tooltip_fields": [
+   "NAME",
+   "LOC_DEF",
+   "DATA_TYPE",
+   "VERIF"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-cpad/ca-land-ownership-2026/styles/ca-land-ownership-2026-own-level.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-cpad/ca-land-ownership-2026.pmtiles",
+  "layer": "ca-land-ownership-2026",
+  "old": [
+   "Own_Level"
+  ],
+  "tooltip_fields": [
+   "Own_Agency",
+   "Own_Level",
+   "Own_Group"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-cpad/cced/styles/cced-eholdtyp.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-cpad/cced-2025b.pmtiles",
+  "layer": "cced-2025b",
+  "old": [
+   "eholdtyp"
+  ],
+  "tooltip_fields": [
+   "sitename",
+   "esmthldr",
+   "eholdtyp",
+   "county"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-cpad/cpad-holdings/styles/holdings-access-typ.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-cpad/cpad-2025b-holdings.pmtiles",
+  "layer": "cpad-2025b-holdings",
+  "old": [
+   "ACCESS_TYP"
+  ],
+  "tooltip_fields": [
+   "SITE_NAME",
+   "AGNCY_NAME",
+   "MNG_AGNCY",
+   "ACCESS_TYP",
+   "COUNTY",
+   "ACRES"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-cpad/cpad-units/styles/units-access-typ.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-cpad/cpad-2025b-units.pmtiles",
+  "layer": "cpad-2025b-units",
+  "old": [
+   "ACCESS_TYP"
+  ],
+  "tooltip_fields": [
+   "UNIT_NAME",
+   "AGNCY_NAME",
+   "ACCESS_TYP",
+   "COUNTY",
+   "ACRES"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ecoregion/epa-ecoregions-l3/styles/epa-ecoregions-l3-na-l1name.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ecoregion/epa-ecoregions-l3.pmtiles",
+  "layer": "epa-ecoregions-l3",
+  "old": [
+   "NA_L1NAME"
+  ],
+  "tooltip_fields": [
+   "US_L3NAME",
+   "NA_L2NAME",
+   "NA_L1NAME"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ecoregion/epa-ecoregions-l4/styles/epa-ecoregions-l4-na-l1name.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ecoregion/epa-ecoregions-l4.pmtiles",
+  "layer": "epa-ecoregions-l4",
+  "old": [
+   "NA_L1NAME"
+  ],
+  "tooltip_fields": [
+   "US_L4NAME",
+   "US_L3NAME",
+   "NA_L1NAME"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-ecoregion/wwf-ecoregions-2017/styles/ecoregion-biome-name.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-ecoregion/ecoregion.pmtiles",
+  "layer": "ecoregion",
+  "old": [
+   "BIOME_NAME"
+  ],
+  "tooltip_fields": [
+   "ECO_NAME",
+   "BIOME_NAME",
+   "REALM"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-facts/common-attributes-2026-06/styles/common-attributes-2026-06-purpose-code.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-facts/common-attributes-2026-06.pmtiles",
+  "layer": "common-attributes-2026-06",
+  "old": [
+   "PURPOSE_CODE"
+  ],
+  "tooltip_fields": [
+   "ACTIVITY",
+   "PURPOSE_CODE",
+   "FISCAL_YEAR_COMPLETED",
+   "GIS_ACRES",
+   "ADMIN_FOREST"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-fire/calfire-2025/rxburn/styles/rxburn-treatment-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-fire/calfire-2025/rxburn.pmtiles",
+  "layer": "rxburn",
+  "old": [
+   "TREATMENT_TYPE"
+  ],
+  "tooltip_fields": [
+   "TREATMENT_NAME",
+   "TREATMENT_TYPE",
+   "AGENCY",
+   "YEAR_",
+   "TREATED_AC"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-fire/fired-events-2001-2021/styles/fired-events-2001-2021-ig-year.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-fire/fired-events-2001-2021.pmtiles",
+  "layer": "fired-events-2001-2021",
+  "old": [
+   "ig_year"
+  ],
+  "tooltip_fields": [
+   "id",
+   "ig_year",
+   "ig_date",
+   "tot_ar_km2",
+   "lc_name"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-fire/fpa-fod-1992-2024/styles/fpa-fod-1992-2024-nwcg-cause-classification.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-fire/fpa-fod-1992-2024.pmtiles",
+  "layer": "fpa-fod-1992-2024",
+  "old": [
+   "NWCG_CAUSE_CLASSIFICATION"
+  ],
+  "tooltip_fields": [
+   "FIRE_NAME",
+   "FIRE_YEAR",
+   "NWCG_CAUSE_CLASSIFICATION",
+   "NWCG_GENERAL_CAUSE",
+   "FIRE_SIZE"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-fire/ics-209-plus-1999-2020/wf-incidents/styles/wf-incidents-cause.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-fire/ics-209-plus-1999-2020/wf-incidents.pmtiles",
+  "layer": "wf-incidents",
+  "old": [
+   "CAUSE"
+  ],
+  "tooltip_fields": [
+   "INCIDENT_NAME",
+   "START_YEAR",
+   "CAUSE",
+   "FINAL_ACRES"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-fire/mtbs-perimeters-1984-2024/styles/mtbs-perimeters-1984-2024-incid-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-fire/mtbs-perimeters-1984-2024.pmtiles",
+  "layer": "mtbs-perimeters-1984-2024",
+  "old": [
+   "Incid_Type"
+  ],
+  "tooltip_fields": [
+   "Incid_Name",
+   "Incid_Type",
+   "Ig_Date",
+   "BurnBndAc"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-fire/twig-treatment-index-2026-08/styles/twig-treatment-index-2026-08-twig-category.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-fire/twig-treatment-index-2026-08.pmtiles",
+  "layer": "twig-treatment-index-2026-08",
+  "old": [
+   "twig_category"
+  ],
+  "tooltip_fields": [
+   "name",
+   "twig_category",
+   "agency",
+   "acres",
+   "treatment_date"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-hawaii/benthic-habitat-2007/styles/benthic-habitat-2007-m-cover.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-hawaii/benthic-habitat-2007.pmtiles",
+  "layer": "benthic-habitat-2007",
+  "old": [
+   "m_cover"
+  ],
+  "tooltip_fields": [
+   "m_cover",
+   "m_struct",
+   "zone",
+   "acres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-hawaii/crcp-reef-fish-surveys/styles/crcp-reef-fish-surveys-obs-year.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-hawaii/crcp-reef-fish-surveys.pmtiles",
+  "layer": "crcp-reef-fish-surveys",
+  "old": [
+   "OBS_YEAR"
+  ],
+  "tooltip_fields": [
+   "SITE",
+   "ISLAND",
+   "OBS_YEAR",
+   "HABITAT_TYPE",
+   "n_observations"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-hawaii/crcp-subsurface-temp/styles/crcp-subsurface-temp-temp-mean-c.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-hawaii/crcp-subsurface-temp.pmtiles",
+  "layer": "crcp-subsurface-temp",
+  "old": [
+   "temp_mean_c"
+  ],
+  "tooltip_fields": [
+   "OCC_SITEID",
+   "LOCATION",
+   "temp_mean_c",
+   "temp_min_c",
+   "temp_max_c"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-hawaii/cwb-beach-water-quality/styles/cwb-beach-water-quality-n-samples.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-hawaii/cwb-beach-water-quality.pmtiles",
+  "layer": "cwb-beach-water-quality",
+  "old": [
+   "n_samples"
+  ],
+  "tooltip_fields": [
+   "location_name",
+   "n_samples",
+   "first_sample",
+   "last_sample"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-hawaii/osds/styles/osds-osds-class.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-hawaii/osds.pmtiles",
+  "layer": "osds",
+  "old": [
+   "osds_class"
+  ],
+  "tooltip_fields": [
+   "tmk",
+   "osds_class",
+   "osds_qty",
+   "layer_island"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-high-seas/bathymetric-features/styles/bathymetric-contours-prominence-percentage.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-high-seas/bathymetric-features/contours.pmtiles",
+  "layer": "contours",
+  "old": [
+   "prominence_percentage"
+  ],
+  "tooltip_fields": [
+   "contour name",
+   "prominence_percentage",
+   "contour_depth",
+   "area_sq_km"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-high-seas/bathymetric-features/styles/bathymetric-peaks-prominence.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-high-seas/bathymetric-features/peaks.pmtiles",
+  "layer": "peaks",
+  "old": [
+   "prominence"
+  ],
+  "tooltip_fields": [
+   "peak_id",
+   "prominence",
+   "depth"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-high-seas/ebsa/styles/ebsa-workshop.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-high-seas/ebsa.pmtiles",
+  "layer": "ebsa",
+  "old": [
+   "Workshop"
+  ],
+  "tooltip_fields": [
+   "NAME",
+   "Workshop",
+   "Area_sqKm_EBSA"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-high-seas/ebsa-2023-high-seas/styles/ebsa-2023-high-seas-high-seas-share.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-high-seas/ebsa-2023-high-seas.pmtiles",
+  "layer": "ebsa-2023-high-seas",
+  "old": [
+   "high_seas_share"
+  ],
+  "tooltip_fields": [
+   "NAME",
+   "Workshop",
+   "high_seas_share",
+   "area_km2"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-high-seas/iho/styles/eez-pol-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-high-seas/iho/eez.pmtiles",
+  "layer": "eez",
+  "old": [
+   "POL_TYPE"
+  ],
+  "tooltip_fields": [
+   "GEONAME",
+   "SOVEREIGN1",
+   "ISO_SOV1",
+   "TERRITORY1",
+   "POL_TYPE",
+   "AREA_KM2"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-high-seas/imma/styles/imma-n-qualifying-sp.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-high-seas/imma.pmtiles",
+  "layer": "imma",
+  "old": [
+   "n_qualifying_sp"
+  ],
+  "tooltip_fields": [
+   "title",
+   "n_qualifying_sp",
+   "qualifying_sp",
+   "criteria",
+   "region",
+   "area_sqkm"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-high-seas/megamove/tracked-individuals/styles/tracked-individuals-taxon.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-high-seas/megamove/tracked-individuals.pmtiles",
+  "layer": "tracked-individuals",
+  "old": [
+   "taxon"
+  ],
+  "tooltip_fields": [
+   "species",
+   "scientific_name",
+   "taxon",
+   "nind"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-high-seas/meow/styles/ecoregions-realm.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-high-seas/meow/ecoregions.pmtiles",
+  "layer": "ecoregions",
+  "old": [
+   "REALM"
+  ],
+  "tooltip_fields": [
+   "ECOREGION",
+   "PROVINCE",
+   "REALM"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-high-seas/mpa-candidates/styles/mpa-candidates-status.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-high-seas/mpa-candidates.pmtiles",
+  "layer": "mpa-candidates",
+  "old": [
+   "Status"
+  ],
+  "tooltip_fields": [
+   "MPA",
+   "Status",
+   "Area",
+   "BBNJlead"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-high-seas/rfmo/styles/rfb-rfb.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-high-seas/rfmo/rfb.pmtiles",
+  "layer": "rfb",
+  "old": [
+   "RFB"
+  ],
+  "tooltip_fields": [
+   "RFB",
+   "SHAPE_AREA"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-high-seas/rfmo/styles/vme-owner.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-high-seas/rfmo/vme.pmtiles",
+  "layer": "vme",
+  "old": [
+   "OWNER"
+  ],
+  "tooltip_fields": [
+   "LOCAL_NAME",
+   "VME_ID",
+   "OWNER",
+   "YEAR"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-high-seas/seafloor-geomorphology/styles/seafloor-geomorphology-feature-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-high-seas/seafloor-geomorphology.pmtiles",
+  "layer": "seafloor-geomorphology",
+  "old": [
+   "feature_type"
+  ],
+  "tooltip_fields": [
+   "feature_type",
+   "Geomorphic",
+   "area_km2"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-icca/icca-registry/icca-point/styles/icca-point-gov-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-icca/icca-registry/icca-point.pmtiles",
+  "layer": "icca-point",
+  "old": [
+   "gov_type"
+  ],
+  "tooltip_fields": [
+   "name_eng",
+   "iso3",
+   "gov_type",
+   "owner_type",
+   "desig_eng",
+   "realm",
+   "comm_name"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-icca/icca-registry/icca-polygon/styles/icca-polygon-gov-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-icca/icca-registry/icca-polygon.pmtiles",
+  "layer": "icca-polygon",
+  "old": [
+   "gov_type"
+  ],
+  "tooltip_fields": [
+   "name_eng",
+   "iso3",
+   "gov_type",
+   "owner_type",
+   "desig_eng",
+   "realm",
+   "comm_name"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-indigenous/landmark/styles/indicative-poly-form-rec.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-indigenous/landmark/indicative-poly.pmtiles",
+  "layer": "indicative-poly",
+  "old": [
+   "form_rec"
+  ],
+  "tooltip_fields": [
+   "name",
+   "form_rec",
+   "category",
+   "country",
+   "area_gis"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-indigenous/landmark/iplc-pt/styles/iplc-pt-identity.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-indigenous/landmark/iplc-pt.pmtiles",
+  "layer": "iplc-pt",
+  "old": [
+   "identity"
+  ],
+  "tooltip_fields": [
+   "name",
+   "identity",
+   "category",
+   "country"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-kba/kba-2026-03/sites/styles/sites-kbaclass.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-kba/kba-2026-03/sites.pmtiles",
+  "layer": "sites",
+  "old": [
+   "KbaClass"
+  ],
+  "tooltip_fields": [
+   "IntName",
+   "NatName",
+   "KbaClass",
+   "ISO3",
+   "AreaKM2"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-mesic/mesic-huc12-2026-09/styles/mesic-huc12-2026-09-mgmt-code.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-mesic/mesic-huc12-2026-09.pmtiles",
+  "layer": "mesic-huc12-2026-09",
+  "old": [
+   "mgmt_code"
+  ],
+  "tooltip_fields": [
+   "name",
+   "huc12",
+   "mgmt_code",
+   "area_vb_ac"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-mesic/mesic-valley-bottoms-2026-09/styles/mesic-valley-bottoms-2026-09-veg-pct.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-mesic/mesic-valley-bottoms-2026-09.pmtiles",
+  "layer": "mesic-valley-bottoms-2026-09",
+  "old": [
+   "Veg_Pct"
+  ],
+  "tooltip_fields": [
+   "Veg_Pct",
+   "Tree_Pct",
+   "Strm_Type",
+   "Area_ac"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-padus/padus-4-1/proclamation/styles/proclamation-mang-name.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-padus/padus-4-1/proclamation.pmtiles",
+  "layer": "proclamation",
+  "old": [
+   "Mang_Name"
+  ],
+  "tooltip_fields": [
+   "Unit_Nm",
+   "Mang_Name",
+   "Des_Tp",
+   "GIS_Acres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/campaigns/styles/campaigns-classification.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/campaigns.pmtiles",
+  "layer": "campaigns",
+  "old": [
+   "Classification"
+  ],
+  "tooltip_fields": [
+   "River_Name",
+   "Classification",
+   "Prot_Status",
+   "Miles",
+   "Admin_Agency"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/ira-watersheds/styles/ira-watersheds-imp.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/ira-watersheds.pmtiles",
+  "layer": "ira-watersheds",
+  "old": [
+   "IMP"
+  ],
+  "tooltip_fields": [
+   "HUC12",
+   "STATE",
+   "IMP",
+   "IDX",
+   "SUM_POP"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/nri-2016/styles/nri-2016-rev-classi.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/nri-2016.pmtiles",
+  "layer": "nri-2016",
+  "old": [
+   "REV_Classi"
+  ],
+  "tooltip_fields": [
+   "River",
+   "Reach",
+   "REV_Classi",
+   "GIS_Miles",
+   "State1"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/nri-2024/styles/nri-2024-classifica.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/nri-2024.pmtiles",
+  "layer": "nri-2024",
+  "old": [
+   "Classifica"
+  ],
+  "tooltip_fields": [
+   "River",
+   "Classifica",
+   "GIS_Miles",
+   "State1",
+   "County",
+   "ORV"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/wild-scenic-designated/styles/wild-scenic-designated-classifica.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/wild-scenic-designated.pmtiles",
+  "layer": "wild-scenic-designated",
+  "old": [
+   "CLASSIFICA"
+  ],
+  "tooltip_fields": [
+   "GNIS_NAME",
+   "CLASSIFICA",
+   "STATE",
+   "AGENCY",
+   "TOTAL_MILE"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/wild-scenic-eligible/styles/wild-scenic-eligible-status.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-rivers/american-rivers/wild-scenic-eligible.pmtiles",
+  "layer": "wild-scenic-eligible",
+  "old": [
+   "STATUS"
+  ],
+  "tooltip_fields": [
+   "RIVER_NAME",
+   "STATUS",
+   "ELIGIBLE",
+   "SUITABLE",
+   "MILES",
+   "STATE1"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-seagrass/unep-wcmc-seagrass/points/styles/points-family.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-seagrass/unep-wcmc-seagrass/points.pmtiles",
+  "layer": "points",
+  "old": [
+   "FAMILY"
+  ],
+  "tooltip_fields": [
+   "scientific",
+   "FAMILY",
+   "GENUS",
+   "VERIF",
+   "eventDate"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-seagrass/unep-wcmc-seagrass/polygons/styles/polygons-family.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-seagrass/unep-wcmc-seagrass/polygons.pmtiles",
+  "layer": "polygons",
+  "old": [
+   "FAMILY"
+  ],
+  "tooltip_fields": [
+   "vernacular",
+   "scientific",
+   "FAMILY",
+   "habitat",
+   "AREA_SQKM"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2000/styles/county-ustp.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2000/SVI2000_US_county.pmtiles",
+  "layer": "svi",
+  "old": [
+   "USTP"
+  ],
+  "tooltip_fields": [
+   "COUNTY",
+   "STATE_NAME",
+   "USTP",
+   "Totpop2000"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2000/styles/tract-ustp.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2000/SVI2000_US_tract.pmtiles",
+  "layer": "svi",
+  "old": [
+   "USTP"
+  ],
+  "tooltip_fields": [
+   "FIPS",
+   "COUNTY",
+   "STATE_NAME",
+   "USTP",
+   "Totpop2000"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2010/styles/county-r-pl-themes.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2010/SVI2010_US_county.pmtiles",
+  "layer": "svi",
+  "old": [
+   "R_PL_THEMES"
+  ],
+  "tooltip_fields": [
+   "LOCATION",
+   "R_PL_THEMES",
+   "E_TOTPOP"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2010/styles/tract-r-pl-themes.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2010/SVI2010_US_tract.pmtiles",
+  "layer": "svi",
+  "old": [
+   "R_PL_THEMES"
+  ],
+  "tooltip_fields": [
+   "LOCATION",
+   "R_PL_THEMES",
+   "E_TOTPOP"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2020/styles/county-rpl-themes.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2020/SVI2020_US_county.pmtiles",
+  "layer": "svi",
+  "old": [
+   "RPL_THEMES"
+  ],
+  "tooltip_fields": [
+   "LOCATION",
+   "RPL_THEMES",
+   "E_TOTPOP"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2020/styles/tract-rpl-themes.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2020/SVI2020_US_tract.pmtiles",
+  "layer": "svi",
+  "old": [
+   "RPL_THEMES"
+  ],
+  "tooltip_fields": [
+   "LOCATION",
+   "RPL_THEMES",
+   "E_TOTPOP"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2022/styles/tribal-ep-pov150.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-social-vulnerability/2022/SVI2022_TRIBAL_TRACTS.pmtiles",
+  "layer": "svi",
+  "old": [
+   "EP_POV150"
+  ],
+  "tooltip_fields": [
+   "LOCATION",
+   "EP_POV150",
+   "E_TOTPOP"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-tpl/cci-projects/styles/cci-projects-agency-name.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-tpl/cci-projects.pmtiles",
+  "layer": "cci-projects",
+  "old": [
+   "agency_name"
+  ],
+  "tooltip_fields": [
+   "project_name",
+   "agency_name",
+   "program_name",
+   "total_program_ggrf_funding",
+   "county"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-tpl/cnra-bond-projects/styles/cnra-bond-projects-prop.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-tpl/cnra-bond-projects.pmtiles",
+  "layer": "cnra-bond-projects",
+  "old": [
+   "prop"
+  ],
+  "tooltip_fields": [
+   "title",
+   "prop",
+   "program",
+   "project_status",
+   "total_cost"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-tpl/parkserve-2025/priority-areas-place/styles/priority-areas-place-parkpriority.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-tpl/parkserve-2025/priority-areas-place.pmtiles",
+  "layer": "priority-areas-place",
+  "old": [
+   "parkpriority"
+  ],
+  "tooltip_fields": [
+   "placeid",
+   "parkpriority",
+   "totpop_cy",
+   "lowincperc"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-tpl/parkserve-2025/priority-areas-urban-area/styles/priority-areas-urban-area-parkneed.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-tpl/parkserve-2025/priority-areas-urban-area.pmtiles",
+  "layer": "priority-areas-urban-area",
+  "old": [
+   "parkneed"
+  ],
+  "tooltip_fields": [
+   "name",
+   "parkneed",
+   "popperacre",
+   "tpl_acres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-tpl/parkserve-2025/service-areas/styles/service-areas-park-size-acres.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-tpl/parkserve-2025/service-areas.pmtiles",
+  "layer": "service-areas",
+  "old": [
+   "park_size_acres"
+  ],
+  "tooltip_fields": [
+   "park_name",
+   "park_size_acres",
+   "name"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-usfs/administrative-forest/styles/administrative-forest-region.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-usfs/administrative-forest.pmtiles",
+  "layer": "administrative-forest",
+  "old": [
+   "REGION"
+  ],
+  "tooltip_fields": [
+   "FORESTNAME",
+   "REGION",
+   "GIS_ACRES"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-usfs/ids-damage-1997-2025/styles/ids-damage-1997-2025-damage-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-usfs/ids-damage-1997-2025.pmtiles",
+  "layer": "ids-damage-1997-2025",
+  "old": [
+   "DAMAGE_TYPE"
+  ],
+  "tooltip_fields": [
+   "DCA_COMMON_NAME",
+   "DAMAGE_TYPE",
+   "HOST",
+   "SURVEY_YEAR",
+   "ACRES"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-usfs/ids-survey-extent-1999-2025/styles/ids-survey-extent-1999-2025-survey-year.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-usfs/ids-survey-extent-1999-2025.pmtiles",
+  "layer": "ids-survey-extent-1999-2025",
+  "old": [
+   "SURVEY_YEAR"
+  ],
+  "tooltip_fields": [
+   "SURVEY_YEAR",
+   "DATA_SOURCE_NAME",
+   "START_DATE",
+   "END_DATE"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-usfs/nfs-surface-ownership/styles/nfs-surface-ownership-ownerclass.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-usfs/nfs-surface-ownership.pmtiles",
+  "layer": "nfs-surface-ownership",
+  "old": [
+   "OWNERCLASS"
+  ],
+  "tooltip_fields": [
+   "NFSLANDUNI",
+   "OWNERCLASS",
+   "GIS_ACRES"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-usfs/ranger-district/styles/ranger-district-region.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-usfs/ranger-district.pmtiles",
+  "layer": "ranger-district",
+  "old": [
+   "REGION"
+  ],
+  "tooltip_fields": [
+   "DISTRICTNA",
+   "FORESTNAME",
+   "REGION",
+   "GIS_ACRES"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-usfs/roadcore-fs/styles/roadcore-fs-oper-maint-level.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-usfs/roadcore-fs.pmtiles",
+  "layer": "roadcore-fs",
+  "old": [
+   "OPER_MAINT_LEVEL"
+  ],
+  "tooltip_fields": [
+   "NAME",
+   "ID",
+   "OPER_MAINT_LEVEL",
+   "SURFACE_TYPE",
+   "GIS_MILES"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-usfs/roadless-areas-2001/styles/roadless-areas-2001-category.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-usfs/roadless-areas-2001.pmtiles",
+  "layer": "roadless-areas-2001",
+  "old": [
+   "CATEGORY"
+  ],
+  "tooltip_fields": [
+   "NAME",
+   "FOREST",
+   "CATEGORY",
+   "ACRES"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-usfs/roadless-land-status/styles/roadless-land-status-stratum.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-usfs/roadless-land-status.pmtiles",
+  "layer": "roadless-land-status",
+  "old": [
+   "STRATUM"
+  ],
+  "tooltip_fields": [
+   "FOR_NAME",
+   "STRATUM",
+   "ST_NAME",
+   "ACRES"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-usgs-nhd/streams-by-order/styles/streams-by-order-streamorder.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-usgs-nhd/streams-by-order.pmtiles",
+  "layer": "streams-by-order",
+  "old": [
+   "STREAMORDER"
+  ],
+  "tooltip_fields": [
+   "GNIS_NAME",
+   "STREAMORDER",
+   "FTYPE",
+   "LENGTHKM"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-usgs-wbd/wbd/hu10/styles/hu10-hutype.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-usgs-wbd/wbd/hu10.pmtiles",
+  "layer": "hu10",
+  "old": [
+   "hutype"
+  ],
+  "tooltip_fields": [
+   "name",
+   "huc10",
+   "hutype",
+   "areaacres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-usgs/kaiparowits-coal-resources/fig22/styles/fig22-overb.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-usgs/kaiparowits-coal-resources/fig22.pmtiles",
+  "layer": "fig22",
+  "old": [
+   "OVERB"
+  ],
+  "tooltip_fields": [
+   "OVERB",
+   "DIP",
+   "REL",
+   "COAL_OWN",
+   "SURF",
+   "CNTY"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-utah/bears-ears/styles/benm-era.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-utah/bears-ears/benm.pmtiles",
+  "layer": "benm",
+  "old": [
+   "era"
+  ],
+  "tooltip_fields": [
+   "name",
+   "unit",
+   "era",
+   "status",
+   "acres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-utah/coal-deposits/styles/coal-deposits-fav-code.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-utah/coal-deposits.pmtiles",
+  "layer": "coal-deposits",
+  "old": [
+   "FAV_CODE"
+  ],
+  "tooltip_fields": [
+   "KMDA_NAME",
+   "ACREAGE",
+   "FAV_CODE"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-utah/grand-staircase-escalante/styles/gsenm-era.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-utah/grand-staircase-escalante/gsenm.pmtiles",
+  "layer": "gsenm",
+  "old": [
+   "era"
+  ],
+  "tooltip_fields": [
+   "name",
+   "unit",
+   "era",
+   "status",
+   "acres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-utah/udogm/styles/udogm-coal-permits-status.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-utah/udogm/coal-permits.pmtiles",
+  "layer": "coal-permits",
+  "old": [
+   "mine_name",
+   "company",
+   "status",
+   "County",
+   "acres",
+   "year"
+  ],
+  "tooltip_fields": [
+   "mine_name",
+   "company",
+   "status",
+   "County",
+   "acres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-utah/udogm/styles/udogm-mineral-mines-mine-status.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-utah/udogm/mineral-mines.pmtiles",
+  "layer": "mineral-mines",
+  "old": [
+   "Mine_Status"
+  ],
+  "tooltip_fields": [
+   "Mine_Name",
+   "Mineral_Type",
+   "Mine_Status",
+   "Company",
+   "County",
+   "year"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-utah/udogm/styles/udogm-oil-gas-fields-year.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-utah/udogm/oil-gas-fields.pmtiles",
+  "layer": "oil-gas-fields",
+  "old": [
+   "year"
+  ],
+  "tooltip_fields": [
+   "FIELDNAME",
+   "STATUS",
+   "PROD_FORM_",
+   "COUNTY",
+   "DISC_WELL",
+   "year"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-utah/ugs-uranium/styles/ugs-uranium-area-boundaries-name.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-utah/ugs-uranium/area-boundaries.pmtiles",
+  "layer": "area-boundaries",
+  "old": [
+   "NAME"
+  ],
+  "tooltip_fields": [
+   "NAME",
+   "ID"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-wdpa/wdoecm-may-2026/styles/wdoecm-gov-type.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-wdpa/wdoecm-may-2026/wdoecm-may-2026.pmtiles",
+  "layer": "wdoecm-may-2026",
+  "old": [
+   "GOV_TYPE"
+  ],
+  "tooltip_fields": [
+   "NAME_ENG",
+   "DESIG_ENG",
+   "GOV_TYPE",
+   "STATUS",
+   "ISO3",
+   "GIS_AREA"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-wgfd/elk-crucial/styles/elk-crucial-range.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-wgfd/elk-crucial.pmtiles",
+  "layer": "elk-crucial",
+  "old": [
+   "RANGE"
+  ],
+  "tooltip_fields": [
+   "RANGE",
+   "Acres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-wgfd/elk-seasonal/styles/elk-seasonal-range.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-wgfd/elk-seasonal.pmtiles",
+  "layer": "elk-seasonal",
+  "old": [
+   "RANGE"
+  ],
+  "tooltip_fields": [
+   "RANGE",
+   "Acres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-wgfd/mule-deer-crucial/styles/mule-deer-crucial-range.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-wgfd/mule-deer-crucial.pmtiles",
+  "layer": "mule-deer-crucial",
+  "old": [
+   "RANGE"
+  ],
+  "tooltip_fields": [
+   "RANGE",
+   "Acres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-wgfd/mule-deer-seasonal/styles/mule-deer-seasonal-range.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-wgfd/mule-deer-seasonal.pmtiles",
+  "layer": "mule-deer-seasonal",
+  "old": [
+   "RANGE"
+  ],
+  "tooltip_fields": [
+   "RANGE",
+   "Acres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-wgfd/pronghorn-crucial/styles/pronghorn-crucial-range.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-wgfd/pronghorn-crucial.pmtiles",
+  "layer": "pronghorn-crucial",
+  "old": [
+   "RANGE"
+  ],
+  "tooltip_fields": [
+   "RANGE",
+   "Acres"
+  ]
+ },
+ {
+  "style": "https://s3-west.nrp-nautilus.io/public-wgfd/pronghorn-seasonal/styles/pronghorn-seasonal-range.json",
+  "pmtiles": "https://s3-west.nrp-nautilus.io/public-wgfd/pronghorn-seasonal.pmtiles",
+  "layer": "pronghorn-seasonal",
+  "old": [
+   "RANGE"
+  ],
+  "tooltip_fields": [
+   "RANGE",
+   "Acres"
+  ]
+ }
+]
