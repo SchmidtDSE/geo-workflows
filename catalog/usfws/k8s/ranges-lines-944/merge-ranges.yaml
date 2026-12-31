@@ -1,6 +1,9 @@
 # HAND-ROLLED: preprocess (AGENTS.md Step 1c). The FWS range download is one zip holding two shapefiles
 # with the same schema (1,000 + 1,297 features), which `cng-datasets workflow` cannot take as one
 # source. Merges them into one GeoParquet under raw/, the workflow's source (#944).
+# BEFORE RE-RUNNING: `-t_srs` moved vertices just past 180 degrees to the other side of the map and
+# broke one range (#1284, repaired by ../sea-otter-1284). Leave the reprojection to the convert step
+# (hexbuild 0.23.1 or later), which cuts at 180, and check that no polygon is over 180 degrees wide.
 apiVersion: batch/v1
 kind: Job
 metadata:

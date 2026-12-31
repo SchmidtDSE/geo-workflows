@@ -1,0 +1,109 @@
+# Generation command: hexbuild workflow --dataset species-ranges --source-url https://s3-west.nrp-nautilus.io/public-usfws/raw/usfws-species-ranges-2026-11-12.parquet --bucket public-usfws --h3-resolution 8 --parent-resolutions 0 --namespace geo-workflows --row-group-size 2000 --pmtiles-memory 32Gi --priority-class opportunistic
+# DEVIATION from generated output (#1284): only the PMTiles step is needed. It reads the staged
+# GeoParquet from species-ranges-fix.yaml and stages the tiles beside it under raw/. Opportunistic
+# priority with preemptions not counted as failures, as in ../species-ranges (#944); image pinned.
+# Never finished: NRP preempted every pod, so armada-cirrus-pmtiles.yaml ran the same commands on cirrus.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: species-ranges-pmtiles-1284-
+  namespace: geo-workflows
+  labels:
+    k8s-app: species-ranges-pmtiles
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 3
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        k8s-app: species-ranges-pmtiles
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: pmtiles-task
+        image: ghcr.io/schmidtdse/hexbuild:0.23.1
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: TMPDIR
+          value: /tmp
+        - name: BUCKET
+          value: public-usfws
+        - name: DATASET
+          value: species-ranges
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -e
+          # Use optimized GeoParquet (has ID column) from convert job
+          ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /tmp/$DATASET.geojsonl /vsis3/public-usfws/raw/species-ranges-1284/species-ranges.parquet -progress
+
+          # Generate PMTiles from GeoJSONSeq
+          # TIPPECANOE_MAX_THREADS must be a power of 2; Kubernetes nodes can expose
+          # non-power-of-2 logical CPU counts which triggers an internal assertion
+          # failure "N shards not a power of 2" (felt/tippecanoe#216).
+          # Size from the pod's cgroup CPU quota, not os.cpu_count() (the node's cores),
+          # round down to a power of 2, and cap at 128: at 256+ threads tippecanoe caps
+          # its shards at 745, not a power of 2, and aborts anyway (issue #273).
+          # Must be `export`ed: tippecanoe is a child process and reads this from the
+          # environment, not the shell. A plain assignment is invisible to it, so it
+          # falls back to the raw (non-power-of-2) CPU count and crashes (issue #77).
+          export TIPPECANOE_MAX_THREADS=$(python3 -c "from hexbuild.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+
+          # Raise the soft open-file limit before tippecanoe (issue #154). It opens many
+          # temp files (per-thread x per-tile shards); on high-core nodes os.cpu_count()
+          # reports the node's full core count, so the thread/shard count blows past the
+          # container's default soft nofile limit (often 1024) and aborts with
+          # "Too many open files". `|| true` keeps going if the limit can't be raised.
+          ulimit -n 65536 || true
+          # -r1: keep every point at every zoom (issue #319). Without it tippecanoe thins
+          # points 2.5x per zoom below the max zoom, so a national view of 1,733 points
+          # showed 1 at z0 and 97 at z6. The rate applies only to points, so lines and
+          # polygons tile identically. The drop flags bound tile size, unless the build
+          # is lossless (--pmtiles-no-drop, #383).
+          tippecanoe -o /tmp/$DATASET.pmtiles -l $DATASET -r1 --coalesce-densest-as-needed --drop-densest-as-needed -Z 0 -z 11 --force /tmp/$DATASET.geojsonl
+
+          # Upload to S3 using rclone
+          rclone copy /tmp/$DATASET.pmtiles nrp:public-usfws/raw/species-ranges-1284/
+          rm /tmp/$DATASET.geojsonl /tmp/$DATASET.pmtiles
+        resources:
+          requests:
+            cpu: '4'
+            memory: 32Gi
+          limits:
+            cpu: '4'
+            memory: 32Gi
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
+      priorityClassName: opportunistic

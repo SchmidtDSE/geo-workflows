@@ -1,0 +1,68 @@
+# HAND-ROLLED: the generator does not write STAC. Publishes the two staged files of #1284 over the
+# live ones and updates the collection and README. Stops before changing anything unless the live
+# files are still the 2026-11-17 build and the staged files are the ones checked in the PR.
+#   kubectl create -n geo-workflows -f catalog/usfws/k8s/sea-otter-1284/species-ranges-publish-stac.yaml
+# Afterwards: re-run catalog/portolan/k8s/layout-1060/portolan-backport.yaml for the old-name copy.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: species-ranges-1284-publish-stac-
+  namespace: geo-workflows
+  labels: {k8s-app: species-ranges-1284-publish-stac}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: species-ranges-1284-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3000
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/schmidtdse/hexbuild:0.23.1
+        env:
+        - {name: SHA, value: e0b32027bc73fcc2a4b33d6cb0c5326bc0dadac3}
+        - {name: PQ_SHA, value: 8efe600d7f740ad79b6c9cabee746f64de8feecc6ccec0608367e6f84bba1443}
+        - {name: PM_SHA, value: cdc6cf089f3c73ae048c369550fe100d8e31eb034ebd84471a13afe608b3ffdb}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          B=nrp:public-usfws
+          ST=$B/raw/species-ranges-1284
+          R="--retries 10 --low-level-retries 20"
+          cd /tmp
+          for f in catalog/usfws/k8s/sea-otter-1284/patch_stac.py scripts/stac-publish-guard.py; do
+            curl -fsSLO "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/$f"
+          done
+          sha() { rclone cat "$1" $R | sha256sum | cut -d' ' -f1; }
+          [ "$(sha $B/species-ranges.parquet)" = 6024101506645ab27aae3a4fdb3084478448e3d9f20cdfa7bb5a2585f2e39f66 ]
+          [ "$(sha $B/species-ranges.pmtiles)" = 6e6825bd0441435fffaef9463bdc682d9b5109f78b3afbf4f9fc4af07ab0a591 ]
+          rclone copyto $ST/species-ranges.parquet s.parquet $R
+          rclone copyto $ST/species-ranges.pmtiles s.pmtiles $R
+          echo "$PQ_SHA  s.parquet" | sha256sum -c
+          echo "$PM_SHA  s.pmtiles" | sha256sum -c
+          rclone copyto $B/species-ranges/collection.json live.json $R
+          rclone copyto $B/species-ranges/README.md live.md $R
+          python3 patch_stac.py live.json new.json live.md new.md \
+            "$PQ_SHA" "$(stat -c %s s.parquet)" "$PM_SHA" "$(stat -c %s s.pmtiles)" "$(date -u +%FT%TZ)"
+          python3 stac-publish-guard.py new.json live.json
+          echo CHECKED
+          rclone copyto s.parquet $B/species-ranges.parquet $R
+          rclone copyto s.pmtiles $B/species-ranges.pmtiles $R
+          rclone copyto new.json $B/species-ranges/collection.json $R
+          rclone copyto new.md $B/species-ranges/README.md $R
+          [ "$(sha $B/species-ranges.parquet)" = "$PQ_SHA" ]
+          [ "$(sha $B/species-ranges.pmtiles)" = "$PM_SHA" ]
+          rclone cat $B/species-ranges/collection.json | cmp - new.json
+          rclone cat $B/species-ranges/README.md | cmp - new.md
+          echo PUBLISHED
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 10Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 10Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

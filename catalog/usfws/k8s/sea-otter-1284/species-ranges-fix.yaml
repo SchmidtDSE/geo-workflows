@@ -1,0 +1,53 @@
+# HAND-ROLLED: the generator has no step that replaces one geometry. Writes the GeoParquet with the
+# northern sea otter range cut at 180 degrees and every other row unchanged (fix_range.py), and
+# stages it under raw/ (#1284). Then: species-ranges-pmtiles.yaml, and species-ranges-publish-stac.yaml.
+#   kubectl create -n geo-workflows -f catalog/usfws/k8s/sea-otter-1284/species-ranges-fix.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: species-ranges-fix-1284-
+  namespace: geo-workflows
+  labels: {k8s-app: species-ranges-fix-1284}
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: species-ranges-fix-1284}}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      activeDeadlineSeconds: 3000
+      automountServiceAccountToken: false
+      containers:
+      - name: fix
+        image: ghcr.io/schmidtdse/hexbuild:0.23.1
+        env:
+        - {name: SHA, value: e0b32027bc73fcc2a4b33d6cb0c5326bc0dadac3}
+        - {name: PYTHONUNBUFFERED, value: '1'}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          cd /tmp
+          curl -fsSL "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/catalog/usfws/k8s/sea-otter-1284/fix_range.py" -o fix_range.py
+          rclone copyto nrp:public-usfws/raw/usfws_complete_species_current_range.zip r.zip --retries 6 &
+          rclone copyto nrp:public-usfws/species-ranges.parquet old.parquet --retries 6 &
+          wait %1; wait %2
+          echo "60ed98c9668a85bd0d7fb9313efbb0eef8cd2f459a924b968e23ac34f00bac16  r.zip" | sha256sum -c
+          echo "6024101506645ab27aae3a4fdb3084478448e3d9f20cdfa7bb5a2585f2e39f66  old.parquet" | sha256sum -c
+          python3 fix_range.py r.zip old.parquet species-ranges.parquet
+          sha256sum species-ranges.parquet
+          rclone copyto species-ranges.parquet nrp:public-usfws/raw/species-ranges-1284/species-ranges.parquet --retries 6
+          echo STAGED
+        resources:
+          requests: {cpu: '2', memory: 20Gi, ephemeral-storage: 30Gi}
+          limits:   {cpu: '2', memory: 20Gi, ephemeral-storage: 30Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

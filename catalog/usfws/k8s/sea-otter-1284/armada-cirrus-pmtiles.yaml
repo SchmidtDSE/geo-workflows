@@ -1,0 +1,60 @@
+# HAND-ROLLED: the tile step of species-ranges-pmtiles.yaml, run on cirrus because NRP kept preempting
+# the pod; hexbuild cannot send one step to another cluster. Same ogr2ogr and tippecanoe commands and the
+# same hexbuild 0.23.1 image, pinned by digest. It reads the staged GeoParquet from NRP without a key,
+# checks its sha256, and writes the tiles to cirrus's public handoff bucket, from which
+# species-ranges-pmtiles-copy.yaml copies them to NRP (#1284).
+# Submit: armadactl -c cirrus submit armada-cirrus-pmtiles.yaml
+queue: cboettig
+jobSetId: sea-otter-1284-pmtiles
+jobs:
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/schmidtdse/hexbuild@sha256:973dba6d0b501151166c2d7d4acfdfe0de51c715670b2b5774486b131b0247ce
+      envFrom:
+      - secretRef:
+          name: rustfs-armada-cboettig
+      env:
+      - {name: TMPDIR, value: /tmp}
+      - {name: DATASET, value: species-ranges}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=sea-otter-1284
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:armada-cboettig/$P/logs/pmtiles-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        date -u
+        curl -fsSL --retry 5 -o /work/in.parquet https://s3-west.nrp-nautilus.io/public-usfws/raw/species-ranges-1284/species-ranges.parquet
+        echo "8efe600d7f740ad79b6c9cabee746f64de8feecc6ccec0608367e6f84bba1443  /work/in.parquet" | sha256sum -c
+        ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /work/$DATASET.geojsonl /work/in.parquet
+        ls -l /work; date -u
+        export TIPPECANOE_MAX_THREADS=$(python3 -c "from hexbuild.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+        ulimit -n 65536 || true
+        mkdir -p /work/out
+        tippecanoe -q -t /tmp -o /work/out/$DATASET.pmtiles -l $DATASET -r1 --coalesce-densest-as-needed --drop-densest-as-needed -Z 0 -z 11 --force /work/$DATASET.geojsonl
+        hexbuild pmtiles-check /work/out/$DATASET.pmtiles
+        (cd /work/out && sha256sum $DATASET.pmtiles | tee $DATASET.pmtiles.sha256)
+        ls -l /work/out
+        rclone copy /work/out/ rustfs:public-armada/cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "8", memory: 32Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "8", memory: 32Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+      - {name: work, mountPath: /tmp, subPath: tmp}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 200Gi}}
