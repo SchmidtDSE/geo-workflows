@@ -26,7 +26,7 @@ spec:
       - name: fix
         image: ghcr.io/schmidtdse/hexbuild:0.23.1
         env:
-        - {name: SHA, value: @SHA@}
+        - {name: SHA, value: e0b32027bc73fcc2a4b33d6cb0c5326bc0dadac3}
         - {name: PYTHONUNBUFFERED, value: '1'}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
