@@ -1,0 +1,50 @@
+# HAND-ROLLED: copies the tiles built on cirrus (armada-cirrus-pmtiles.yaml) from the public handoff
+# bucket to the staging folder on NRP, after checking their sha256. The source is read without a key (#1284).
+#   kubectl create -n geo-workflows -f catalog/usfws/k8s/sea-otter-1284/species-ranges-pmtiles-copy.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: species-ranges-pmtiles-copy-1284-
+  namespace: geo-workflows
+  labels:
+    k8s-app: species-ranges-pmtiles-copy
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 3
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  activeDeadlineSeconds: 3600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        k8s-app: species-ranges-pmtiles-copy
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: copy
+        image: ghcr.io/schmidtdse/hexbuild:0.23.1
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -eo pipefail
+          SRC=":s3,provider=Other,endpoint='https://s3.carlboettiger.info':public-armada/cboettig/sea-otter-1284"
+          rclone copy "$SRC" /tmp/in/ --include 'species-ranges.pmtiles*'
+          cd /tmp/in && sha256sum -c species-ranges.pmtiles.sha256
+          rclone copyto species-ranges.pmtiles nrp:public-usfws/raw/species-ranges-1284/species-ranges.pmtiles
+          rclone lsl nrp:public-usfws/raw/species-ranges-1284/
+        resources:
+          requests: {cpu: "1", memory: 2Gi, ephemeral-storage: 5Gi}
+          limits: {cpu: "1", memory: 2Gi, ephemeral-storage: 5Gi}
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config

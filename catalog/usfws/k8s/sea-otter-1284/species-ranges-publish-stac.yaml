@@ -24,7 +24,7 @@ spec:
         env:
         - {name: SHA, value: e0b32027bc73fcc2a4b33d6cb0c5326bc0dadac3}
         - {name: PQ_SHA, value: 8efe600d7f740ad79b6c9cabee746f64de8feecc6ccec0608367e6f84bba1443}
-        - {name: PM_SHA, value: PENDING}
+        - {name: PM_SHA, value: cdc6cf089f3c73ae048c369550fe100d8e31eb034ebd84471a13afe608b3ffdb}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         command:

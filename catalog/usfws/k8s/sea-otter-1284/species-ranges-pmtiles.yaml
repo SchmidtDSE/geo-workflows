@@ -2,7 +2,7 @@
 # DEVIATION from generated output (#1284): only the PMTiles step is needed. It reads the staged
 # GeoParquet from species-ranges-fix.yaml and stages the tiles beside it under raw/. Opportunistic
 # priority with preemptions not counted as failures, as in ../species-ranges (#944); image pinned.
-#   kubectl create -n geo-workflows -f catalog/usfws/k8s/sea-otter-1284/species-ranges-pmtiles.yaml
+# Never finished: NRP preempted every pod, so armada-cirrus-pmtiles.yaml ran the same commands on cirrus.
 apiVersion: batch/v1
 kind: Job
 metadata:
