@@ -104,6 +104,7 @@ def main(raw_zip, published, out):
     keys = {k: v for k, v in meta.metadata.items() if k != b"ARROW:schema"}
     patched = 0
     with pq.ParquetWriter(out, old.schema_arrow.with_metadata(None), compression="zstd",
+                          compression_level=3,  # DuckDB's level, which wrote the original
                           use_dictionary=dictionary, store_schema=False) as w:
         for g in range(meta.num_row_groups):
             table, n = patch(old.read_row_group(g).replace_schema_metadata(None), wkb, new.bounds)
