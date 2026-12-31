@@ -1,0 +1,57 @@
+# HAND-ROLLED: the generator does not write STAC. Retitles one child link of the root catalog: the
+# public-indigenous node holds more than LandMark since #1279. Edits the live file in place and stops
+# unless the old title is there exactly once.
+#   kubectl create -n geo-workflows -f catalog/portolan/k8s/root-title-1279/root-title-1279-publish-stac.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: root-title-1279-publish-stac-
+  namespace: geo-workflows
+  labels: {k8s-app: root-title-1279-publish-stac}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata: {labels: {k8s-app: root-title-1279-publish-stac}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 600
+      automountServiceAccountToken: false
+      containers:
+      - name: publish
+        image: ghcr.io/schmidtdse/hexbuild:latest
+        imagePullPolicy: Always
+        env:
+        - {name: SHA, value: 5774ca27053d44517e488a17aadf63658cf65741}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          F=nrp:public-data/stac/catalog.json
+          cd /tmp
+          curl -fsSL "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/scripts/stac-publish-guard.py" -o guard.py
+          rclone copyto $F live.json --retries 10
+          python3 - <<'PY'
+          import json
+          s = open("live.json", encoding="utf-8").read()
+          old = '"LandMark: Indigenous & Community Land Rights (v202509)"'
+          assert s.count(old) == 1, s.count(old)
+          new = s.replace(old, '"Indigenous and Community Lands"')
+          a, b = json.loads(s), json.loads(new)
+          diff = [(x, y) for x, y in zip(a["links"], b["links"]) if x != y]
+          assert len(a["links"]) == len(b["links"]) and len(diff) == 1, diff
+          assert diff[0][1]["href"].endswith("/public-indigenous/catalog.json"), diff
+          open("new.json", "w", encoding="utf-8").write(new); print(diff)
+          PY
+          python3 guard.py new.json live.json
+          rclone cat $F | cmp - live.json
+          rclone copyto new.json $F --retries 10
+          rclone cat $F | cmp - new.json && echo PUBLISHED
+        resources:
+          requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 1Gi}
+          limits:   {cpu: 500m, memory: 512Mi, ephemeral-storage: 1Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
