@@ -1,0 +1,49 @@
+# HAND-ROLLED: resource probes, not a build step; the generator has no GBIF pipeline (#1266, #695).
+# The split consolidate (#695) rerun after a schema fix, on a 38M-, a 116M- and the densest 529M-row h0.
+# 120Gi local disk: bucket copies, one sorted bucket and the output of the densest partition; above the
+# 50Gi default for that reason.
+# Every probe writes only to the pod's local disk (/scratch, an emptyDir), never to S3, and prints
+# one `RESULT {json}` line: wall time, peak memory (cgroup), peak local disk, row counts.
+#   kubectl -n geo-workflows logs -l k8s-app=gbif-probe-split --tail=-1 | grep '^RESULT'
+# Opportunistic: exempt from NRP's usage check; a preempted probe is retried (DisruptionTarget is
+# ignored), any other failure is itself a result. probe.py is fetched at a pinned commit.
+#   kubectl apply -n geo-workflows -f catalog/gbif/probe-1266/gbif-probe-split.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gbif-probe-split
+  namespace: geo-workflows
+  labels: {k8s-app: gbif-probe-split}
+spec:
+  completionMode: Indexed
+  completions: 3
+  parallelism: 3
+  backoffLimitPerIndex: 0
+  ttlSecondsAfterFinished: 259200
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: gbif-probe-split}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 14400
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: probe
+        image: ghcr.io/schmidtdse/hexbuild:0.23.0
+        command: [bash, -c, 'curl -fsSL --retry 5 -o /tmp/probe.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/3e2459ae77393b07ff4667b0a12c6b1f2e00eb9b/catalog/gbif/probe-1266/probe.py && exec python3 /tmp/probe.py']
+        env:
+        - name: PROBES
+          value: '[{"mode": "split", "h0": "578184786535776255", "bucket_rows": 20000000, "memory_limit": "12GB", "threads": 4}, {"mode": "split", "h0": "577762574070710271", "bucket_rows": 50000000, "memory_limit": "12GB", "threads": 4}, {"mode": "split", "h0": "577234808489377791", "bucket_rows": 50000000, "memory_limit": "12GB", "threads": 4}]'
+        - {name: SCRATCH, value: /scratch}
+        volumeMounts:
+        - {name: scratch, mountPath: /scratch}
+        resources:
+          requests: {cpu: '4', memory: 16Gi, ephemeral-storage: 120Gi}
+          limits:   {cpu: '4', memory: 16Gi, ephemeral-storage: 120Gi}
+      volumes:
+      - name: scratch
+        emptyDir: {sizeLimit: 120Gi}
