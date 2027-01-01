@@ -4,8 +4,12 @@
 # ST_SimplifyPreserveTopology, still running after 23 minutes here and 15 hours on the Movebank
 # tracks (#1223). This uses ST_Simplify, and keeps a parcel's original shape where the result would
 # be empty, so no small site is lost before tippecanoe.
+# Dropping is by size, not density: tippecanoe applies one threshold to a whole zoom, and with
+# --drop-densest-as-needed India's 193,846 small forest parcels removed large parcels everywhere (a
+# Brazil zoom 6 tile fell from 58.5% covered in the June 2026 tiles to 0.3%). With
+# --drop-smallest-as-needed it is 58.5% again.
 # The result goes to the private cirrus bucket: WDPA's licence is not an open one, so the public
-# handoff prefix needs Carl's agreement first (skill armada-pipeline).
+# handoff prefix needed Carl's agreement, given on 2027-01-01 (skill armada-pipeline).
 # Submit: armadactl -c cirrus submit armada-cirrus-pmtiles-overview.yaml
 queue: cboettig
 jobSetId: wdpa-dec-2026-542-overview
@@ -53,7 +57,7 @@ jobs:
         ulimit -n 65536 || true
         mkdir -p /work/out /work/tt
         ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /vsistdout/ /work/overview.parquet \
-          | tippecanoe -q -t /work/tt -o /work/out/overview.pmtiles -l $DATASET -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force -Z 0 -z 6
+          | tippecanoe -q -t /work/tt -o /work/out/overview.pmtiles -l $DATASET -r1 --drop-smallest-as-needed --force -Z 0 -z 6
         hexbuild pmtiles-check /work/out/overview.pmtiles
         (cd /work/out && sha256sum overview.pmtiles > overview.pmtiles.sha256 && ls -l && cat overview.pmtiles.sha256)
         rclone copy /work/out/ rustfs:armada-cboettig/$P/
