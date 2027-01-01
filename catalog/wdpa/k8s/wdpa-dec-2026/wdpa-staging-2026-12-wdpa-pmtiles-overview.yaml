@@ -1,5 +1,7 @@
 # DEVIATION from generated output (#542): image pinned to 0.24.0 instead of latest, and finished
 # jobs kept for a day instead of 3 hours so that their logs can be read (hexbuild#442).
+# DEVIATION (#542): overview at 48Gi. The parts fit 16Gi, but this pod reads and simplifies every
+# parcel at once and ran out of memory at 16Gi; no flag sets its memory on its own.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -50,7 +52,7 @@ spec:
         - name: DATASET
           value: wdpa
         - name: DUCKDB_MEMORY_LIMIT
-          value: 13GiB
+          value: 30GiB
         volumeMounts:
         - name: rclone-config
           mountPath: /root/.config/rclone
@@ -86,11 +88,11 @@ spec:
         resources:
           requests:
             cpu: '4'
-            memory: 16Gi
+            memory: 48Gi
             ephemeral-storage: 50Gi
           limits:
             cpu: '4'
-            memory: 16Gi
+            memory: 48Gi
             ephemeral-storage: 50Gi
       volumes:
       - name: rclone-config

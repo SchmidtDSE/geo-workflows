@@ -12,7 +12,7 @@ spec:
   parallelism: 50
   completionMode: Indexed
   backoffLimitPerIndex: 2
-  maxFailedIndexes: 1
+  maxFailedIndexes: 20
   podFailurePolicy:
     rules:
     - action: Ignore

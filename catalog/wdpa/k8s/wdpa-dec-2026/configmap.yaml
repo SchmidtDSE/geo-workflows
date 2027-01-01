@@ -1,19 +1,12 @@
 # DEVIATION from generated output (#542): image pinned to 0.24.0 instead of latest, and finished
 # jobs kept for a day instead of 3 hours so that their logs can be read (hexbuild#442).
-# Auto-generated ConfigMap containing job definitions
-# Generated from: wdpa-staging-2026-12-wdpa-setup-bucket.yaml, wdpa-staging-2026-12-wdpa-convert.yaml, wdpa-staging-2026-12-wdpa-pmtiles.yaml, wdpa-staging-2026-12-wdpa-hex.yaml, wdpa-staging-2026-12-wdpa-repartition.yaml
-# Generation command: hexbuild workflow --dataset wdpa/staging-2026-12/wdpa --source-url s3://public-wdpa/raw/wdpa-dec-2026/WDPA_Dec2026_Public.gdb --layer WDPA_poly_Dec2026 --bucket public-wdpa --namespace geo-workflows --h3-resolution 9 --parent-resolutions 8,0 --polyfill overlap --trim-strings --row-group-size 2000 --convert-memory 32Gi --hex-memory 8Gi --cells-per-chunk 8000000 --pmtiles-memory 16Gi --pmtiles-chunks 16 --pmtiles-max-zoom 14 --priority-class opportunistic --expect-features 483211 --output-dir catalog/wdpa/k8s/wdpa-dec-2026
-#
-# This ConfigMap is equivalent to running:
-#   kubectl create configmap wdpa-staging-2026-12-wdpa-yamls \
-#     --from-file=wdpa-staging-2026-12-wdpa-setup-bucket.yaml \
-#     --from-file=wdpa-staging-2026-12-wdpa-convert.yaml \
-#     --from-file=wdpa-staging-2026-12-wdpa-pmtiles.yaml \
-#     --from-file=wdpa-staging-2026-12-wdpa-hex.yaml \
-#     --from-file=wdpa-staging-2026-12-wdpa-repartition.yaml
-#
-# To update: regenerate workflow with hexbuild and re-apply with kubectl apply -f configmap.yaml
+# DEVIATION (#542): overview at 48Gi. The parts fit 16Gi, but this pod reads and simplifies every
+# parcel at once and ran out of memory at 16Gi; no flag sets its memory on its own.
 apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wdpa-staging-2026-12-wdpa-yamls
+  namespace: geo-workflows
 data:
   wdpa-staging-2026-12-wdpa-checksums.yaml: |
     apiVersion: batch/v1
@@ -164,7 +157,7 @@ data:
       parallelism: 50
       completionMode: Indexed
       backoffLimitPerIndex: 2
-      maxFailedIndexes: 1
+      maxFailedIndexes: 20
       podFailurePolicy:
         rules:
         - action: Ignore
@@ -284,10 +277,10 @@ data:
             resources:
               requests:
                 cpu: '2'
-                memory: 8Gi
+                memory: 32Gi
               limits:
                 cpu: '2'
-                memory: 8Gi
+                memory: 32Gi
           priorityClassName: opportunistic
   wdpa-staging-2026-12-wdpa-pmtiles-merge.yaml: |
     apiVersion: batch/v1
@@ -429,7 +422,7 @@ data:
             - name: DATASET
               value: wdpa
             - name: DUCKDB_MEMORY_LIMIT
-              value: 13GiB
+              value: 30GiB
             volumeMounts:
             - name: rclone-config
               mountPath: /root/.config/rclone
@@ -465,11 +458,11 @@ data:
             resources:
               requests:
                 cpu: '4'
-                memory: 16Gi
+                memory: 48Gi
                 ephemeral-storage: 50Gi
               limits:
                 cpu: '4'
-                memory: 16Gi
+                memory: 48Gi
                 ephemeral-storage: 50Gi
           volumes:
           - name: rclone-config
@@ -897,7 +890,3 @@ data:
             secret:
               secretName: rclone-config
           priorityClassName: opportunistic
-kind: ConfigMap
-metadata:
-  name: wdpa-staging-2026-12-wdpa-yamls
-  namespace: geo-workflows

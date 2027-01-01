@@ -55,8 +55,8 @@ spec:
         resources:
           requests:
             cpu: '2'
-            memory: 8Gi
+            memory: 32Gi
           limits:
             cpu: '2'
-            memory: 8Gi
+            memory: 32Gi
       priorityClassName: opportunistic
