@@ -1,0 +1,83 @@
+# HAND-ROLLED: the h8 and h6 coverage rollups of ../../../rollups/k8s/rollups-1128 on the December 2026
+# staging hex (#542). hexbuild's --rollup-resolution does not make these protection and realm groups.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-dec-2026-rollup-h8
+  namespace: geo-workflows
+  labels: {k8s-app: wdpa-dec-2026-rollup-h8}
+spec:
+  completionMode: Indexed
+  completions: 114
+  parallelism: 15
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: 5
+  ttlSecondsAfterFinished: 604800
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: wdpa-dec-2026-rollup-h8}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
+      priorityClassName: opportunistic
+      containers:
+      - name: rollup
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0@sha256:c46e43b91b5948ef26ba2584ce289daf4c0ffabc478cea3659030d4f09eae974
+        imagePullPolicy: IfNotPresent
+        command: [bash, -c, 'curl -fsSL --retry 3 -o /tmp/rollup.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/39579d5e0553a41ad619f88f483d6bc106f628b2/catalog/rollups/k8s/rollups-1128/rollup.py && exec python3 /tmp/rollup.py wdpa-h8']
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        - {name: DUCKDB_MEMORY, value: 12GB}
+        - {name: ROLLUP_SRC, value: 's3://public-wdpa/wdpa/staging-2026-12/wdpa/hex'}
+        - {name: ROLLUP_OUT, value: 's3://public-wdpa/wdpa/staging-2026-12/wdpa/rollup-h8'}
+        resources:
+          requests: {cpu: '2', memory: 16Gi, ephemeral-storage: 30Gi}
+          limits:   {cpu: '2', memory: 16Gi, ephemeral-storage: 30Gi}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-dec-2026-rollup-h6
+  namespace: geo-workflows
+  labels: {k8s-app: wdpa-dec-2026-rollup-h6}
+spec:
+  completionMode: Indexed
+  completions: 114
+  parallelism: 15
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: 5
+  ttlSecondsAfterFinished: 604800
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: wdpa-dec-2026-rollup-h6}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      # No GPU-node affinity: opportunistic pods may use GPU nodes' idle CPU (#1262).
+      priorityClassName: opportunistic
+      containers:
+      - name: rollup
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0@sha256:c46e43b91b5948ef26ba2584ce289daf4c0ffabc478cea3659030d4f09eae974
+        imagePullPolicy: IfNotPresent
+        command: [bash, -c, 'curl -fsSL --retry 3 -o /tmp/rollup.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/39579d5e0553a41ad619f88f483d6bc106f628b2/catalog/rollups/k8s/rollups-1128/rollup.py && exec python3 /tmp/rollup.py wdpa-h6']
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        - {name: DUCKDB_MEMORY, value: 12GB}
+        - {name: ROLLUP_SRC, value: 's3://public-wdpa/wdpa/staging-2026-12/wdpa/hex'}
+        - {name: ROLLUP_OUT, value: 's3://public-wdpa/wdpa/staging-2026-12/wdpa/rollup-h6'}
+        resources:
+          requests: {cpu: '2', memory: 16Gi, ephemeral-storage: 30Gi}
+          limits:   {cpu: '2', memory: 16Gi, ephemeral-storage: 30Gi}
