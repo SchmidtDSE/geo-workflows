@@ -1,0 +1,45 @@
+# HAND-ROLLED: copies the zoom 0-6 overview built on cirrus (armada-cirrus-pmtiles-overview.yaml) from
+# the public handoff prefix into the staging folder the merge reads, after checking its sha256 (#542).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-dec-2026-overview-copy
+  namespace: geo-workflows
+  labels: {k8s-app: wdpa-dec-2026-overview-copy}
+spec:
+  backoffLimit: 4
+  podFailurePolicy:
+    rules:
+    - {action: Ignore, onPodConditions: [{type: DisruptionTarget}]}
+  activeDeadlineSeconds: 3600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {k8s-app: wdpa-dec-2026-overview-copy}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: copy
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0
+        command:
+        - bash
+        - -c
+        - |
+          set -eo pipefail
+          SRC=":s3,provider=Other,endpoint='https://s3.carlboettiger.info':public-armada/cboettig/wdpa-dec-2026"
+          DEST=nrp:public-wdpa/wdpa/staging-2026-12/wdpa/pmtiles-parts
+          rclone copy "$SRC" /tmp/in/
+          cd /tmp/in && sha256sum -c overview.pmtiles.sha256
+          rclone copyto overview.pmtiles $DEST/overview.pmtiles
+          rclone cat $DEST/overview.pmtiles | sha256sum
+          rclone lsl $DEST/
+          echo COPIED
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 10Gi}
+          limits: {cpu: '1', memory: 2Gi, ephemeral-storage: 10Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

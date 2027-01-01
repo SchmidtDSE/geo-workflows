@@ -1,0 +1,25 @@
+# HAND-ROLLED: copies the finished overview to the public handoff prefix, agreed with Carl on 2027-01-01 (#542)
+# Submit: armadactl -c cirrus submit armada-cirrus-handoff-publish.yaml
+queue: cboettig
+jobSetId: wdpa-dec-2026-542-handoff-publish
+jobs:
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    containers:
+    - name: main
+      image: ghcr.io/schmidtdse/hexbuild:0.24.0@sha256:c46e43b91b5948ef26ba2584ce289daf4c0ffabc478cea3659030d4f09eae974
+      envFrom:
+      - secretRef: {name: rustfs-armada-cboettig}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        PUB=rustfs:public-armada/cboettig/wdpa-dec-2026
+        rclone copy rustfs:armada-cboettig/wdpa-dec-2026/ $PUB/ --include "overview.pmtiles*"
+        rclone lsl $PUB/
+      resources:
+        requests: {cpu: "1", memory: 1Gi, ephemeral-storage: 1Gi}
+        limits: {cpu: "1", memory: 1Gi, ephemeral-storage: 1Gi}
