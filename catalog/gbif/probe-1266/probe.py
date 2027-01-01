@@ -168,7 +168,8 @@ def pass1(out):
     t_plan = time.time() - t
     con.execute(f"""COPY (SELECT s.*, m.b AS _b FROM read_parquet('{src(P['h0'])}') s
         JOIN bmap m USING (h1, h2)) TO '{out}/buckets'
-        (FORMAT parquet, PARTITION_BY (_b), COMPRESSION zstd)""")
+        (FORMAT parquet, PARTITION_BY (_b), COMPRESSION zstd,
+         ROW_GROUP_SIZE {int(P.get("row_group_size", 122880))})""")
     rows = con.execute(f"SELECT COUNT(*) FROM read_parquet('{out}/buckets/*/*.parquet')").fetchone()[0]
     return {"buckets": b + 1, "pairs": npairs, "rows_out": rows, "s_plan": round(t_plan)}
 
