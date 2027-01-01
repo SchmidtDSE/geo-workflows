@@ -30,7 +30,7 @@ spec:
           set -eo pipefail
           SRC=":s3,provider=Other,endpoint='https://s3.carlboettiger.info':public-armada/cboettig/wdpa-dec-2026"
           DEST=nrp:public-wdpa/wdpa/staging-2026-12/wdpa/pmtiles-parts
-          rclone copy "$SRC" /tmp/in/
+          rclone copy "$SRC" /tmp/in/ --include "overview.pmtiles*"
           cd /tmp/in && sha256sum -c overview.pmtiles.sha256
           rclone copyto overview.pmtiles $DEST/overview.pmtiles
           rclone cat $DEST/overview.pmtiles | sha256sum
