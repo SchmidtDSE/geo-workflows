@@ -11,7 +11,7 @@ spec:
   completions: 3240   # 5 x 648 tiles (tiles.txt from prep, 2026-11-29)
   parallelism: 30   # S3 was under load on 2026-11-29
   backoffLimitPerIndex: 2
-  maxFailedIndexes: 100000
+  maxFailedIndexes: 50
   podFailurePolicy:
     rules:
     - action: Ignore
