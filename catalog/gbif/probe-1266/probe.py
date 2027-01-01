@@ -256,6 +256,7 @@ def stage1s(out):
             con.execute(f"""COPY (SELECT * FROM read_parquet('{SCRATCH}/raw/{d}/*.parquet') ORDER BY h1, h2)
                 TO '{out}/r{r}/{d}/part.parquet' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE {r})""")
     t_sort = time.time() - t
+    print(f"STEP index {t_index:.0f}s, sort {t_sort:.0f}s", flush=True)
     rows = con.execute(f"SELECT COUNT(*) FROM read_parquet('{SCRATCH}/raw/*/*.parquet')").fetchone()[0]
     # Bucket boundaries of the dense h0, from the published partition.
     npairs, b = plan(con, int(P.get("bucket_rows", 50_000_000)))
@@ -267,8 +268,8 @@ def stage1s(out):
             continue
         meta = con.execute(f"""SELECT row_group_id, MAX(row_group_num_rows) n,
                 SUM(total_compressed_size) bytes,
-                MAX(CASE WHEN path_in_schema = 'h1' THEN stats_min END)::UBIGINT lo,
-                MAX(CASE WHEN path_in_schema = 'h1' THEN stats_max END)::UBIGINT hi
+                MAX(CASE WHEN path_in_schema = 'h1' THEN stats_min_value END)::UBIGINT lo,
+                MAX(CASE WHEN path_in_schema = 'h1' THEN stats_max_value END)::UBIGINT hi
             FROM parquet_metadata('{f}') GROUP BY 1""").fetchall()
         total = sum(m[2] for m in meta)
         read = [sum(m[2] for m in meta if m[3] <= hi and m[4] >= lo) / total for _, lo, hi in bounds]
