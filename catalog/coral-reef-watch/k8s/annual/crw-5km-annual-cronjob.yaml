@@ -1,5 +1,5 @@
 # HAND-ROLLED: the generator emits no CronJob and cannot add one year to a growing series;
-# pod shape, env and resources follow `cng-datasets mdim-workflow` output (data-workflows#802).
+# pod shape, env and resources follow `hexbuild mdim-workflow` output (data-workflows#802).
 # 20:00 UTC on 2 and 5 January (NOAA posted 2025 on 2026-01-01 at 18:30-19:10 UTC; the 5th catches a
 # late post). Each run re-checks the last 2 years, skips what is published, and folds the new
 # year into each hex/h0=<cell>/data_0.parquet.
@@ -33,7 +33,7 @@ spec:
           automountServiceAccountToken: false
           containers:
           - name: update
-            image: ghcr.io/boettiger-lab/datasets@sha256:246dc706ea34728a75c0bf1bc8589fd8f5c2e6526876f6c7192660a272cec1b3  # DEVIATION (#802): pinned to a tested digest so an unattended run cannot pick up a broken :latest (as 04c8b5e6 did, 2026-10-26); cng-datasets 0.11.3 (datasets#278 fix); bump deliberately
+            image: ghcr.io/schmidtdse/hexbuild:0.23.1@sha256:973dba6d0b501151166c2d7d4acfdfe0de51c715670b2b5774486b131b0247ce  # DEVIATION (#802): pinned to a tested digest so an unattended run cannot pick up a broken :latest (as 04c8b5e6 did, 2026-10-26); bump deliberately
             imagePullPolicy: IfNotPresent
             command:
             - bash

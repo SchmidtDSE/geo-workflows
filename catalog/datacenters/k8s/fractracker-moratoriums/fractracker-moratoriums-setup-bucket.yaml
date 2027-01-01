@@ -18,7 +18,7 @@ spec:
       restartPolicy: Never
       containers:
       - name: setup-bucket-task
-        image: ghcr.io/boettiger-lab/datasets:latest
+        image: ghcr.io/schmidtdse/hexbuild:latest
         imagePullPolicy: Always
         env:
         - name: AWS_ACCESS_KEY_ID
@@ -51,7 +51,7 @@ spec:
         - |
           set -e
           echo "Setting up bucket with public access and CORS..."
-          cng-datasets storage setup-bucket \
+          hexbuild storage setup-bucket \
             --bucket "${BUCKET}" \
             --remote nrp \
             --verify

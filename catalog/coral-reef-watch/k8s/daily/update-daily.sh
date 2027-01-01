@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# HAND-ROLLED: cng-datasets has no mode that adds one time slice to a rolling
-# series or emits a CronJob, so this script drives `cng-datasets mdim` itself
+# HAND-ROLLED: hexbuild has no mode that adds one time slice to a rolling
+# series or emits a CronJob, so this script drives `hexbuild mdim` itself
 # (boettiger-lab/data-workflows#802).
 #
 # NOAA Coral Reef Watch 5 km daily tier: stage raw, COG, H3 res-6 hex, and the
@@ -293,7 +293,7 @@ while [[ ! "$d" > "$END" ]]; do
     # disjoint h0 partitions.
     for s0 in $(seq 0 16 121); do
       batch=$(seq -s, "$s0" $((s0 + 15 > 121 ? 121 : s0 + 15)))
-      cng-datasets mdim --input "$f" --variable "${VAR[$p]}" \
+      hexbuild mdim --input "$f" --variable "${VAR[$p]}" \
         --output-parquet "s3://$BUCKET/$PREFIX/$p/hex/" \
         --resolution 6 --parent-resolutions 0 --hex-resampling "${REDUCER[$p]}" \
         --fan-out time --unit-index "$ymd" --h0-subset "$batch"

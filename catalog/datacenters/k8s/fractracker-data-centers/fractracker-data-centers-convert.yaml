@@ -18,7 +18,7 @@ spec:
       restartPolicy: Never
       containers:
       - name: convert-task
-        image: ghcr.io/boettiger-lab/datasets:latest
+        image: ghcr.io/schmidtdse/hexbuild:latest
         imagePullPolicy: Always
         env:
         - name: AWS_ACCESS_KEY_ID
@@ -52,7 +52,7 @@ spec:
         - -c
         - |
           set -e
-          cng-convert-to-parquet \
+          hexbuild-convert-to-parquet \
             s3://public-datacenters/raw/fractracker/data-centers.csv \
             s3://public-datacenters/fractracker/data-centers.parquet \
             --row-group-size 100000 \

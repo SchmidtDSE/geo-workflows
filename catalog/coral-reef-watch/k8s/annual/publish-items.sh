@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HAND-ROLLED: cng-datasets writes no STAC. Publishes the yearly COGs of annual products as STAC
+# HAND-ROLLED: hexbuild writes no STAC. Publishes the yearly COGs of annual products as STAC
 # items with an items.parquet mirror (#1026), so a new year becomes a new item.
 #
 #   publish-items.sh <bucket> <tier prefix> <product> [<product> ...]
