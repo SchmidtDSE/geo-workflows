@@ -1,0 +1,77 @@
+# DEVIATION from generated output (SchmidtDSE/hexbuild#442): a timing test of today's plan, hex and
+# repartition on PAD-US 4.1 Combined (700M-row h0). Reads the published combined.parquet (so _cng_fid is
+# unchanged; no convert re-run, #396) and writes only under padus-4-1/combined-test-442/, which nothing
+# publishes. Convert, PMTiles, checksums and the orchestrator were dropped. Delete the prefix afterwards.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: padus-4-1-combined-test-442-repartition
+  namespace: geo-workflows
+  labels:
+    k8s-app: padus-4-1-combined-test-442-repartition
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata:
+      labels:
+        k8s-app: padus-4-1-combined-test-442-repartition
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: repartition-task
+        image: ghcr.io/schmidtdse/hexbuild:latest
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: TMPDIR
+          value: /tmp
+        - name: BUCKET
+          value: public-padus
+        - name: CNG_POD_CPU
+          value: '4'
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -e
+          hexbuild repartition --chunks-dir s3://public-padus/padus-4-1/combined-test-442/chunks --output-dir s3://public-padus/padus-4-1/combined-test-442/hex --source-parquet s3://public-padus/padus-4-1/combined.parquet --cleanup --memory-limit 54GiB --usage-out s3://public-padus/padus-4-1/combined-test-442.usage.json --build-shape '{"cells_per_chunk": 5000000, "chunk_size": null, "h3_resolution": 10, "hex_cpu": "4", "hex_memory": "32Gi", "layer": null, "parent_resolutions": [9, 8, 0], "polyfill": "centre", "resolution_by_area": null, "source": ["https://s3-west.nrp-nautilus.io/public-padus/padus-4-1/combined.parquet"], "workflow": "vector"}'
+        resources:
+          requests:
+            cpu: '4'
+            memory: 64Gi
+            ephemeral-storage: 200Gi
+          limits:
+            cpu: '4'
+            memory: 64Gi
+            ephemeral-storage: 200Gi
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
+      priorityClassName: opportunistic

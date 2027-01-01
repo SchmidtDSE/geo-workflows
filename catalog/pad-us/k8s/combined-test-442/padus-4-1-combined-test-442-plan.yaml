@@ -1,0 +1,64 @@
+# DEVIATION from generated output (SchmidtDSE/hexbuild#442): a timing test of today's plan, hex and
+# repartition on PAD-US 4.1 Combined (700M-row h0). Reads the published combined.parquet (so _cng_fid is
+# unchanged; no convert re-run, #396) and writes only under padus-4-1/combined-test-442/, which nothing
+# publishes. Convert, PMTiles, checksums and the orchestrator were dropped. Delete the prefix afterwards.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: padus-4-1-combined-test-442-plan
+  namespace: geo-workflows
+  labels:
+    k8s-app: padus-4-1-combined-test-442-plan
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata:
+      labels:
+        k8s-app: padus-4-1-combined-test-442-plan
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: plan-task
+        image: ghcr.io/schmidtdse/hexbuild:latest
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: BUCKET
+          value: public-padus
+        command:
+        - bash
+        - -c
+        - |-
+          set -e
+          hexbuild vector-plan --input s3://public-padus/padus-4-1/combined.parquet --output s3://public-padus/padus-4-1/combined-test-442/_hex_plan.parquet --resolution 10 --cells-per-chunk 5000000 --max-chunks 200
+        terminationMessagePolicy: File
+        resources:
+          requests:
+            cpu: '2'
+            memory: 8Gi
+          limits:
+            cpu: '2'
+            memory: 8Gi
+      priorityClassName: opportunistic

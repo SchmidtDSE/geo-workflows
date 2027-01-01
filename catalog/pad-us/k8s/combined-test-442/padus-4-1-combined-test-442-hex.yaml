@@ -1,0 +1,80 @@
+# DEVIATION from generated output (SchmidtDSE/hexbuild#442): a timing test of today's plan, hex and
+# repartition on PAD-US 4.1 Combined (700M-row h0). Reads the published combined.parquet (so _cng_fid is
+# unchanged; no convert re-run, #396) and writes only under padus-4-1/combined-test-442/, which nothing
+# publishes. Convert, PMTiles, checksums and the orchestrator were dropped. Delete the prefix afterwards.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: padus-4-1-combined-test-442-hex
+  namespace: geo-workflows
+  labels:
+    k8s-app: padus-4-1-combined-test-442-hex
+spec:
+  completions: 200
+  parallelism: 50
+  completionMode: Indexed
+  backoffLimitPerIndex: 2
+  maxFailedIndexes: 1
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  ttlSecondsAfterFinished: 10800
+  template:
+    metadata:
+      labels:
+        k8s-app: padus-4-1-combined-test-442-hex
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: hex-task
+        image: ghcr.io/schmidtdse/hexbuild:latest
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: TMPDIR
+          value: /tmp
+        - name: BUCKET
+          value: public-padus
+        - name: DATASET
+          value: padus-4-1-combined-test-442
+        - name: DUCKDB_MEMORY_LIMIT
+          value: 27GiB
+        - name: CNG_POD_CPU
+          value: '4'
+        command:
+        - bash
+        - -c
+        - |-
+          set -e
+          hexbuild vector --input s3://public-padus/padus-4-1/combined.parquet --output s3://public-padus/padus-4-1/combined-test-442/chunks --chunk-id ${JOB_COMPLETION_INDEX} --chunk-size 3285 --intermediate-chunk-size 10 --resolution 10 --parent-resolutions 9,8,0 --plan s3://public-padus/padus-4-1/combined-test-442/_hex_plan.parquet
+        resources:
+          requests:
+            cpu: '4'
+            memory: 32Gi
+            ephemeral-storage: 10Gi
+          limits:
+            cpu: '4'
+            memory: 32Gi
+            ephemeral-storage: 10Gi
+      priorityClassName: opportunistic
