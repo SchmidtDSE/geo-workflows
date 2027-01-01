@@ -1,0 +1,59 @@
+# DEVIATION from generated output (#542): image pinned to 0.24.0 instead of latest, and finished
+# jobs kept for a day instead of 3 hours so that their logs can be read (hexbuild#442).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-staging-2026-12-wdpa-checksums
+  namespace: geo-workflows
+  labels:
+    k8s-app: wdpa-staging-2026-12-wdpa-checksums
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        k8s-app: wdpa-staging-2026-12-wdpa-checksums
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: checksums-task
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        command:
+        - bash
+        - -c
+        - |
+          set -e
+          hexbuild checksums s3://public-wdpa/wdpa/staging-2026-12/wdpa.parquet s3://public-wdpa/wdpa/staging-2026-12/wdpa.pmtiles s3://public-wdpa/wdpa/staging-2026-12/wdpa/hex/ --output s3://public-wdpa/wdpa/staging-2026-12/wdpa.checksums.json --workers 8
+        resources:
+          requests:
+            cpu: '4'
+            memory: 2Gi
+          limits:
+            cpu: '4'
+            memory: 2Gi
+      priorityClassName: opportunistic

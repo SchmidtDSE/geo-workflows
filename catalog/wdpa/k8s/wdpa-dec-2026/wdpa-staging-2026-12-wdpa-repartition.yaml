@@ -1,0 +1,76 @@
+# DEVIATION from generated output (#542): image pinned to 0.24.0 instead of latest, and finished
+# jobs kept for a day instead of 3 hours so that their logs can be read (hexbuild#442).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-staging-2026-12-wdpa-repartition
+  namespace: geo-workflows
+  labels:
+    k8s-app: wdpa-staging-2026-12-wdpa-repartition
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        k8s-app: wdpa-staging-2026-12-wdpa-repartition
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: repartition-task
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: TMPDIR
+          value: /tmp
+        - name: BUCKET
+          value: public-wdpa
+        - name: CNG_POD_CPU
+          value: '4'
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -e
+          hexbuild repartition --chunks-dir s3://public-wdpa/wdpa/staging-2026-12/wdpa/chunks --output-dir s3://public-wdpa/wdpa/staging-2026-12/wdpa/hex --source-parquet s3://public-wdpa/wdpa/staging-2026-12/wdpa.parquet --cleanup --memory-limit 27GiB --plan s3://public-wdpa/wdpa/staging-2026-12/wdpa/_repartition_plan.parquet --usage-out s3://public-wdpa/wdpa/staging-2026-12/wdpa.usage.json --build-shape '{"cells_per_chunk": 8000000.0, "chunk_size": null, "h3_resolution": 9, "hex_cpu": "4", "hex_memory": "8Gi", "layer": "WDPA_poly_Dec2026", "parent_resolutions": [8, 0], "polyfill": "overlap", "resolution_by_area": null, "source": ["s3://public-wdpa/raw/wdpa-dec-2026/WDPA_Dec2026_Public.gdb"], "workflow": "vector"}'
+        terminationMessagePolicy: File
+        resources:
+          requests:
+            cpu: '4'
+            memory: 32Gi
+            ephemeral-storage: 50Gi
+          limits:
+            cpu: '4'
+            memory: 32Gi
+            ephemeral-storage: 50Gi
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
+      priorityClassName: opportunistic
