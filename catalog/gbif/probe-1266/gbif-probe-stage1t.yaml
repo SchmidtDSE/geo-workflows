@@ -1,0 +1,49 @@
+# HAND-ROLLED: resource probes, not a build step; the generator has no GBIF pipeline (#1266, #695).
+# Rerun of gbif-probe-stage1s after a parsing fix. Stage 1 on 50 source files of the 2026-12-01 snapshot (three offsets), then each h0 file sorted by
+# (h1, h2) in 20k- and 100k-row groups: the sort's cost, and how much of the densest h0 each split bucket
+# would read after row-group pruning (#695, #1266). Small, short pods, so they survive preemption.
+# Every probe writes only to the pod's local disk (/scratch, an emptyDir), never to S3, and prints
+# one `RESULT {json}` line: wall time, peak memory (cgroup), peak local disk, row counts.
+#   kubectl -n geo-workflows logs -l k8s-app=gbif-probe-stage1t --tail=-1 | grep '^RESULT'
+# Opportunistic: exempt from NRP's usage check; a preempted probe is retried (DisruptionTarget is
+# ignored), any other failure is itself a result. probe.py is fetched at a pinned commit.
+#   kubectl apply -n geo-workflows -f catalog/gbif/probe-1266/gbif-probe-stage1t.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gbif-probe-stage1t
+  namespace: geo-workflows
+  labels: {k8s-app: gbif-probe-stage1t}
+spec:
+  completionMode: Indexed
+  completions: 3
+  parallelism: 3
+  backoffLimitPerIndex: 0
+  ttlSecondsAfterFinished: 259200
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  template:
+    metadata: {labels: {k8s-app: gbif-probe-stage1t}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 14400
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: probe
+        image: ghcr.io/schmidtdse/hexbuild:0.23.0
+        command: [bash, -c, 'curl -fsSL --retry 5 -o /tmp/probe.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/9bf16fe321112ac865d2ddcd7788b306930a6d5b/catalog/gbif/probe-1266/probe.py && exec python3 /tmp/probe.py']
+        env:
+        - name: PROBES
+          value: '[{"mode": "stage1s", "snapshot": "2026-12-01", "offset": 0, "files": 50, "h0": "577234808489377791", "row_group_sizes": [20000, 100000], "bucket_rows": 50000000, "memory_limit": "6GB", "threads": 4}, {"mode": "stage1s", "snapshot": "2026-12-01", "offset": 5000, "files": 50, "h0": "577234808489377791", "row_group_sizes": [20000, 100000], "bucket_rows": 50000000, "memory_limit": "6GB", "threads": 4}, {"mode": "stage1s", "snapshot": "2026-12-01", "offset": 9000, "files": 50, "h0": "577234808489377791", "row_group_sizes": [20000, 100000], "bucket_rows": 50000000, "memory_limit": "6GB", "threads": 4}]'
+        - {name: SCRATCH, value: /scratch}
+        volumeMounts:
+        - {name: scratch, mountPath: /scratch}
+        resources:
+          requests: {cpu: '4', memory: 10Gi, ephemeral-storage: 20Gi}
+          limits:   {cpu: '4', memory: 10Gi, ephemeral-storage: 20Gi}
+      volumes:
+      - name: scratch
+        emptyDir: {sizeLimit: 20Gi}
