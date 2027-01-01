@@ -11,6 +11,8 @@ local disk, row counts and the probe's own parameters. Modes:
            h0-partitioned, as process_gbif_h3.py does, to local disk.
 - single:  dedup by gbifid and sort by h1..h5 one published h0 partition in ONE query, as
            consolidate_h0_partitions.py does, under DuckDB's memory_limit with a local spill dir.
+- pass1:   split's first pass alone: plan, then write the partition into local bucket files.
+- bucket:  dedup and sort one bucket (`bucket`: its number) alone, reading only its rows.
 - split:   the same result in bounded steps (#695): one streaming pass writes the partition into
            local bucket files, each bucket a contiguous run of (h1, h2) pairs under a row budget;
            each bucket is deduplicated and sorted on its own; the sorted buckets are appended in
@@ -129,12 +131,8 @@ def single(out):
     return {"rows_out": n, "distinct_gbifid": d}
 
 
-def split(out):
-    import pyarrow.parquet as pq
-    budget = int(P.get("bucket_rows", 50_000_000))
-    con = connect(f"{SCRATCH}/tmp")
-    t = time.time()
-    # Pair counts read only h1, h2: cheap even for the densest partition.
+def plan(con, budget):
+    """Contiguous runs of (h1, h2) pairs, each run under `budget` rows: (h1, h2, bucket) rows."""
     pairs = con.execute(f"""SELECT h1, h2, COUNT(*) FROM read_parquet('{src(P['h0'])}')
         GROUP BY 1, 2 ORDER BY 1, 2""").fetchall()
     buckets, b, n = [], 0, 0
@@ -145,8 +143,42 @@ def split(out):
         n += c
     con.execute("CREATE TABLE bmap (h1 UBIGINT, h2 UBIGINT, b INTEGER)")
     con.executemany("INSERT INTO bmap VALUES (?, ?, ?)", buckets)
-    t_plan = time.time() - t
     print(f"STEP plan done: {len(pairs)} pairs in {b + 1} buckets", flush=True)
+    return len(pairs), b
+
+
+def bucket(out):
+    """Dedup and sort one bucket only, as its own pod would in the build."""
+    con = connect(f"{SCRATCH}/tmp")
+    npairs, b = plan(con, int(P.get("bucket_rows", 50_000_000)))
+    k = P["bucket"]
+    con.execute(f"""COPY (SELECT s.* FROM read_parquet('{src(P['h0'])}') s
+        SEMI JOIN (SELECT h1, h2 FROM bmap WHERE b = {k}) m USING (h1, h2)
+        QUALIFY row_number() OVER (PARTITION BY gbifid) = 1 ORDER BY h1, h2, h3, h4, h5)
+        TO '{out}/bucket.parquet' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 1000000)""")
+    n, d = con.execute(f"SELECT COUNT(*), COUNT(DISTINCT gbifid) FROM read_parquet('{out}/bucket.parquet')").fetchone()
+    return {"buckets": b + 1, "pairs": npairs, "rows_out": n, "dedup_ok": n == d}
+
+
+def pass1(out):
+    """Plan and write the partition into bucket files, nothing more."""
+    con = connect(f"{SCRATCH}/tmp")
+    t = time.time()
+    npairs, b = plan(con, int(P.get("bucket_rows", 50_000_000)))
+    t_plan = time.time() - t
+    con.execute(f"""COPY (SELECT s.*, m.b AS _b FROM read_parquet('{src(P['h0'])}') s
+        JOIN bmap m USING (h1, h2)) TO '{out}/buckets'
+        (FORMAT parquet, PARTITION_BY (_b), COMPRESSION zstd)""")
+    rows = con.execute(f"SELECT COUNT(*) FROM read_parquet('{out}/buckets/*/*.parquet')").fetchone()[0]
+    return {"buckets": b + 1, "pairs": npairs, "rows_out": rows, "s_plan": round(t_plan)}
+
+
+def split(out):
+    import pyarrow.parquet as pq
+    con = connect(f"{SCRATCH}/tmp")
+    t = time.time()
+    npairs, b = plan(con, int(P.get("bucket_rows", 50_000_000)))
+    t_plan = time.time() - t
     # Pass 1: stream the partition into bucket files, no sort.
     con.execute(f"""COPY (SELECT s.*, m.b AS _b FROM read_parquet('{src(P['h0'])}') s
         JOIN bmap m USING (h1, h2)) TO '{SCRATCH}/buckets'
@@ -180,7 +212,7 @@ def split(out):
         print(f"STEP bucket {k} sorted and appended ({pf.metadata.num_rows} rows)", flush=True)
     writer.close()
     ok = con.execute(f"""SELECT COUNT(*) = COUNT(DISTINCT gbifid) FROM read_parquet('{out}/data_0.parquet')""").fetchone()[0]
-    return {"buckets": b + 1, "pairs": len(pairs), "biggest_bucket_rows": biggest, "rows_out": rows,
+    return {"buckets": b + 1, "pairs": npairs, "biggest_bucket_rows": biggest, "rows_out": rows,
             "dedup_ok": ok, "s_plan": round(t_plan), "s_pass1": round(t_pass1)}
 
 
@@ -192,7 +224,7 @@ def main():
     t = time.time()
     res, err = {}, None
     try:
-        res = {"stage1": stage1, "single": single, "split": split}[P["mode"]](out)
+        res = {"stage1": stage1, "single": single, "split": split, "pass1": pass1, "bucket": bucket}[P["mode"]](out)
     except Exception as e:  # noqa: BLE001 — a probe that fails is a result too
         err = f"{type(e).__name__}: {e}"[:500]
     s.stop = True
