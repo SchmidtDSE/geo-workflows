@@ -1,3 +1,4 @@
+# DEVIATION from generated output (#1287): opportunistic priority, as NRP's usage policy needs
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -23,9 +24,10 @@ spec:
         k8s-app: fractracker-moratoriums-hex
     spec:
       restartPolicy: Never
+      priorityClassName: opportunistic
       containers:
       - name: hex-task
-        image: ghcr.io/boettiger-lab/datasets:latest
+        image: ghcr.io/schmidtdse/hexbuild:latest
         imagePullPolicy: Always
         env:
         - name: AWS_ACCESS_KEY_ID
@@ -59,7 +61,7 @@ spec:
         - -c
         - |-
           set -e
-          cng-datasets vector --input s3://public-datacenters/fractracker/moratoriums.parquet --output s3://public-datacenters/fractracker/moratoriums/chunks --chunk-id ${JOB_COMPLETION_INDEX} --chunk-size 1000 --intermediate-chunk-size 10 --resolution 8 --parent-resolutions 0 --plan s3://public-datacenters/fractracker/moratoriums/_hex_plan.parquet
+          hexbuild vector --input s3://public-datacenters/fractracker/moratoriums.parquet --output s3://public-datacenters/fractracker/moratoriums/chunks --chunk-id ${JOB_COMPLETION_INDEX} --chunk-size 1000 --intermediate-chunk-size 10 --resolution 8 --parent-resolutions 0 --plan s3://public-datacenters/fractracker/moratoriums/_hex_plan.parquet
         resources:
           requests:
             cpu: '4'
@@ -69,12 +71,3 @@ spec:
             cpu: '4'
             memory: 8Gi
             ephemeral-storage: 10Gi
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: feature.node.kubernetes.io/pci-10de.present
-                operator: NotIn
-                values:
-                - 'true'

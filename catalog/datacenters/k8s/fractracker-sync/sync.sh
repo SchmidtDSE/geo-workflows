@@ -70,9 +70,9 @@ build() {  # build <dataset job prefix> <generated yamls dir> <expected features
   sed -i -E "s/--expect-features [0-9]+/--expect-features $n/" "$w/convert.yaml"
   grep -qE -- "--expect-features $n( |$)" "$w/convert.yaml"
   fresh $d-convert $d-plan $d-pmtiles $d-hex $d-repartition
-  kubectl create -n $NS -f "$w/convert.yaml"; wait_job $d-convert 3600
+  kubectl create -n $NS -f "$w/convert.yaml"; wait_job $d-convert 10800
   kubectl create -n $NS -f "$w/pmtiles.yaml"
-  kubectl create -n $NS -f "$w/plan.yaml"; wait_job $d-plan 3600
+  kubectl create -n $NS -f "$w/plan.yaml"; wait_job $d-plan 10800
   local chunks par
   chunks=$(message $d-plan | tr ' ' '\n' | sed -n 's/^chunks=\([0-9][0-9]*\)$/\1/p' | tail -1)
   [ -n "$chunks" ] && [ "$chunks" -ge 1 ] || { echo "plan reported no chunk count"; exit 1; }
@@ -82,8 +82,8 @@ build() {  # build <dataset job prefix> <generated yamls dir> <expected features
   kubectl patch --local -f "$w/hex.yaml" --type merge \
     -p "{\"spec\":{\"completions\":$chunks,\"parallelism\":$par}}" -o yaml | kubectl create -n $NS -f -
   wait_job $d-hex 21600
-  kubectl create -n $NS -f "$w/repartition.yaml"; wait_job $d-repartition 3600
-  wait_job $d-pmtiles 3600
+  kubectl create -n $NS -f "$w/repartition.yaml"; wait_job $d-repartition 10800
+  wait_job $d-pmtiles 10800
 }
 LAYERS=""
 [ "$DC" = 1 ] && { build fractracker-data-centers /dc "$NDC"; LAYERS=dc; }

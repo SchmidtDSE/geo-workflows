@@ -355,7 +355,7 @@ def cols_of(dic, names):
 
 def tile_cols(dic, names):
     d = {c["name"]: c for c in dic}
-    return [{"name": n, "type": TILE_TYPE.get(d[n]["type"], "Number")} for n in names if n != "geom"]
+    return [{"name": n, "type": TILE_TYPE.get(d[n]["type"], "Number")} for n in names if n not in ("geom", "bbox")]
 
 
 def links(path, pm, extra):
@@ -377,6 +377,14 @@ def bbox(q, table):
     r = q.one(f"SELECT min(ST_XMin(geom)) a, min(ST_YMin(geom)) b, max(ST_XMax(geom)) c, max(ST_YMax(geom)) d "
               f"FROM {table} WHERE geom IS NOT NULL")
     return [round(float(r[k]), 6) for k in "abcd"]
+
+
+def bbox_col(q, table):
+    """The bounding box column newer hexbuild versions add to a GeoParquet file; older files have none."""
+    if not int(q.one(f"SELECT count(*) n FROM (DESCRIBE SELECT * FROM {table}) WHERE column_name = 'bbox'")["n"]):
+        return []
+    return [col("bbox", "struct", "Bounding box of the geometry (xmin, ymin, xmax, ymax), used to skip row groups in "
+                "spatial filters.")]
 
 
 def day(v):
@@ -551,6 +559,7 @@ def build_dc(q, asset, hexa, emit):
         col("date_created", "date", f"Date FracTracker created the record ({day(s['d0'])} to {day(s['d1'])})."),
         col("date_updated", "date", "Date FracTracker last updated the record."),
         col("geom", "geometry", "Facility point (WGS84 longitude/latitude), built from long and lat."),
+        *bbox_col(q, t),
         col("h8", "uint64", H8_NOTE),
         col("h0", "int64", H0_NOTE),
     ]
@@ -567,7 +576,7 @@ def build_dc(q, asset, hexa, emit):
             f"resolution 0 parent as the partition key. One row per facility: {n:,} facilities fall in "
             f"{int(hx['cells']):,} distinct cells, and facilities sharing a cell are not merged. Each facility appears "
             "exactly once, so COUNT(DISTINCT _cng_fid) counts facilities and per-facility values are not repeated.",
-            cols_of(cols, [c for c in flat if c != "geom"] + ["h8", "h0"])),
+            cols_of(cols, [c for c in flat if c not in ("geom", "bbox")] + ["h8", "h0"])),
     }
     lc_text = ", ".join(f"{k} ({lcn[k]:,})" for k, _ in DC_CODES["location_confidence"] if k in lcn)
     lc_text = re.sub(r", ([^,]+)$", r" or \1", lc_text)
@@ -672,6 +681,7 @@ def build_mo(q, asset, hexa, emit):
             "township')."),
         col("geom", "geometry", "Boundary of the matched jurisdiction from Census TIGER/Line 2024 (WGS84 "
             "longitude/latitude)" + (f"; null for the {plural(nb, 'record')} with no boundary." if nb else ".")),
+        *bbox_col(q, t),
         col("h8", "uint64", H8_NOTE),
         col("h0", "int64", H0_NOTE),
     ]
@@ -696,7 +706,7 @@ def build_mo(q, asset, hexa, emit):
             "count records with COUNT(DISTINCT _cng_fid), not COUNT(*). Jurisdictions overlap (a state, its counties "
             "and its towns can all have records), so one cell can carry several records."
             + (f" The {plural(nb, 'record')} with no boundary have no hex cell and are absent from the hex." if nb else ""),
-            cols_of(cols, [c for c in flat if c != "geom"] + ["h8", "h0"])),
+            cols_of(cols, [c for c in flat if c not in ("geom", "bbox")] + ["h8", "h0"])),
     }
     geo_parts = []
     for lvl in ("state", "county", "place", "county_subdivision", "aiannh"):

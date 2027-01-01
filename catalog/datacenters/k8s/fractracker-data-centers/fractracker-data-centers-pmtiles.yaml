@@ -1,3 +1,4 @@
+# DEVIATION from generated output (#1287): opportunistic priority, as NRP's usage policy needs
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -9,6 +10,11 @@ spec:
   completions: 1
   parallelism: 1
   backoffLimit: 1
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
   ttlSecondsAfterFinished: 10800
   template:
     metadata:
@@ -16,9 +22,10 @@ spec:
         k8s-app: fractracker-data-centers-pmtiles
     spec:
       restartPolicy: Never
+      priorityClassName: opportunistic
       containers:
       - name: pmtiles-task
-        image: ghcr.io/boettiger-lab/datasets:latest
+        image: ghcr.io/schmidtdse/hexbuild:latest
         imagePullPolicy: Always
         env:
         - name: AWS_ACCESS_KEY_ID
@@ -68,7 +75,7 @@ spec:
           # Must be `export`ed: tippecanoe is a child process and reads this from the
           # environment, not the shell. A plain assignment is invisible to it, so it
           # falls back to the raw (non-power-of-2) CPU count and crashes (issue #77).
-          export TIPPECANOE_MAX_THREADS=$(python3 -c "from cng_datasets.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+          export TIPPECANOE_MAX_THREADS=$(python3 -c "from hexbuild.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
 
           # Raise the soft open-file limit before tippecanoe (issue #154). It opens many
           # temp files (per-thread x per-tile shards); on high-core nodes os.cpu_count()
@@ -96,12 +103,3 @@ spec:
       - name: rclone-config
         secret:
           secretName: rclone-config
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: feature.node.kubernetes.io/pci-10de.present
-                operator: NotIn
-                values:
-                - 'true'

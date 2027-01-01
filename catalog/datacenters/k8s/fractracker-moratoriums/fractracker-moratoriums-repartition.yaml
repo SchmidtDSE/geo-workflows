@@ -1,3 +1,5 @@
+# DEVIATION from generated output (#1287): opportunistic priority, as NRP's usage policy needs
+# and a smaller repartition pod (12Gi measured enough)
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -9,6 +11,11 @@ spec:
   completions: 1
   parallelism: 1
   backoffLimit: 1
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
   ttlSecondsAfterFinished: 10800
   template:
     metadata:
@@ -16,9 +23,10 @@ spec:
         k8s-app: fractracker-moratoriums-repartition
     spec:
       restartPolicy: Never
+      priorityClassName: opportunistic
       containers:
       - name: repartition-task
-        image: ghcr.io/boettiger-lab/datasets:latest
+        image: ghcr.io/schmidtdse/hexbuild:latest
         imagePullPolicy: Always
         env:
         - name: AWS_ACCESS_KEY_ID
@@ -52,26 +60,17 @@ spec:
         - -c
         - |
           set -e
-          cng-datasets repartition --chunks-dir s3://public-datacenters/fractracker/moratoriums/chunks --output-dir s3://public-datacenters/fractracker/moratoriums/hex --source-parquet s3://public-datacenters/fractracker/moratoriums.parquet --cleanup --memory-limit 27GiB
+          hexbuild repartition --chunks-dir s3://public-datacenters/fractracker/moratoriums/chunks --output-dir s3://public-datacenters/fractracker/moratoriums/hex --source-parquet s3://public-datacenters/fractracker/moratoriums.parquet --cleanup --memory-limit 10GiB
         resources:
           requests:
             cpu: '4'
-            memory: 32Gi
+            memory: 12Gi
             ephemeral-storage: 50Gi
           limits:
             cpu: '4'
-            memory: 32Gi
+            memory: 12Gi
             ephemeral-storage: 50Gi
       volumes:
       - name: rclone-config
         secret:
           secretName: rclone-config
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: feature.node.kubernetes.io/pci-10de.present
-                operator: NotIn
-                values:
-                - 'true'
