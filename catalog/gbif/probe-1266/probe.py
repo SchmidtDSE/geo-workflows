@@ -69,6 +69,9 @@ class Sampler(threading.Thread):
                     except OSError:
                         pass
             self.disk = max(self.disk, n)
+            if time.time() - getattr(self, "last", 0) > 60:
+                self.last = time.time()
+                print(f"PROGRESS anon={self.anon / 2**30:.1f}GiB disk={n / 2**30:.1f}GiB", flush=True)
             time.sleep(2)
 
 
@@ -143,11 +146,13 @@ def split(out):
     con.execute("CREATE TABLE bmap (h1 UBIGINT, h2 UBIGINT, b INTEGER)")
     con.executemany("INSERT INTO bmap VALUES (?, ?, ?)", buckets)
     t_plan = time.time() - t
+    print(f"STEP plan done: {len(pairs)} pairs in {b + 1} buckets", flush=True)
     # Pass 1: stream the partition into bucket files, no sort.
     con.execute(f"""COPY (SELECT s.*, m.b AS _b FROM read_parquet('{src(P['h0'])}') s
         JOIN bmap m USING (h1, h2)) TO '{SCRATCH}/buckets'
         (FORMAT parquet, PARTITION_BY (_b), COMPRESSION zstd)""")
     t_pass1 = time.time() - t - t_plan
+    print(f"STEP pass1 done in {t_pass1:.0f}s", flush=True)
     # Pass 2: sort each bucket, append in key order into one file.
     # Each bucket file records its own nullability; append all of them under one nullable schema.
     writer, schema, rows, biggest = None, None, 0, 0
@@ -172,6 +177,7 @@ def split(out):
             writer.write_table(tb, row_group_size=1_000_000)
             rows += tb.num_rows
         os.remove(f)
+        print(f"STEP bucket {k} sorted and appended ({pf.metadata.num_rows} rows)", flush=True)
     writer.close()
     ok = con.execute(f"""SELECT COUNT(*) = COUNT(DISTINCT gbifid) FROM read_parquet('{out}/data_0.parquet')""").fetchone()[0]
     return {"buckets": b + 1, "pairs": len(pairs), "biggest_bucket_rows": biggest, "rows_out": rows,
