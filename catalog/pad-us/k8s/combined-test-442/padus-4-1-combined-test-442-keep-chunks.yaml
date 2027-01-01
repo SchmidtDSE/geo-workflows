@@ -1,0 +1,37 @@
+# HAND-ROLLED: copies the test's hex chunks within the bucket before the running repartition's
+# --cleanup removes them, so a second repartition at a low memory limit can read the same input
+# (SchmidtDSE/hexbuild#442). Server-side copy under padus-4-1/combined-test-442/, which nothing
+# publishes. Delete the prefix afterwards.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: padus-4-1-combined-test-442-keep-chunks
+  namespace: geo-workflows
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  activeDeadlineSeconds: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: copy
+        image: ghcr.io/schmidtdse/hexbuild:0.23.0
+        command:
+        - bash
+        - -c
+        - |
+          set -e
+          rclone copy nrp:public-padus/padus-4-1/combined-test-442/chunks nrp:public-padus/padus-4-1/combined-test-442/chunks-keep --transfers 16 --checkers 16 --stats 60s --stats-one-line
+          rclone size nrp:public-padus/padus-4-1/combined-test-442/chunks-keep
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        resources:
+          requests: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+          limits: {cpu: '1', memory: 1Gi, ephemeral-storage: 1Gi}
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
