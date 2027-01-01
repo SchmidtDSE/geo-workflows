@@ -1,3 +1,4 @@
+# DEVIATION from generated output (#1287): opportunistic priority, as NRP's usage policy needs
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -23,6 +24,7 @@ spec:
         k8s-app: fractracker-moratoriums-hex
     spec:
       restartPolicy: Never
+      priorityClassName: opportunistic
       containers:
       - name: hex-task
         image: ghcr.io/schmidtdse/hexbuild:latest
@@ -69,12 +71,3 @@ spec:
             cpu: '4'
             memory: 8Gi
             ephemeral-storage: 10Gi
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: feature.node.kubernetes.io/pci-10de.present
-                operator: NotIn
-                values:
-                - 'true'

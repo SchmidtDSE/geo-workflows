@@ -25,6 +25,11 @@ data:
       completions: 1
       parallelism: 1
       backoffLimit: 1
+      podFailurePolicy:
+        rules:
+        - action: Ignore
+          onPodConditions:
+          - type: DisruptionTarget
       ttlSecondsAfterFinished: 10800
       template:
         metadata:
@@ -32,6 +37,7 @@ data:
             k8s-app: fractracker-moratoriums-convert
         spec:
           restartPolicy: Never
+          priorityClassName: opportunistic
           containers:
           - name: convert-task
             image: ghcr.io/schmidtdse/hexbuild:latest
@@ -84,15 +90,6 @@ data:
           - name: rclone-config
             secret:
               secretName: rclone-config
-          affinity:
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                - matchExpressions:
-                  - key: feature.node.kubernetes.io/pci-10de.present
-                    operator: NotIn
-                    values:
-                    - 'true'
   fractracker-moratoriums-hex.yaml: |
     apiVersion: batch/v1
     kind: Job
@@ -119,6 +116,7 @@ data:
             k8s-app: fractracker-moratoriums-hex
         spec:
           restartPolicy: Never
+          priorityClassName: opportunistic
           containers:
           - name: hex-task
             image: ghcr.io/schmidtdse/hexbuild:latest
@@ -165,15 +163,6 @@ data:
                 cpu: '4'
                 memory: 8Gi
                 ephemeral-storage: 10Gi
-          affinity:
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                - matchExpressions:
-                  - key: feature.node.kubernetes.io/pci-10de.present
-                    operator: NotIn
-                    values:
-                    - 'true'
   fractracker-moratoriums-plan.yaml: |
     apiVersion: batch/v1
     kind: Job
@@ -186,6 +175,11 @@ data:
       completions: 1
       parallelism: 1
       backoffLimit: 1
+      podFailurePolicy:
+        rules:
+        - action: Ignore
+          onPodConditions:
+          - type: DisruptionTarget
       ttlSecondsAfterFinished: 10800
       template:
         metadata:
@@ -193,6 +187,7 @@ data:
             k8s-app: fractracker-moratoriums-plan
         spec:
           restartPolicy: Never
+          priorityClassName: opportunistic
           containers:
           - name: plan-task
             image: ghcr.io/schmidtdse/hexbuild:latest
@@ -232,15 +227,6 @@ data:
               limits:
                 cpu: '2'
                 memory: 8Gi
-          affinity:
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                - matchExpressions:
-                  - key: feature.node.kubernetes.io/pci-10de.present
-                    operator: NotIn
-                    values:
-                    - 'true'
   fractracker-moratoriums-pmtiles.yaml: |
     apiVersion: batch/v1
     kind: Job
@@ -253,6 +239,11 @@ data:
       completions: 1
       parallelism: 1
       backoffLimit: 1
+      podFailurePolicy:
+        rules:
+        - action: Ignore
+          onPodConditions:
+          - type: DisruptionTarget
       ttlSecondsAfterFinished: 10800
       template:
         metadata:
@@ -260,6 +251,7 @@ data:
             k8s-app: fractracker-moratoriums-pmtiles
         spec:
           restartPolicy: Never
+          priorityClassName: opportunistic
           containers:
           - name: pmtiles-task
             image: ghcr.io/schmidtdse/hexbuild:latest
@@ -336,15 +328,6 @@ data:
           - name: rclone-config
             secret:
               secretName: rclone-config
-          affinity:
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                - matchExpressions:
-                  - key: feature.node.kubernetes.io/pci-10de.present
-                    operator: NotIn
-                    values:
-                    - 'true'
   fractracker-moratoriums-repartition.yaml: |
     apiVersion: batch/v1
     kind: Job
@@ -357,6 +340,11 @@ data:
       completions: 1
       parallelism: 1
       backoffLimit: 1
+      podFailurePolicy:
+        rules:
+        - action: Ignore
+          onPodConditions:
+          - type: DisruptionTarget
       ttlSecondsAfterFinished: 10800
       template:
         metadata:
@@ -364,6 +352,7 @@ data:
             k8s-app: fractracker-moratoriums-repartition
         spec:
           restartPolicy: Never
+          priorityClassName: opportunistic
           containers:
           - name: repartition-task
             image: ghcr.io/schmidtdse/hexbuild:latest
@@ -400,29 +389,20 @@ data:
             - -c
             - |
               set -e
-              hexbuild repartition --chunks-dir s3://public-datacenters/fractracker/moratoriums/chunks --output-dir s3://public-datacenters/fractracker/moratoriums/hex --source-parquet s3://public-datacenters/fractracker/moratoriums.parquet --cleanup --memory-limit 27GiB
+              hexbuild repartition --chunks-dir s3://public-datacenters/fractracker/moratoriums/chunks --output-dir s3://public-datacenters/fractracker/moratoriums/hex --source-parquet s3://public-datacenters/fractracker/moratoriums.parquet --cleanup --memory-limit 10GiB
             resources:
               requests:
                 cpu: '4'
-                memory: 32Gi
+                memory: 12Gi
                 ephemeral-storage: 50Gi
               limits:
                 cpu: '4'
-                memory: 32Gi
+                memory: 12Gi
                 ephemeral-storage: 50Gi
           volumes:
           - name: rclone-config
             secret:
               secretName: rclone-config
-          affinity:
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                - matchExpressions:
-                  - key: feature.node.kubernetes.io/pci-10de.present
-                    operator: NotIn
-                    values:
-                    - 'true'
   fractracker-moratoriums-setup-bucket.yaml: |
     apiVersion: batch/v1
     kind: Job
