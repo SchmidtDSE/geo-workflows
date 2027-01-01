@@ -11,6 +11,8 @@ local disk, row counts and the probe's own parameters. Modes:
            h0-partitioned, as process_gbif_h3.py does, to local disk.
 - single:  dedup by gbifid and sort by h1..h5 one published h0 partition in ONE query, as
            consolidate_h0_partitions.py does, under DuckDB's memory_limit with a local spill dir.
+- stage1s: stage1, then each h0 file sorted by (h1, h2) in small row groups; reports the sort's
+           cost and, for the densest h0, how much of it each split bucket reads after pruning.
 - pass1:   split's first pass alone: plan, then write the partition into local bucket files.
 - bucket:  dedup and sort one bucket (`bucket`: its number) alone, reading only its rows.
 - split:   the same result in bounded steps (#695): one streaming pass writes the partition into
@@ -217,6 +219,66 @@ def split(out):
             "dedup_ok": ok, "s_plan": round(t_plan), "s_pass1": round(t_pass1)}
 
 
+def stage1s(out):
+    """Stage 1 as today, then sort each h0 file by (h1, h2) with small row groups.
+
+    Reports the time the sort adds, and for the densest h0 the share of its bytes that each
+    bucket of the split would read, judged as DuckDB prunes: by each row group's h1 min/max.
+    """
+    import boto3
+    from botocore import UNSIGNED
+    from botocore.config import Config
+    s3 = boto3.client("s3", region_name="us-east-1", config=Config(signature_version=UNSIGNED))
+    prefix = f"occurrence/{P['snapshot']}/occurrence.parquet/"
+    files = sorted(f"s3://gbif-open-data-us-east-1/{o['Key']}"
+                   for pg in s3.get_paginator("list_objects_v2").paginate(
+                       Bucket="gbif-open-data-us-east-1", Prefix=prefix)
+                   for o in pg.get("Contents", []) if not o["Key"].endswith("/"))
+    chunk = files[P["offset"]:P["offset"] + P["files"]]
+    con = connect(f"{SCRATCH}/tmp")
+    con.execute("INSTALL h3 FROM community; LOAD h3")
+    cols = ",\n".join(f"h3_cell_to_parent(h3_latlng_to_cell(decimallatitude, decimallongitude, 10), {r}) AS h{r}"
+                      for r in range(10))
+    t = time.time()
+    con.execute(f"""COPY (SELECT *, {cols},
+            h3_latlng_to_cell(decimallatitude, decimallongitude, 10) AS h10
+        FROM read_parquet({chunk})
+        WHERE decimallatitude BETWEEN -90 AND 90 AND decimallongitude BETWEEN -180 AND 180)
+        TO '{SCRATCH}/raw' (FORMAT parquet, PARTITION_BY (h0), COMPRESSION zstd)""")
+    t_index = time.time() - t
+    rgs = [int(x) for x in P.get("row_group_sizes", [20000])]
+    dense = str(P["h0"])
+    t = time.time()
+    for d in sorted(os.listdir(f"{SCRATCH}/raw")):
+        h0 = d.split("=", 1)[1]
+        for r in (rgs if h0 == dense else rgs[:1]):
+            os.makedirs(f"{out}/r{r}/{d}", exist_ok=True)
+            con.execute(f"""COPY (SELECT * FROM read_parquet('{SCRATCH}/raw/{d}/*.parquet') ORDER BY h1, h2)
+                TO '{out}/r{r}/{d}/part.parquet' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE {r})""")
+    t_sort = time.time() - t
+    rows = con.execute(f"SELECT COUNT(*) FROM read_parquet('{SCRATCH}/raw/*/*.parquet')").fetchone()[0]
+    # Bucket boundaries of the dense h0, from the published partition.
+    npairs, b = plan(con, int(P.get("bucket_rows", 50_000_000)))
+    bounds = con.execute("SELECT b, MIN(h1), MAX(h1) FROM bmap GROUP BY b ORDER BY b").fetchall()
+    amp = {}
+    for r in rgs:
+        f = f"{out}/r{r}/h0={dense}/part.parquet"
+        if not os.path.exists(f):
+            continue
+        meta = con.execute(f"""SELECT row_group_id, MAX(row_group_num_rows) n,
+                SUM(total_compressed_size) bytes,
+                MAX(CASE WHEN path_in_schema = 'h1' THEN stats_min END)::UBIGINT lo,
+                MAX(CASE WHEN path_in_schema = 'h1' THEN stats_max END)::UBIGINT hi
+            FROM parquet_metadata('{f}') GROUP BY 1""").fetchall()
+        total = sum(m[2] for m in meta)
+        read = [sum(m[2] for m in meta if m[3] <= hi and m[4] >= lo) / total for _, lo, hi in bounds]
+        amp[r] = {"row_groups": len(meta), "rows": sum(m[1] for m in meta), "mb": round(total / 1e6, 1),
+                  "sum_share_read": round(sum(read), 2), "max_share_read": round(max(read), 2)}
+    return {"source_files": len(files), "files_read": len(chunk), "rows_out": rows,
+            "h0_files": len(os.listdir(f"{SCRATCH}/raw")), "s_index": round(t_index),
+            "s_sort": round(t_sort), "buckets": b + 1, "dense_h0": amp}
+
+
 def main():
     out = f"{SCRATCH}/out"
     os.makedirs(out, exist_ok=True)
@@ -225,7 +287,7 @@ def main():
     t = time.time()
     res, err = {}, None
     try:
-        res = {"stage1": stage1, "single": single, "split": split, "pass1": pass1, "bucket": bucket}[P["mode"]](out)
+        res = {"stage1": stage1, "single": single, "split": split, "pass1": pass1, "bucket": bucket, "stage1s": stage1s}[P["mode"]](out)
     except Exception as e:  # noqa: BLE001 — a probe that fails is a result too
         err = f"{type(e).__name__}: {e}"[:500]
     s.stop = True
