@@ -19,7 +19,7 @@ jobs:
         set -eo pipefail
         PUB=rustfs:public-armada/cboettig/wdpa-dec-2026
         rclone lsl $PUB/
-        rclone delete $PUB/ --include "overview.pmtiles*"
+        rclone delete $PUB/ --include "overview.pmtiles*" --include "overview-{densest,junestyle,smallest,smallest1m}.pmtiles"
         [ -z "$(rclone lsf -R --files-only $PUB/)" ] && echo EMPTY
       resources:
         requests: {cpu: "1", memory: 1Gi, ephemeral-storage: 1Gi}
