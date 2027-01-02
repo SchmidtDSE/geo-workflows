@@ -1,0 +1,49 @@
+# HAND-ROLLED: the reduce step of ../pop-by-country-1010 on the December 2026 staging file (#542);
+# hexbuild has no step for it. Order: prep, run, reduce. WD-OECM stays the May 2026 edition.
+# Second run, with the cell-rule fix; results go to pop/results-v2 (the first run's are in pop/results).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-dec-2026-pop-reduce-v2
+  namespace: geo-workflows
+  labels: {k8s-app: wdpa-dec-2026-pop-reduce-v2}
+spec:
+  backoffLimit: 1
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: wdpa-dec-2026-pop-reduce-v2}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 5400
+      priorityClassName: opportunistic
+      containers:
+      - name: prep
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0@sha256:c46e43b91b5948ef26ba2584ce289daf4c0ffabc478cea3659030d4f09eae974
+        imagePullPolicy: IfNotPresent
+        resources:
+          requests: {cpu: '4', memory: 16Gi, ephemeral-storage: 40Gi}
+          limits:   {cpu: '4', memory: 16Gi, ephemeral-storage: 40Gi}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          curl -fsSL --retry 5 -o /tmp/pop_by_country.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/b779179b82f640f8019d9ac9882794fa8e9159a8/catalog/wdpa/k8s/pop-by-country-1010/pop_by_country.py
+          R="--retries 10 --low-level-retries 20"
+          mkdir -p /work/out/.tmp
+          rclone copy nrp:public-wdpa/wdpa/staging-2026-12/pop/results-v2 /work/results $R --transfers 32
+          rclone copyto nrp:public-wdpa/wdpa/staging-2026-12/pop/tiles.txt /work/tiles.txt $R
+          rclone copy nrp:public-overturemaps/countries.parquet /work/ $R
+          python /tmp/pop_by_country.py reduce /work/results /work/countries.parquet /work/tiles.txt /work/out/people-in-protected-areas-by-country.parquet
+          rclone copyto /work/out/people-in-protected-areas-by-country.parquet nrp:public-wdpa/wdpa/staging-2026-12/pop/v2/people-in-protected-areas-by-country.parquet $R
+          echo Done.
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        - {name: work, mountPath: /work}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
+      - {name: work, emptyDir: {sizeLimit: 40Gi}}

@@ -45,7 +45,7 @@ spec:
           rclone copyto $B/README.md live/bucket-README.md $R
           rclone copyto $T/wdpa.checksums.json checksums.json $R
           # As pop-by-country-1010/pop-publish.yaml: country_name, so it never collides with WDPA's NAME.
-          rclone copyto $T/pop/people-in-protected-areas-by-country.parquet raw-people.parquet $R
+          rclone copyto $T/pop/v2/people-in-protected-areas-by-country.parquet raw-people.parquet $R
           python3 -c "import duckdb; duckdb.connect().execute(\"COPY (SELECT * RENAME (name AS country_name) FROM read_parquet('raw-people.parquet') ORDER BY country = 'WORLD' DESC, total DESC) TO 'people.parquet' (FORMAT PARQUET, COMPRESSION ZSTD)\")"
           rclone copyto $T/wdpa.parquet wdpa.parquet $R
           # vector-thumbnail runs out of memory on the full polygons, even at 16Gi. Simplified to 0.05 degrees
