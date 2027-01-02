@@ -1,0 +1,106 @@
+# HAND-ROLLED: wdpa-staging-2026-12-wdpa-pmtiles-merge.yaml at default priority (#542). Its opportunistic pods
+# were preempted three times, and it has no rule to leave preemption out of its retries. Requests are
+# sized to the longest attempt (2027-01-02, Prometheus). The parts stay until the merged file is checked.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-dec-2026-pmtiles-merge-r2
+  namespace: geo-workflows
+  labels:
+    k8s-app: wdpa-dec-2026-pmtiles-merge-r2
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        k8s-app: wdpa-dec-2026-pmtiles-merge-r2
+      annotations:
+        geo-workflows/measured-use: cpu=2.5 mem=3.0Gi
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: pmtiles-merge
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: TMPDIR
+          value: /tmp
+        - name: BUCKET
+          value: public-wdpa
+        - name: DATASET
+          value: wdpa
+        - name: DUCKDB_MEMORY_LIMIT
+          value: 13GiB
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -eo pipefail
+          mkdir -p /tmp/parts
+          rclone copy nrp:public-wdpa/wdpa/staging-2026-12/wdpa/pmtiles-parts/ /tmp/parts/
+          # Every index must have left its tiles or an .empty marker, and the overview
+          # must be there; a merge of what happens to be present would publish a map
+          # with holes (#83).
+          # Only indexes 0..15 are joined, so leftovers of an earlier run cut
+          # into a different number of parts cannot slip in.
+          MISSING=0
+          PARTS=""
+          for i in $(seq 0 15); do
+            P=/tmp/parts/part-$(printf %05d $i)
+            if [ -f $P.pmtiles ]; then PARTS="$PARTS $P.pmtiles"
+            elif [ ! -f $P.empty ]; then echo "✗ missing part $i"; MISSING=$((MISSING + 1)); fi
+          done
+          if [ ! -f /tmp/parts/overview.pmtiles ]; then echo "✗ missing overview"; MISSING=$((MISSING + 1)); fi
+          if [ "$MISSING" -gt 0 ]; then echo "✗ $MISSING of 17 PMTiles inputs missing; not merging."; exit 1; fi
+          # -pk keeps a merged tile over 500 KB. Without it tile-join drops the tile,
+          # features and all, and still exits 0 (#83).
+          tile-join -pk --force -o /tmp/$DATASET.pmtiles /tmp/parts/overview.pmtiles $PARTS
+          hexbuild pmtiles-check /tmp/$DATASET.pmtiles
+
+          rclone copy /tmp/$DATASET.pmtiles nrp:public-wdpa/wdpa/staging-2026-12/
+          echo MERGED
+        resources:
+          requests:
+            cpu: '3'
+            memory: 5Gi
+            ephemeral-storage: 50Gi
+          limits:
+            cpu: '3'
+            memory: 6Gi
+            ephemeral-storage: 50Gi
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
