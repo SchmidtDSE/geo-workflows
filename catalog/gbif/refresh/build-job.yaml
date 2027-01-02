@@ -47,6 +47,8 @@ spec:
         - {name: UNITS, value: "__UNITS__"}
         - {name: LIMIT_FILES, value: "__LIMIT_FILES__"}
         - {name: MIN_SPECIES_OVERLAP, value: "__MIN_OVERLAP__"}
+        - {name: BUCKET_ROWS, value: "__BUCKET_ROWS__"}
+        - {name: POD_ROWS, value: "__POD_ROWS__"}
         - {name: MEM, value: __MEM__}
         - {name: THREADS, value: "__CPU__"}
         - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}

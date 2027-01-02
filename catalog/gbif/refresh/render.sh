@@ -2,6 +2,7 @@
 # Print one GBIF refresh build Job (#1266), from build-job.yaml or a registry sidecar template.
 #   render.sh <step> <release> <snapshot> <repo_src> [completions] [limit_files]
 # step: index | plan | sort | append | finish | publishers | obis-datasets.
+# Env UNITS, BUCKET_ROWS and POD_ROWS override the defaults (200, 25M, 50M), for test builds.
 # sort and append take their completions from the plan (pods= and h0s= in its termination message).
 # Sizes are measured (#695, SchmidtDSE/hexbuild#442): DuckDB held to 10GiB in a 12Gi pod sorts a
 # 29M-row bucket in about 8 min with 20 GiB of spill, and a 90M-row range in 5 min with 35 GiB.
@@ -25,6 +26,7 @@ par=$(( v[0] < v[1] ? v[0] : v[1] ))
 overlap=0.9; [ "$limit" = 0 ] || overlap=0  # a test build of a few files shares few keys
 sed -e "s#__REPO_SRC__#$repo#g" -e "s/__RELEASE__/$release/g" -e "s/__SNAPSHOT__/$snapshot/g" \
     -e "s/__STEP__/$step/g" -e "s/__UNITS__/$units/g" -e "s/__LIMIT_FILES__/$limit/g" -e "s/__MIN_OVERLAP__/$overlap/g" \
+    -e "s/__BUCKET_ROWS__/${BUCKET_ROWS:-25000000}/g" -e "s/__POD_ROWS__/${POD_ROWS:-50000000}/g" \
     -e "s/__COMPLETIONS__/${v[0]}/g" -e "s/__PARALLELISM__/$par/g" -e "s/__CPU__/${v[2]}/g" \
     -e "s/__MEMORY__/${v[3]}/g" -e "s/__MEM__/${v[4]}/g" -e "s/__DISK__/${v[5]}/g" \
     -e "s/__DEADLINE__/${v[6]}/g" -e "s/__MAX_FAILED__/${v[7]}/g" "$here/build-job.yaml"
