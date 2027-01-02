@@ -3,7 +3,8 @@
 
   set_edition.py LIVE_DIR OUT_DIR PEOPLE_PARQUET CHECKSUMS_JSON
 
-LIVE_DIR holds collection.json, README.md, wdpa.json and wdpa-iucn-cat.json as published.
+LIVE_DIR holds collection.json, README.md, wdpa.json and wdpa-iucn-cat.json as published, the bucket's
+README as bucket-README.md, and the new thumbnail.png.
 Every text edit must match exactly once, so a changed live file stops the job instead of leaving
 June's figures in place. Counts were measured on the staged December files (2027-01-01 and 02);
 the people figures are read from the staged table, sizes and checksums from hexbuild's file.
@@ -145,6 +146,32 @@ r = sub(r, [
     ("Protected Areas (WDPA), June 2026*, Cambridge, UK.", "Protected Areas (WDPA), December 2026*, Cambridge, UK, accessed 2027-01-01."),
 ], "README")
 (out / "README.md").write_text(r)
+
+# The bucket README still described the hex builds that were replaced in November 2026.
+b = (live / "bucket-README.md").read_text()
+i, j = b.index("The two hex layers are at different resolutions."), b.index("## Per-collection details")
+b = b[:i] + """Both hex layers are indexed at H3 resolution 9, with `cover_frac` giving the share of each cell inside
+the parcel. Take the largest `cover_frac` per cell over both layers, so that overlapping sites count
+once, and weight it by the cell's area.
+
+```sql
+-- combined PA + OECM area (km²), proposed protected areas left out
+WITH cell AS (
+  SELECT h9, cover_frac FROM read_parquet('https://s3-west.nrp-nautilus.io/public-wdpa/wdpa/hex/h0=*/data_0.parquet')
+  WHERE STATUS <> 'Proposed'
+  UNION ALL
+  SELECT h9, cover_frac FROM read_parquet('https://s3-west.nrp-nautilus.io/public-wdpa/wdoecm-may-2026/hex/h0=*/data_0.parquet')
+),
+best AS (SELECT h9, MAX(cover_frac) AS f FROM cell GROUP BY h9)
+SELECT SUM(f * h3_cell_area(h9, 'km^2')) AS pa_plus_oecm_km2 FROM best;
+```
+
+WDPA is the December 2026 edition and WD-OECM the May 2026 one, so a combined figure mixes the two.
+
+""" + b[j:]
+b = b.replace("stac-collection.json", "collection.json")
+(out / "bucket-README.md").write_text(b)
+local(A["thumbnail"], live / "thumbnail.png")
 text = json.dumps(c, indent=2, ensure_ascii=False)
 (out / "collection.json").write_text(text)
 for name, t in (("collection", text), ("README", r)):
