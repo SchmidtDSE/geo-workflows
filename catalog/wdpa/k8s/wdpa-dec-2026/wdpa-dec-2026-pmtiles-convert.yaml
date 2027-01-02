@@ -1,0 +1,91 @@
+# HAND-ROLLED: second half of the tile merge (#542), after wdpa-dec-2026-pmtiles-join.yaml. Converts the
+# joined MBTiles to PMTiles with go-pmtiles (pinned release). Nearly single-threaded, so 1 CPU.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-dec-2026-pmtiles-convert
+  namespace: geo-workflows
+  labels:
+    k8s-app: wdpa-dec-2026-pmtiles-convert
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        k8s-app: wdpa-dec-2026-pmtiles-convert
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: pmtiles-convert
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: TMPDIR
+          value: /tmp
+        - name: BUCKET
+          value: public-wdpa
+        - name: DATASET
+          value: wdpa
+        - name: DUCKDB_MEMORY_LIMIT
+          value: 13GiB
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -eo pipefail
+          cd /tmp
+          curl -fsSL --retry 5 -o go-pmtiles.tgz https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz
+          echo "3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f  go-pmtiles.tgz" | sha256sum -c
+          mkdir -p bin && tar xzf go-pmtiles.tgz -C bin pmtiles
+          rclone copy nrp:public-wdpa/wdpa/staging-2026-12/merge/$DATASET.mbtiles /tmp/
+          bin/pmtiles convert $DATASET.mbtiles $DATASET.pmtiles --tmpdir=/tmp
+          bin/pmtiles verify $DATASET.pmtiles
+          bin/pmtiles show $DATASET.pmtiles
+          hexbuild pmtiles-check /tmp/$DATASET.pmtiles
+          rclone copy /tmp/$DATASET.pmtiles nrp:public-wdpa/wdpa/staging-2026-12/
+          echo CONVERTED
+        resources:
+          requests:
+            cpu: '1'
+            memory: 2Gi
+            ephemeral-storage: 50Gi
+          limits:
+            cpu: '1'
+            memory: 2Gi
+            ephemeral-storage: 50Gi
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
