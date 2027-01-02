@@ -48,7 +48,8 @@ fi
 wait_job() {  # wait_job <job> <timeout seconds>
   local job=$1 timeout=$2 waited=0 state
   while :; do
-    state=$(kubectl get job "$job" -n $NS -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
+    state=$(kubectl get job "$job" -n $NS -o jsonpath='{.status.conditions[?(@.status=="True")].type}') \
+      || state=unknown  # a transient API error: look again next minute
     case " $state " in
       *" Complete "*) echo "✓ $job complete"; return 0 ;;
       *" Failed "*) echo "✗ $job failed; inspect with: kubectl -n $NS get pods -l job-name=$job"; exit 1 ;;
@@ -69,8 +70,12 @@ room() {  # room <pods>: keep the namespace at or under 200 pods with ours added
 start() {  # start <step> [completions]: create the step's Job unless it is running or complete.
   # A driver that was evicted and retried adopts the Jobs it already started. Only a failed Job
   # is replaced, and the new one's pods skip every output the failed one wrote.
-  local job=gbif-$RELEASE-$1 st=missing
-  if kubectl get job "$job" -n $NS >/dev/null 2>&1; then
+  local job=gbif-$RELEASE-$1 st=missing found i
+  for i in 1 2 3 4 5; do  # --ignore-not-found: empty when missing, an error only on API trouble
+    found=$(kubectl get job "$job" -n $NS --ignore-not-found -o name) && break
+    [ "$i" = 5 ] && exit 1; sleep 30
+  done
+  if [ -n "$found" ]; then
     st=$(kubectl get job "$job" -n $NS -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
   fi
   case " $st " in
