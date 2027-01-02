@@ -26,7 +26,7 @@ spec:
         image: ghcr.io/schmidtdse/hexbuild:0.24.0@sha256:c46e43b91b5948ef26ba2584ce289daf4c0ffabc478cea3659030d4f09eae974
         imagePullPolicy: IfNotPresent
         env:
-        - {name: SHA, value: 672736c057c15ebfb1074705e228972cf26ad7bc}
+        - {name: SHA, value: e47e0eaa1bd2f1e3231c035772936b2ae72eacbe}
         volumeMounts:
         - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
         command:
