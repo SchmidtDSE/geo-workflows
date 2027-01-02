@@ -217,8 +217,11 @@ def paper_cells(U_big, sub_bbox):
     # Um is a dissolved union, so its polygon parts do not overlap and a cell's covered area is
     # the sum over the parts that touch it. Indexing the parts keeps each cell's work local
     # (clipping the whole union per cell took 52 minutes on one dense 2-degree subtile).
-    parts = shapely.get_parts(Um)
+    # make_valid can return a GeometryCollection of a MultiPolygon and stray lines, so unpack twice:
+    # one level dropped every polygon of such a subtile and counted nobody (#542).
+    parts = shapely.get_parts(shapely.get_parts(Um))
     parts = parts[np.isin(shapely.get_type_id(parts), [3])]
+    assert abs(shapely.area(parts).sum() - Um.area) <= 1e-6 * max(Um.area, 1), "polygon parts lost"
     ptree = shapely.STRtree(parts)
 
     def cell_area(k):
