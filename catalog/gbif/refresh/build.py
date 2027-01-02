@@ -310,8 +310,26 @@ def append():
 
 
 # ---------------------------------------------------------------- finish
+def purge_build():
+    """Remove _build/ after a clean build. Best effort: a leftover scratch prefix is reported, not fatal."""
+    r = subprocess.run(["rclone", "purge", f"nrp:{BUCKET}/{RELEASE}/_build"], capture_output=True, text=True)
+    left = subprocess.run(["rclone", "lsf", "-R", "--files-only", f"nrp:{BUCKET}/{RELEASE}/_build"],
+                          capture_output=True, text=True).stdout.split()
+    log(f"purge _build: exit {r.returncode}, {len(left)} files left {r.stderr.strip()[:300]}")
+
+
 def finish():
     import urllib.request
+    status_url = f"{BASE}/build-status.json"
+    if exists(status_url):
+        # A retry after the checks already passed (e.g. preempted while purging): finish the cleanup only.
+        with s3fs().open_input_stream(status_url.removeprefix("s3://")) as f:
+            status = json.load(f)
+        if status.get("state") == "validated":
+            log("build already validated; finishing cleanup")
+            purge_build()
+            terminate(f"state=validated rows={status['checks']['rows_published']} species={status['checks']['species']}")
+            return
     con = connect()
     checks, fail = {}, []
     units = con.execute(f"SELECT COUNT(*), SUM(files), SUM(rows_in), SUM(rows_out) FROM read_parquet('{B}/units/*.parquet')").fetchone()
@@ -364,13 +382,13 @@ def finish():
     local = f"{SCRATCH}/build-status.json"
     with open(local, "w") as f:
         json.dump(status, f, indent=2, default=int)
-    upload(local, f"{BASE}/build-status.json")
+    upload(local, status_url)
     log(json.dumps(status, indent=2, default=int))
     if fail:
         terminate("state=failed")
         sys.exit(1)
     # Scratch goes only after a clean build; a failed one stays for diagnosis.
-    subprocess.run(["rclone", "purge", f"nrp:{BUCKET}/{RELEASE}/_build"], check=True)
+    purge_build()
     terminate(f"state=validated rows={published} species={n_spp}")
 
 
