@@ -93,7 +93,15 @@ def s3fs():
                            endpoint_override=ENDPOINT, scheme="http", region="us-east-1")
 
 
+def exists(url):
+    """Whether one S3 object exists. (DuckDB's glob() returns a path without wildcards as given,
+    whether or not it exists, so it cannot answer this.)"""
+    from pyarrow import fs
+    return s3fs().get_file_info(url.removeprefix("s3://")).type != fs.FileType.NotFound
+
+
 def globbed(con, pattern):
+    """Objects matching a pattern with a wildcard."""
     return [r[0] for r in con.execute(f"SELECT file FROM glob('{pattern}') ORDER BY file").fetchall()]
 
 
@@ -131,7 +139,7 @@ def units_of(files, n):
 def index():
     marker = f"{B}/units/u{INDEX:04d}.parquet"
     con = connect()
-    if globbed(con, marker):
+    if exists(marker):
         log(f"unit {INDEX} already indexed; nothing to do")
         return
     files = source_files()
@@ -234,7 +242,7 @@ def sort():
     log(f"pod {INDEX}: {len(rows)} buckets")
     for bucket, h0, seq, lo, hi in rows:
         part = f"{B}/sorted/h0={h0}/part_{seq:05d}.parquet"
-        if globbed(con, part):
+        if exists(part):
             log(f"bucket {bucket} (h0={h0} part {seq}) already sorted")
             continue
         t = time.time()
@@ -274,7 +282,7 @@ def append():
     h0 = h0s[INDEX]
     seqs = [r[0] for r in con.execute(f"SELECT seq FROM '{B}/plan/buckets.parquet' WHERE h0 = {h0} ORDER BY seq").fetchall()]
     parts = [f"{B}/sorted/h0={h0}/part_{s:05d}.parquet" for s in seqs]
-    missing = [p for p in parts if not globbed(con, p)]
+    missing = [p for p in parts if not exists(p)]
     if missing:
         sys.exit(f"h0={h0}: {len(missing)} of {len(parts)} sorted parts missing, e.g. {missing[0]}")
     fs = s3fs()
