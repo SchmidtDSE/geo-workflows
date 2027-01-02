@@ -1,0 +1,67 @@
+# HAND-ROLLED: GBIF refresh build step (#1266). The generator has no GBIF occurrence recipe: this
+# is a point build with dedup by gbifid, not a vector or raster hex workflow. render.sh fills the
+# __PLACEHOLDERS__ for one step of one release; build.py (fetched at __REPO_SRC__) does the work.
+#
+# Every pod is short (minutes) and holds DuckDB to MEM, spilling to local disk, so all of them run
+# at opportunistic priority. A preempted pod is retried without using up its retries, and repeats
+# nothing it already wrote (build.py skips finished outputs).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gbif-__RELEASE__-__STEP__
+  namespace: geo-workflows
+  labels: {k8s-app: gbif-refresh, gbif-release: "__RELEASE__", gbif-step: __STEP__}
+spec:
+  completionMode: Indexed
+  completions: __COMPLETIONS__
+  parallelism: __PARALLELISM__
+  backoffLimitPerIndex: 3
+  maxFailedIndexes: __MAX_FAILED__
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  activeDeadlineSeconds: __DEADLINE__
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata:
+      labels: {k8s-app: gbif-refresh, gbif-release: "__RELEASE__", gbif-step: __STEP__}
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      containers:
+      - name: build
+        image: ghcr.io/schmidtdse/hexbuild:0.24.2
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/build.py "__REPO_SRC__/catalog/gbif/refresh/build.py"
+          exec python3 /tmp/build.py
+        env:
+        - {name: MODE, value: __STEP__}
+        - {name: RELEASE, value: "__RELEASE__"}
+        - {name: SNAPSHOT, value: "__SNAPSHOT__"}
+        - {name: UNITS, value: "__UNITS__"}
+        - {name: LIMIT_FILES, value: "__LIMIT_FILES__"}
+        - {name: MIN_SPECIES_OVERLAP, value: "__MIN_OVERLAP__"}
+        - {name: MEM, value: __MEM__}
+        - {name: THREADS, value: "__CPU__"}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        resources:
+          requests: {cpu: "__CPU__", memory: __MEMORY__, ephemeral-storage: __DISK__}
+          limits: {cpu: "__CPU__", memory: __MEMORY__, ephemeral-storage: __DISK__}
+        volumeMounts:
+        - {name: scratch, mountPath: /scratch}
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+      volumes:
+      - name: scratch
+        emptyDir: {sizeLimit: __DISK__}
+      - name: rclone-config
+        secret: {secretName: rclone-config}
