@@ -56,7 +56,7 @@ spec:
               curl -fsSL --retry 5 --retry-all-errors "$REPO_SRC/catalog/gbif/refresh/refresh.sh" -o /tmp/refresh.sh
               exec bash /tmp/refresh.sh
             env:
-            - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/a7f5d544a782d0ac90f7f36dd64ca79e993ee333"}
+            - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/8e3f63fa3600044827e1ccb3e5107cac04a9054d"}
             resources:
               requests: {cpu: 100m, memory: 256Mi, ephemeral-storage: 100Mi}
               limits: {cpu: 100m, memory: 256Mi, ephemeral-storage: 1Gi}

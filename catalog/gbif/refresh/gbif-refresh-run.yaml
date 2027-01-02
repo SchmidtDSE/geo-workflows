@@ -1,12 +1,12 @@
 # HAND-ROLLED: one run of the gbif-refresh CronJob's driver, by hand (#1266). Same pod as the
 # CronJob's jobTemplate (gbif-refresh-cronjob.yaml); keep the two in step. Agents cannot use
 # `kubectl create job --from=cronjob/...` (the usage-policy guard needs a manifest it can check).
-# Give each run its own name, e.g. gbif-refresh-2027-01, and apply:
+# Give each run its own name, e.g. gbif-refresh-2027-01 (then -r2 for a rerun), and apply:
 #   kubectl apply -n geo-workflows -f catalog/gbif/refresh/gbif-refresh-run.yaml
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: gbif-refresh-2027-01
+  name: gbif-refresh-2027-01-r2
   namespace: geo-workflows
   labels: {k8s-app: gbif-refresh}
 spec:
@@ -29,7 +29,7 @@ spec:
           curl -fsSL --retry 5 --retry-all-errors "$REPO_SRC/catalog/gbif/refresh/refresh.sh" -o /tmp/refresh.sh
           exec bash /tmp/refresh.sh
         env:
-        - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/a7f5d544a782d0ac90f7f36dd64ca79e993ee333"}
+        - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/8e3f63fa3600044827e1ccb3e5107cac04a9054d"}
         resources:
           requests: {cpu: 100m, memory: 256Mi, ephemeral-storage: 100Mi}
           limits: {cpu: 100m, memory: 256Mi, ephemeral-storage: 1Gi}
