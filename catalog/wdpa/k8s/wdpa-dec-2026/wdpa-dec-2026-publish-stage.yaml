@@ -4,9 +4,9 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: wdpa-dec-2026-publish-stage
+  name: wdpa-dec-2026-publish-stage-r2
   namespace: geo-workflows
-  labels: {k8s-app: wdpa-dec-2026-publish-stage}
+  labels: {k8s-app: wdpa-dec-2026-publish-stage-r2}
 spec:
   backoffLimit: 2
   podFailurePolicy:
@@ -15,7 +15,7 @@ spec:
       onPodConditions: [{type: DisruptionTarget}]
   ttlSecondsAfterFinished: 86400
   template:
-    metadata: {labels: {k8s-app: wdpa-dec-2026-publish-stage}}
+    metadata: {labels: {k8s-app: wdpa-dec-2026-publish-stage-r2}}
     spec:
       restartPolicy: Never
       activeDeadlineSeconds: 3600
@@ -49,13 +49,17 @@ spec:
           python3 -c "import duckdb; duckdb.connect().execute(\"COPY (SELECT * RENAME (name AS country_name) FROM read_parquet('raw-people.parquet') ORDER BY country = 'WORLD' DESC, total DESC) TO 'people.parquet' (FORMAT PARQUET, COMPRESSION ZSTD)\")"
           rclone copyto $T/wdpa.parquet wdpa.parquet $R
           # vector-thumbnail runs out of memory on the full polygons, even at 16Gi. Simplified to 0.05 degrees
-          # (a thumbnail pixel is 0.7), with a parcel that vanishes kept as its bounding box.
+          # (a thumbnail pixel is 0.7), and only parcels of 100 km2 or more: below that the outlines
+          # cover the fill and turn Europe and India black.
           python3 - <<'PY'
           import duckdb
           c = duckdb.connect(); c.execute("INSTALL spatial; LOAD spatial; SET memory_limit='8GB'; SET threads=2; SET preserve_insertion_order=false")
-          c.execute("""COPY (SELECT IUCN_CAT, CASE WHEN g IS NULL OR ST_IsEmpty(g) THEN ST_MakeEnvelope(bbox.xmin, bbox.ymin, bbox.xmax, bbox.ymax) ELSE g END AS geometry
-                       FROM (SELECT IUCN_CAT, bbox, ST_Simplify(ST_GeomFromWKB(ST_AsWKB(SHAPE)), 0.05) AS g FROM read_parquet('wdpa.parquet')))
+          c.execute("""COPY (SELECT IUCN_CAT, g AS geometry
+                       FROM (SELECT IUCN_CAT, ST_Simplify(ST_GeomFromWKB(ST_AsWKB(SHAPE)), 0.05) AS g FROM read_parquet('wdpa.parquet')
+                             WHERE GREATEST(GIS_AREA, REP_AREA) >= 100)
+                       WHERE g IS NOT NULL AND NOT ST_IsEmpty(g))
                        TO 'small.parquet' (FORMAT PARQUET)""")
+          print(c.execute("SELECT count(*) FROM 'small.parquet'").fetchone())
           PY
           ls -l small.parquet
           hexbuild vector-thumbnail --style live/wdpa-iucn-cat.json --parquet small.parquet --output live/thumbnail.png
