@@ -1,0 +1,73 @@
+# HAND-ROLLED: prepares the published description of the December 2026 edition in staging (#542);
+# hexbuild writes no STAC. Writes only to wdpa/staging-2026-12/publish/; run after the checksums and
+# pop-reduce steps. wdpa-dec-2026-swap.yaml copies the result over the live files.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-dec-2026-publish-stage
+  namespace: geo-workflows
+  labels: {k8s-app: wdpa-dec-2026-publish-stage}
+spec:
+  backoffLimit: 2
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: wdpa-dec-2026-publish-stage}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: stage
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0@sha256:c46e43b91b5948ef26ba2584ce289daf4c0ffabc478cea3659030d4f09eae974
+        imagePullPolicy: IfNotPresent
+        env:
+        - {name: SHA, value: 672736c057c15ebfb1074705e228972cf26ad7bc}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=nrp:public-wdpa; T=$B/wdpa/staging-2026-12
+          RAW=https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA
+          mkdir -p /tmp/live /tmp/out && cd /tmp
+          curl -fsSL "$RAW/catalog/wdpa/k8s/wdpa-dec-2026/set_edition.py" -o set_edition.py
+          curl -fsSL "$RAW/scripts/stac-publish-guard.py" -o guard.py
+          for f in collection.json README.md; do rclone copyto $B/wdpa/$f live/$f $R; done
+          for f in wdpa.json wdpa-iucn-cat.json; do rclone copyto $B/wdpa/styles/$f live/$f $R; done
+          rclone copyto $B/README.md live/bucket-README.md $R
+          rclone copyto $T/wdpa.checksums.json checksums.json $R
+          # As pop-by-country-1010/pop-publish.yaml: country_name, so it never collides with WDPA's NAME.
+          rclone copyto $T/pop/people-in-protected-areas-by-country.parquet raw-people.parquet $R
+          python3 -c "import duckdb; duckdb.connect().execute(\"COPY (SELECT * RENAME (name AS country_name) FROM read_parquet('raw-people.parquet') ORDER BY country = 'WORLD' DESC, total DESC) TO 'people.parquet' (FORMAT PARQUET, COMPRESSION ZSTD)\")"
+          rclone copyto $T/wdpa.parquet wdpa.parquet $R
+          # vector-thumbnail runs out of memory on the full polygons, even at 16Gi. Simplified to 0.05 degrees
+          # (a thumbnail pixel is 0.7), with a parcel that vanishes kept as its bounding box.
+          python3 - <<'PY'
+          import duckdb
+          c = duckdb.connect(); c.execute("INSTALL spatial; LOAD spatial; SET memory_limit='8GB'; SET threads=2; SET preserve_insertion_order=false")
+          c.execute("""COPY (SELECT IUCN_CAT, CASE WHEN g IS NULL OR ST_IsEmpty(g) THEN ST_MakeEnvelope(bbox.xmin, bbox.ymin, bbox.xmax, bbox.ymax) ELSE g END AS geometry
+                       FROM (SELECT IUCN_CAT, bbox, ST_Simplify(ST_GeomFromWKB(ST_AsWKB(SHAPE)), 0.05) AS g FROM read_parquet('wdpa.parquet')))
+                       TO 'small.parquet' (FORMAT PARQUET)""")
+          PY
+          ls -l small.parquet
+          hexbuild vector-thumbnail --style live/wdpa-iucn-cat.json --parquet small.parquet --output live/thumbnail.png
+          python3 set_edition.py live out people.parquet checksums.json
+          python3 guard.py out/collection.json live/collection.json
+          cp people.parquet out/people-in-protected-areas-by-country.parquet
+          cp live/thumbnail.png out/thumbnail.png
+          ls -l out
+          rclone copy out $T/publish $R
+          echo STAGED
+        resources:
+          requests: {cpu: '2', memory: 12Gi, ephemeral-storage: 20Gi}
+          limits:   {cpu: '2', memory: 12Gi, ephemeral-storage: 20Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}

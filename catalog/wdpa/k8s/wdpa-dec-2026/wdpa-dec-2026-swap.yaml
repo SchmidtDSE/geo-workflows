@@ -1,0 +1,79 @@
+# HAND-ROLLED: replaces the live June 2026 WDPA files with the staged December 2026 ones (#542).
+#
+# NOT YET APPLIED: apply only after Carl approves the swap.
+#
+# 1. Checks that staging is complete (114 hex and rollup files each, flat file, tiles, description).
+# 2. Copies the live files to wdpa/previous-2026-06/ as a rollback copy.
+# 3. Replaces each file. Hex and rollups hold the same 114 partition names in both editions, so every
+#    file is overwritten in place and none is left from June; until the copy ends, a reader can see
+#    some partitions of each edition.
+# 4. Uploads the description last, after the guard.
+# wdpa-june-2026.pmtiles stays: nature-policy and wallacea read it until they move to wdpa.pmtiles.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-dec-2026-swap
+  namespace: geo-workflows
+  labels: {k8s-app: wdpa-dec-2026-swap}
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata: {labels: {k8s-app: wdpa-dec-2026-swap}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 7200
+      automountServiceAccountToken: false
+      containers:
+      - name: swap
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0@sha256:c46e43b91b5948ef26ba2584ce289daf4c0ffabc478cea3659030d4f09eae974
+        imagePullPolicy: IfNotPresent
+        env:
+        - {name: SHA, value: 672736c057c15ebfb1074705e228972cf26ad7bc}
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          R="--retries 10 --low-level-retries 20 --retries-sleep 20s"
+          B=nrp:public-wdpa; L=$B/wdpa; T=$L/staging-2026-12; O=$L/previous-2026-06
+          names() { rclone lsf -R --files-only "$1" | sort; }
+          for d in hex rollup-h8 rollup-h6; do
+            names $T/wdpa/$d > /tmp/new-$d; names $L/$d > /tmp/live-$d
+            [ "$(wc -l < /tmp/new-$d)" = 114 ] && cmp /tmp/new-$d /tmp/live-$d
+          done
+          for f in wdpa.parquet wdpa.pmtiles wdpa.checksums.json publish/collection.json publish/README.md publish/bucket-README.md                    publish/wdpa.json publish/wdpa-iucn-cat.json publish/thumbnail.png publish/people-in-protected-areas-by-country.parquet; do
+            [ -n "$(rclone lsf $T/$f)" ] || { echo "missing $f"; exit 1; }
+          done
+          curl -fsSL https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/$SHA/scripts/stac-publish-guard.py -o /tmp/guard.py
+          rclone copyto $T/publish/collection.json /tmp/new.json $R
+          rclone copyto $L/collection.json /tmp/live.json $R
+          python3 /tmp/guard.py /tmp/new.json /tmp/live.json
+          # Rollback copy, made once: a retried pod must not save December files over June's.
+          if [ -z "$(rclone lsf $O/COMPLETE 2>/dev/null)" ]; then
+            for d in hex rollup-h8 rollup-h6 styles; do rclone copy $L/$d $O/$d $R; done
+            for f in collection.json README.md thumbnail.png people-in-protected-areas-by-country.parquet; do rclone copyto $L/$f $O/$f $R; done
+            rclone copyto $B/README.md $O/bucket-README.md $R
+            rclone copyto $B/wdpa.parquet $O/wdpa.parquet $R
+            date -u > /tmp/COMPLETE; rclone copyto /tmp/COMPLETE $O/COMPLETE $R
+          fi
+          rclone copyto $T/wdpa.pmtiles $B/wdpa.pmtiles $R
+          rclone copyto $T/wdpa.parquet $B/wdpa.parquet $R
+          for d in hex rollup-h8 rollup-h6; do
+            rclone copy --ignore-times --transfers 16 $T/wdpa/$d $L/$d $R
+            rclone check --one-way --size-only $T/wdpa/$d $L/$d
+          done
+          P=$T/publish
+          rclone copyto $P/people-in-protected-areas-by-country.parquet $L/people-in-protected-areas-by-country.parquet $R
+          for f in wdpa.json wdpa-iucn-cat.json; do rclone copyto $P/$f $L/styles/$f $R; done
+          for f in thumbnail.png README.md; do rclone copyto $P/$f $L/$f $R; done
+          rclone copyto $P/bucket-README.md $B/README.md $R
+          rclone copyto /tmp/new.json $L/collection.json $R
+          echo SWAPPED
+        resources:
+          requests: {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+          limits:   {cpu: '1', memory: 2Gi, ephemeral-storage: 2Gi}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
