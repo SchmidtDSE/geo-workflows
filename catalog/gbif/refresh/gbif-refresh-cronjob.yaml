@@ -8,8 +8,8 @@
 # the old release stays manual.
 #
 # A failed run shows in `kubectl get jobs -n geo-workflows -l k8s-app=gbif-refresh`, and in the
-# status file when the failure is a validation check. Rerun, resuming where it stopped, with:
-#   kubectl create job -n geo-workflows --from=cronjob/gbif-refresh gbif-refresh-manual
+# status file when the failure is a validation check. Rerun, resuming where it stopped, with
+# gbif-refresh-run.yaml.
 #
 # No ConfigMap: the driver and every job it creates fetch the committed scripts from GitHub at the
 # commit in REPO_SRC. After changing any of them, push, set REPO_SRC to that commit, and apply this
@@ -26,8 +26,8 @@ metadata:
   namespace: geo-workflows
   labels: {k8s-app: gbif-refresh}
 spec:
-  # Suspended until the first builds are signed off (#1266). Run one by hand meanwhile:
-  #   kubectl create job -n geo-workflows --from=cronjob/gbif-refresh gbif-refresh-<YYYY-MM>
+  # Suspended until the first builds are signed off (#1266). Run one by hand meanwhile with
+  # gbif-refresh-run.yaml.
   suspend: true
   schedule: "0 6 3 1,4,7,10 *"
   timeZone: Etc/UTC
