@@ -10,7 +10,7 @@ metadata:
   namespace: geo-workflows
   labels: {k8s-app: gbif-refresh}
 spec:
-  backoffLimit: 0
+  backoffLimit: 3  # an evicted driver retries and adopts the step Jobs it started
   activeDeadlineSeconds: 259200
   template:
     metadata:
@@ -31,5 +31,5 @@ spec:
         env:
         - {name: REPO_SRC, value: "https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/a7f5d544a782d0ac90f7f36dd64ca79e993ee333"}
         resources:
-          requests: {cpu: 100m, memory: 256Mi}
-          limits: {cpu: 100m, memory: 256Mi}
+          requests: {cpu: 100m, memory: 256Mi, ephemeral-storage: 100Mi}
+          limits: {cpu: 100m, memory: 256Mi, ephemeral-storage: 1Gi}

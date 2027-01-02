@@ -8,8 +8,9 @@
 #      which validates and writes s3://public-gbif/<release>/build-status.json.
 #   3. stop.   Publishing the STAC waits for sign-off (#1266, decided 2026-12-31).
 #
-# A failed step stops the run; its Job stays for inspection. Running the driver again resumes:
-# every step skips the outputs it already wrote.
+# A failed step stops the run. Running the driver again resumes: it adopts a step Job that is
+# running or complete, replaces a failed one, and every step skips the outputs it already wrote.
+# The driver Job retries itself (backoffLimit 3), so an evicted driver picks up where it was.
 #
 # Env: REPO_SRC (raw GitHub URL at a commit), optional SNAPSHOT (build this one instead of the
 # newest, e.g. 2027-01-01), LIMIT_FILES (test runs: index only the first N source files; give
@@ -65,13 +66,26 @@ room() {  # room <pods>: keep the namespace at or under 200 pods with ours added
   done
   echo "no room for $want pods in 6 hours; giving up"; exit 1
 }
-run() {  # run <step> <completions or ''> <timeout>: (re)create the step's Job and wait for it
-  local job=gbif-$RELEASE-$1
-  kubectl delete job "$job" -n $NS --ignore-not-found --wait=true
-  $W/render.sh "$1" "$RELEASE" "$SNAPSHOT" "$REPO_SRC" "$2" "$LIMIT_FILES" > "$W/$1.yaml"
+start() {  # start <step> [completions]: create the step's Job unless it is running or complete.
+  # A driver that was evicted and retried adopts the Jobs it already started. Only a failed Job
+  # is replaced, and the new one's pods skip every output the failed one wrote.
+  local job=gbif-$RELEASE-$1 st=missing
+  if kubectl get job "$job" -n $NS >/dev/null 2>&1; then
+    st=$(kubectl get job "$job" -n $NS -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
+  fi
+  case " $st " in
+    " missing ") ;;
+    *" Complete "*) echo "✓ $job already complete"; return 0 ;;
+    *" Failed "*) kubectl delete job "$job" -n $NS --wait=true ;;
+    *) echo "adopting running $job"; return 0 ;;
+  esac
+  $W/render.sh "$1" "$RELEASE" "$SNAPSHOT" "$REPO_SRC" "${2:-}" "$LIMIT_FILES" > "$W/$1.yaml"
   room 50
   kubectl create -n $NS -f "$W/$1.yaml"
-  wait_job "$job" "$3"
+}
+run() {  # run <step> <completions or ''> <timeout>: start the step's Job and wait for it
+  start "$1" "$2"
+  wait_job "gbif-$RELEASE-$1" "$3"
 }
 summary() { kubectl get pods -n $NS -l job-name="gbif-$RELEASE-$1" \
   -o jsonpath='{.items[*].status.containerStatuses[0].state.terminated.message}' | tr ' ' '\n'; }
@@ -83,10 +97,7 @@ h0s=$(summary plan | sed -n 's/^h0s=\([0-9]*\)$/\1/p' | tail -1)
 [ -n "$pods" ] && [ -n "$h0s" ] || { echo "plan reported no pod or partition count"; exit 1; }
 echo "plan: $pods sort pods, $h0s h0 partitions"
 run sort "$pods" 43200
-for s in publishers obis-datasets; do
-  kubectl delete job "gbif-$RELEASE-$s" -n $NS --ignore-not-found --wait=true
-  $W/render.sh "$s" "$RELEASE" "$SNAPSHOT" "$REPO_SRC" | kubectl create -n $NS -f -
-done
+for s in publishers obis-datasets; do start "$s"; done
 run append "$h0s" 21600
 wait_job "gbif-$RELEASE-publishers" 3600
 wait_job "gbif-$RELEASE-obis-datasets" 3600
