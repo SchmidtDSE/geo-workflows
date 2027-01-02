@@ -1,0 +1,39 @@
+# DEVIATION from generated output (#542): image pinned to 0.24.0 instead of latest, and finished
+# jobs kept for a day instead of 3 hours so that their logs can be read (hexbuild#442).
+# DEVIATION (#542): resumes workflow.yaml after its plan and overview steps ran out of memory.
+# A failed orchestrator cannot be re-run: it applies jobs that already exist, which needs a patch
+# on jobs its service account does not have. The steps done (bucket, convert, PMTiles parts) are
+# skipped, and the two that failed run again as -r2.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-staging-2026-12-wdpa-resume
+  namespace: geo-workflows
+spec:
+  template:
+    spec:
+      containers:
+      - args:
+        - "\nset -e\n\nwait_job() {\n  local job=\"$1\" ns=\"$2\" timeout=\"$3\" waited=0 state\n  echo \"Waiting for $job (up to ${timeout}s)...\"\n  while :; do\n    state=$(kubectl get job \"$job\" -n \"$ns\" -o jsonpath='{.status.conditions[?(@.status==\"True\")].type}')\n    case \" $state \" in\n      *\" Complete \"*) echo \"\u2713 $job complete\"; return 0 ;;\n      *\" Failed \"*)\n        echo \"\u2717 $job failed, so the workflow stops here:\"\n        kubectl get job \"$job\" -n \"$ns\" -o jsonpath='{range .status.conditions[*]}  {.type}: {.reason} {.message}{\"\\n\"}{end}'\n        echo \"  Inspect it with: kubectl logs job/$job -n $ns\"\n        exit 1 ;;\n    esac\n    if [ \"$waited\" -ge \"$timeout\" ]; then\n      echo \"\u2717 $job did not finish within ${timeout}s\"\n      exit 1\n    fi\n    sleep 30\n    waited=$((waited + 30))\n  done\n}\n\nown_configmap() {\n  local cm=\"$1\" ns=\"$2\" job=\"$3\" uid\n  uid=$(kubectl get job \"$job\" -n \"$ns\" -o jsonpath='{.metadata.uid}') || uid=\"\"\n  if [ -n \"$uid\" ] && kubectl patch configmap \"$cm\" -n \"$ns\" --type merge \\\n      -p \"{\\\"metadata\\\":{\\\"ownerReferences\\\":[{\\\"apiVersion\\\":\\\"batch/v1\\\",\\\"kind\\\":\\\"Job\\\",\\\"name\\\":\\\"$job\\\",\\\"uid\\\":\\\"$uid\\\"}]}}\" >/dev/null; then\n    echo \"ConfigMap $cm now belongs to Job $job and is deleted with it\"\n  else\n    echo \"WARNING: could not make Job $job the owner of ConfigMap $cm, so it will outlive the Job.\"\n    echo \"  Re-apply workflow-rbac.yaml, which grants patch on configmaps since #390,\"\n    echo \"  or delete it once the build is done: kubectl delete configmap $cm -n $ns\"\n  fi\n}\n\n# Step 2: Run pmtiles and hex tiling in parallel (both use the converted geoparquet)\necho \"Step 2: H3 hexagonal tiling and PMTiles generation (parallel)...\"\nkubectl apply -f /yamls/wdpa-staging-2026-12-wdpa-pmtiles-overview-r2.yaml -n geo-workflows\necho \"Planning hex chunks by estimated cells...\"\nkubectl apply -f /yamls/wdpa-staging-2026-12-wdpa-plan-r2.yaml -n geo-workflows\nwait_job wdpa-staging-2026-12-wdpa-plan-r2 geo-workflows 7200\nMSG=$(kubectl get pods -n geo-workflows -l job-name=wdpa-staging-2026-12-wdpa-plan-r2 \\\n  -o jsonpath='{.items[*].status.containerStatuses[0].state.terminated.message}')\nCHUNKS=$(echo \"$MSG\" | tr ' ' '\\n' | sed -n 's/^chunks=\\([0-9][0-9]*\\)$/\\1/p' | tail -1)\nif [ -z \"$CHUNKS\" ] || [ \"$CHUNKS\" -lt 1 ]; then\n  echo \"The plan step reported no chunk count (termination message: '$MSG'); refusing to guess.\"\n  exit 1\nfi\nPAR=$(( CHUNKS < 50 ? CHUNKS : 50 ))\necho \"Plan: $CHUNKS hex chunks; parallelism $PAR\"\nkubectl patch --local -f /yamls/wdpa-staging-2026-12-wdpa-hex.yaml --type merge \\\n  -p \"{\\\"spec\\\":{\\\"completions\\\":$CHUNKS,\\\"parallelism\\\":$PAR}}\" -o yaml \\\n  | kubectl apply -n geo-workflows -f -\n\necho \"Waiting for hex tiling to complete (PMTiles continues in background)...\"\necho \"Timeout set to 48 hours (172800s)...\"\nwait_job wdpa-staging-2026-12-wdpa-hex geo-workflows 172800\n\necho \"Step 3: Repartitioning by h0...\"\nkubectl set env --local -f /yamls/wdpa-staging-2026-12-wdpa-repartition.yaml CNG_REPARTITION_POD_ROWS=100000000 -o yaml \\\n  | kubectl apply -n geo-workflows -f -\n\necho \"Waiting for repartition to complete, or to plan its parts...\"\nwait_job wdpa-staging-2026-12-wdpa-repartition geo-workflows 3600\nMSG=$(kubectl get pods -n geo-workflows -l job-name=wdpa-staging-2026-12-wdpa-repartition \\\n  -o jsonpath='{.items[*].status.containerStatuses[0].state.terminated.message}')\nPARTS=$(echo \"$MSG\" | tr ' ' '\\n' | sed -n 's/^parts=\\([0-9][0-9]*\\)$/\\1/p' | tail -1)\nif [ -z \"$PARTS\" ]; then\n  echo \"Repartition did not report whether it finished or planned parts (termination message: '$MSG'); refusing to guess.\"\n  exit 1\nfi\nif [ \"$PARTS\" -gt 0 ]; then\nPAR=$(( PARTS < 50 ? PARTS : 50 ))\necho \"Plan: $PARTS repartition parts; parallelism $PAR\"\nkubectl patch --local -f /yamls/wdpa-staging-2026-12-wdpa-repartition-parts.yaml --type merge \\\n  -p \"{\\\"spec\\\":{\\\"completions\\\":$PARTS,\\\"parallelism\\\":$PAR}}\" -o yaml \\\n  | kubectl apply -n geo-workflows -f -\nwait_job wdpa-staging-2026-12-wdpa-repartition-parts geo-workflows 172800\nkubectl apply -f /yamls/wdpa-staging-2026-12-wdpa-repartition-finish.yaml -n geo-workflows\nwait_job wdpa-staging-2026-12-wdpa-repartition-finish geo-workflows 3600\nfi\n\necho \"Step 4: Merging PMTiles parts...\"\nwait_job wdpa-staging-2026-12-wdpa-pmtiles-overview-r2 geo-workflows 172800\nwait_job wdpa-staging-2026-12-wdpa-pmtiles-parts geo-workflows 172800\nkubectl apply -f /yamls/wdpa-staging-2026-12-wdpa-pmtiles-merge.yaml -n geo-workflows\nwait_job wdpa-staging-2026-12-wdpa-pmtiles-merge geo-workflows 14400\n\necho \"Step 5: Sizes and checksums of the outputs...\"\nkubectl apply -f /yamls/wdpa-staging-2026-12-wdpa-checksums.yaml -n geo-workflows\nwait_job wdpa-staging-2026-12-wdpa-checksums geo-workflows 14400\n\necho \"\u2713 Workflow complete!\"\necho \"\"\n"
+        command:
+        - bash
+        - -c
+        image: bitnami/kubectl:latest
+        name: workflow
+        resources:
+          limits:
+            cpu: 500m
+            memory: 512Mi
+          requests:
+            cpu: 500m
+            memory: 512Mi
+        volumeMounts:
+        - mountPath: /yamls
+          name: yamls
+      restartPolicy: OnFailure
+      serviceAccountName: cng-datasets-workflow
+      volumes:
+      - configMap:
+          name: wdpa-staging-2026-12-wdpa-resume-yamls
+        name: yamls
+  ttlSecondsAfterFinished: 86400

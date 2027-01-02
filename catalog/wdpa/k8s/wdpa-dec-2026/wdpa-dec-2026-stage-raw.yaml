@@ -1,0 +1,59 @@
+# HAND-ROLLED: hexbuild has no step that stages a raw download (AGENTS.md Step 1b, #542).
+# Upstream overwrites this address with each monthly edition, so the copy is made first.
+# Writes s3://public-wdpa/raw/wdpa-dec-2026/ and a manifest with the access date and checksum.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-dec-2026-stage-raw
+  namespace: geo-workflows
+  labels: {k8s-app: wdpa-dec-2026-stage-raw}
+spec:
+  backoffLimit: 2
+  podFailurePolicy:
+    rules:
+    - {action: Ignore, onPodConditions: [{type: DisruptionTarget}]}
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {k8s-app: wdpa-dec-2026-stage-raw}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 3600
+      priorityClassName: opportunistic
+      automountServiceAccountToken: false
+      containers:
+      - name: stage
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0
+        command:
+        - bash
+        - -c
+        - |
+          set -euo pipefail
+          U=https://d1gam3xoknrgr2.cloudfront.net/current/WDPA_Dec2026_Public.zip
+          DEST=nrp:public-wdpa/raw/wdpa-dec-2026
+          mkdir -p /scratch/x && cd /scratch
+          curl -fsSL --retry 5 --retry-all-errors -D h.txt -o w.zip "$U"
+          BYTES=$(stat -c %s w.zip); SHA=$(sha256sum w.zip | cut -d' ' -f1)
+          MOD=$(tr -d '\r' < h.txt | sed -n 's/^[Ll]ast-[Mm]odified: //p' | tail -1)
+          printf '{"source_url":"%s","accessed":"%s","upstream_last_modified":"%s","bytes":%s,"sha256":"%s"}\n' \
+            "$U" "$(date -u +%FT%TZ)" "$MOD" "$BYTES" "$SHA" | tee source.json
+          python3 -m zipfile -e w.zip x
+          GDB=$(find x -maxdepth 3 -name '*.gdb' -type d | head -1)
+          [ -n "$GDB" ] || { echo "no .gdb in the archive"; find x -maxdepth 3; exit 1; }
+          ogrinfo -ro -so "$GDB"
+          for l in $(ogrinfo -ro -q "$GDB" | sed 's/^[0-9]*: //; s/ (.*//; s/^Layer: //'); do
+            echo "== $l"; ogrinfo -ro -so "$GDB" "$l" | grep -vE '^ +(ID|BBOX|AREA|GEOGCRS|DATUM|ELLIPSOID|PRIMEM|ANGLEUNIT|CS|AXIS|ORDER)' || true
+          done
+          rclone copy "$GDB" "$DEST/$(basename "$GDB")/" --transfers 16
+          rclone check "$GDB" "$DEST/$(basename "$GDB")/" --one-way --size-only
+          rclone copyto source.json "$DEST/source.json"
+          echo STAGED
+        volumeMounts:
+        - {name: scratch, mountPath: /scratch}
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        resources:
+          requests: {cpu: '2', memory: 4Gi, ephemeral-storage: 20Gi}
+          limits: {cpu: '2', memory: 4Gi, ephemeral-storage: 20Gi}
+      volumes:
+      - {name: scratch, emptyDir: {}}
+      - {name: rclone-config, secret: {secretName: rclone-config}}

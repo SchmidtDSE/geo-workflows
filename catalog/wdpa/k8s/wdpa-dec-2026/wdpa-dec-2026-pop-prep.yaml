@@ -1,0 +1,50 @@
+# HAND-ROLLED: the prep step of ../pop-by-country-1010 on the December 2026 staging file (#542);
+# hexbuild has no step for it. Order: prep, run, reduce. WD-OECM stays the May 2026 edition.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-dec-2026-pop-prep
+  namespace: geo-workflows
+  labels: {k8s-app: wdpa-dec-2026-pop-prep}
+spec:
+  backoffLimit: 1
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions: [{type: DisruptionTarget}]
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata: {labels: {k8s-app: wdpa-dec-2026-pop-prep}}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: 5400
+      priorityClassName: opportunistic
+      containers:
+      - name: prep
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0@sha256:c46e43b91b5948ef26ba2584ce289daf4c0ffabc478cea3659030d4f09eae974
+        imagePullPolicy: IfNotPresent
+        resources:
+          requests: {cpu: '4', memory: 24Gi, ephemeral-storage: 40Gi}
+          limits:   {cpu: '4', memory: 24Gi, ephemeral-storage: 40Gi}
+        command:
+        - bash
+        - -c
+        - |-
+          set -euo pipefail
+          curl -fsSL --retry 5 -o /tmp/pop_by_country.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/39579d5e0553a41ad619f88f483d6bc106f628b2/catalog/wdpa/k8s/pop-by-country-1010/pop_by_country.py
+          R="--retries 10 --low-level-retries 20"
+          mkdir -p /work/out/.tmp
+          rclone copy nrp:public-wdpa/wdpa/staging-2026-12/wdpa.parquet /work/ $R
+          rclone copy nrp:public-wdpa/wdoecm-may-2026/wdoecm-may-2026.parquet /work/ $R
+          rclone copy nrp:public-overturemaps/countries.parquet /work/ $R
+          python /tmp/pop_by_country.py prep /work/wdpa.parquet /work/wdoecm-may-2026.parquet /work/countries.parquet /work/out
+          rclone copy /work/out/tiles nrp:public-wdpa/wdpa/staging-2026-12/pop/tiles $R --transfers 32
+          rclone copyto /work/out/tiles.txt nrp:public-wdpa/wdpa/staging-2026-12/pop/tiles.txt $R
+          wc -l /work/out/tiles.txt
+          echo Done.
+        volumeMounts:
+        - {name: rclone-config, mountPath: /root/.config/rclone, readOnly: true}
+        - {name: work, mountPath: /work}
+      volumes:
+      - {name: rclone-config, secret: {secretName: rclone-config}}
+      - {name: work, emptyDir: {sizeLimit: 40Gi}}

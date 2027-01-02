@@ -1,0 +1,77 @@
+# HAND-ROLLED: the zoom 0-6 overview (wdpa-staging-2026-12-wdpa-pmtiles-overview.yaml) was preempted
+# three times on NRP, and hexbuild cannot send one step to another cluster (#542). Same commands,
+# except for the simplification: `hexbuild pmtiles-chunk --simplify` uses
+# ST_SimplifyPreserveTopology, still running after 23 minutes here and 15 hours on the Movebank
+# tracks (#1223). This uses ST_Simplify, and keeps a parcel's original shape where the result would
+# be empty, so no small site is lost before tippecanoe.
+# Dropping is by size, not density: tippecanoe applies one threshold to a whole zoom, and with
+# --drop-densest-as-needed India's 193,846 small forest parcels removed large parcels everywhere (a
+# Brazil zoom 6 tile fell from 58.5% covered in the June 2026 tiles to 0.3%). With
+# --drop-smallest-as-needed it is 58.5% again.
+# The result goes to the private cirrus bucket: WDPA's licence is not an open one, so the public
+# handoff prefix needed Carl's agreement, given on 2027-01-01 (skill armada-pipeline).
+# Submit: armadactl -c cirrus submit armada-cirrus-pmtiles-overview.yaml
+queue: cboettig
+jobSetId: wdpa-dec-2026-542-overview
+jobs:
+- namespace: armada-jobs
+  priority: 1
+  podSpec:
+    restartPolicy: Never
+    nodeSelector:
+      kubernetes.io/hostname: cirrus
+    containers:
+    - name: main
+      image: ghcr.io/schmidtdse/hexbuild:0.24.0@sha256:c46e43b91b5948ef26ba2584ce289daf4c0ffabc478cea3659030d4f09eae974
+      envFrom:
+      - secretRef: {name: rustfs-armada-cboettig}
+      env:
+      - {name: TMPDIR, value: /work}
+      - {name: DATASET, value: wdpa}
+      command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        P=wdpa-dec-2026
+        exec > >(tee /work/run.log) 2>&1
+        trap 'rclone copy /work/run.log rustfs:armada-cboettig/$P/logs/overview-$(date +%Y%m%dT%H%M%S)/ || true' EXIT
+        date -u
+        curl -fsSL --retry 5 --retry-all-errors -o /work/wdpa.parquet https://s3-west.nrp-nautilus.io/public-wdpa/wdpa/staging-2026-12/wdpa.parquet
+        date -u
+        python3 - <<'PY'
+        import duckdb, time
+        t = time.time()
+        con = duckdb.connect()
+        con.execute("SET temp_directory='/work/duck'; SET memory_limit='27GiB'; SET threads=8; INSTALL spatial; LOAD spatial")
+        con.execute("""COPY (
+          SELECT * EXCLUDE (bbox, SHAPE, s), CASE WHEN s IS NULL OR ST_IsEmpty(s) THEN SHAPE ELSE s END AS SHAPE
+          FROM (SELECT *, ST_Simplify(SHAPE, 0.0006866455078125) AS s FROM read_parquet('/work/wdpa.parquet')))
+          TO '/work/overview.parquet' (FORMAT parquet, ROW_GROUP_SIZE 2000)""")
+        n, e = con.execute("SELECT count(*), count(*) FILTER (WHERE SHAPE IS NULL OR ST_IsEmpty(SHAPE)) FROM read_parquet('/work/overview.parquet')").fetchone()
+        print(f"simplified {n} parcels, {e} empty, in {time.time()-t:.0f}s", flush=True)
+        assert n == 483211 and e == 0
+        PY
+        rm /work/wdpa.parquet
+        export TIPPECANOE_MAX_THREADS=8
+        ulimit -n 65536 || true
+        mkdir -p /work/out /work/tt
+        ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /vsistdout/ /work/overview.parquet \
+          | tippecanoe -q -t /work/tt -o /work/out/overview.pmtiles -l $DATASET -r1 --drop-smallest-as-needed --force -Z 0 -z 6
+        hexbuild pmtiles-check /work/out/overview.pmtiles
+        (cd /work/out && sha256sum overview.pmtiles > overview.pmtiles.sha256 && ls -l && cat overview.pmtiles.sha256)
+        rclone copy /work/out/ rustfs:armada-cboettig/$P/
+        date -u; echo DONE
+      resources:
+        requests: {cpu: "8", memory: 40Gi, ephemeral-storage: 2Gi}
+        limits: {cpu: "8", memory: 40Gi, ephemeral-storage: 2Gi}
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    volumes:
+    - name: work
+      ephemeral:
+        volumeClaimTemplate:
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: cirrus-scratch
+            resources: {requests: {storage: 100Gi}}

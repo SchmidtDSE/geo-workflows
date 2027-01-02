@@ -228,7 +228,11 @@ def sums(s):
 
 
 if NAME in COVER:
-    coverage(COVER[NAME])
+    # ROLLUP_SRC and ROLLUP_OUT point a coverage rollup at a staging build (#542).
+    spec = dict(COVER[NAME])
+    spec["src"] = os.environ.get("ROLLUP_SRC", spec["src"])
+    spec["out"] = os.environ.get("ROLLUP_OUT", spec["out"])
+    coverage(spec)
 elif NAME == "nlcd":
     nlcd()
 else:
