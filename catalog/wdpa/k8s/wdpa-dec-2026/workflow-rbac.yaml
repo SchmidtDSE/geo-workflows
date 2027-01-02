@@ -1,3 +1,5 @@
+# DEVIATION from generated output (#542): the ConfigMap `get` that hexbuild 0.24.1 and later write
+# (hexbuild#446), applied here to the Role every workflow in the namespace shares.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -33,6 +35,7 @@ rules:
   resources:
   - configmaps
   verbs:
+  - get
   - patch
 ---
 apiVersion: rbac.authorization.k8s.io/v1
