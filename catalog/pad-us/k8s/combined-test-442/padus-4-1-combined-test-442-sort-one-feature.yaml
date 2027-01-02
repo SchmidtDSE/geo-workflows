@@ -1,0 +1,49 @@
+# HAND-ROLLED: a probe that sorts the rows of one 90M-row feature (_cng_fid 236666) in the 700M-row
+# h0 of PAD-US Combined, as hexbuild 0.24.1 repartition sorts one id range, at --memory-limit 10GiB,
+# and reports peak memory, DuckDB spill and time (SchmidtDSE/hexbuild#442). The generator has no such
+# step. Reads combined-test-442/chunks-keep and the published combined.parquet; writes only to local disk.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: padus-4-1-combined-test-442-sort-one-feature
+  namespace: geo-workflows
+spec:
+  backoffLimit: 3
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  ttlSecondsAfterFinished: 259200
+  activeDeadlineSeconds: 7200
+  template:
+    spec:
+      restartPolicy: Never
+      priorityClassName: opportunistic
+      containers:
+      - name: probe
+        image: ghcr.io/schmidtdse/hexbuild:0.24.1
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_ACCESS_KEY_ID}}
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: aws, key: AWS_SECRET_ACCESS_KEY}}
+        - {name: AWS_S3_ENDPOINT, value: rook-ceph-rgw-nautiluss3.rook}
+        - {name: AWS_HTTPS, value: 'false'}
+        - {name: AWS_VIRTUAL_HOSTING, value: 'FALSE'}
+        - {name: CNG_POD_CPU, value: '4'}
+        - {name: CHUNKS, value: s3://public-padus/padus-4-1/combined-test-442/chunks-keep}
+        - {name: SOURCE, value: s3://public-padus/padus-4-1/combined.parquet}
+        - {name: H0, value: '577727389698621439'}
+        - {name: FID, value: '236666'}
+        - {name: MEMORY_LIMIT, value: 10GiB}
+        command:
+        - bash
+        - -c
+        - |
+          set -e
+          curl -fsSL -o /app/sort_one_feature.py https://raw.githubusercontent.com/SchmidtDSE/geo-workflows/0bd05d818d20f7dade234be079420bc7d2a7b8f5/catalog/pad-us/k8s/combined-test-442/sort_one_feature.py
+          cd /app && python3 sort_one_feature.py
+        resources:
+          requests: {cpu: '4', memory: 12Gi, ephemeral-storage: 100Gi}
+          limits: {cpu: '4', memory: 12Gi, ephemeral-storage: 100Gi}
