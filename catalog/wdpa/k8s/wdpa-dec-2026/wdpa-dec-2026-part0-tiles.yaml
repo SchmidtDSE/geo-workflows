@@ -1,0 +1,87 @@
+# HAND-ROLLED: the tippecanoe step of index 0 of wdpa-staging-2026-12-wdpa-pmtiles-parts.yaml, same
+# flags (#542). Default priority, sized to measured use, because opportunistic pods of this index
+# were preempted more than ten times. Runs after wdpa-dec-2026-part0-prep.yaml.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-dec-2026-part0-tiles
+  namespace: geo-workflows
+  labels:
+    k8s-app: wdpa-dec-2026-part0-tiles
+spec:
+  backoffLimit: 4
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      annotations:
+        geo-workflows/measured-use: "cpu=3.0 mem=0.6Gi"   # earlier attempts of this index, 2027-01-01, Prometheus
+      labels:
+        k8s-app: wdpa-dec-2026-part0-tiles
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: pmtiles-part
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: TMPDIR
+          value: /tmp
+        - name: BUCKET
+          value: public-wdpa
+        - name: DATASET
+          value: wdpa
+        - name: DUCKDB_MEMORY_LIMIT
+          value: 13GiB
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -eo pipefail
+          rclone copyto nrp:public-wdpa/wdpa/staging-2026-12/part0/part-00000.geojsonl /tmp/part-00000.geojsonl
+          export TIPPECANOE_MAX_THREADS=$(python3 -c "from hexbuild.raster.cog import _cgroup_cpu_count as c; n=min(c() or 4, 128); print(1<<(n.bit_length()-1))")
+
+          ulimit -n 65536 || true
+          tippecanoe -o /tmp/part-00000.pmtiles -l $DATASET -r1 --coalesce-densest-as-needed --drop-densest-as-needed --force -Z 7 -z 14 /tmp/part-00000.geojsonl
+          rclone copyto /tmp/part-00000.pmtiles nrp:public-wdpa/wdpa/staging-2026-12/wdpa/pmtiles-parts/part-00000.pmtiles
+        resources:
+          requests:
+            cpu: '4'
+            memory: 2Gi
+            ephemeral-storage: 50Gi
+          limits:
+            cpu: '4'
+            memory: 2Gi
+            ephemeral-storage: 50Gi
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config

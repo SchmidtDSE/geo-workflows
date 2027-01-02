@@ -1,0 +1,85 @@
+# HAND-ROLLED: index 0 of wdpa-staging-2026-12-wdpa-pmtiles-parts.yaml, split in two because its
+# pod was preempted more than ten times (#542). This step cuts the chunk out (3-5 GiB for about two
+# minutes) at opportunistic priority; wdpa-dec-2026-part0-tiles.yaml draws the tiles.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wdpa-dec-2026-part0-prep
+  namespace: geo-workflows
+  labels:
+    k8s-app: wdpa-dec-2026-part0-prep
+spec:
+  backoffLimit: 4
+  podFailurePolicy:
+    rules:
+    - action: Ignore
+      onPodConditions:
+      - type: DisruptionTarget
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        k8s-app: wdpa-dec-2026-part0-prep
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: pmtiles-part
+        image: ghcr.io/schmidtdse/hexbuild:0.24.0
+        imagePullPolicy: Always
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_S3_ENDPOINT
+          value: rook-ceph-rgw-nautiluss3.rook
+        - name: AWS_PUBLIC_ENDPOINT
+          value: s3-west.nrp-nautilus.io
+        - name: AWS_HTTPS
+          value: 'false'
+        - name: AWS_VIRTUAL_HOSTING
+          value: 'FALSE'
+        - name: CNG_RCLONE_REMOTE
+          value: nrp
+        - name: TMPDIR
+          value: /tmp
+        - name: BUCKET
+          value: public-wdpa
+        - name: DATASET
+          value: wdpa
+        - name: DUCKDB_MEMORY_LIMIT
+          value: 13GiB
+        volumeMounts:
+        - name: rclone-config
+          mountPath: /root/.config/rclone
+          readOnly: true
+        command:
+        - bash
+        - -c
+        - |
+          set -eo pipefail
+          hexbuild pmtiles-chunk --input s3://public-wdpa/wdpa/staging-2026-12/wdpa.parquet --output /tmp/part-00000.parquet \
+            --chunks 16 --index 0
+          ogr2ogr -wrapdateline -datelineoffset 15 -f GeoJSONSeq /tmp/part-00000.geojsonl /tmp/part-00000.parquet
+          ls -l /tmp; wc -l /tmp/part-00000.geojsonl
+          rclone copyto /tmp/part-00000.geojsonl nrp:public-wdpa/wdpa/staging-2026-12/part0/part-00000.geojsonl
+        resources:
+          requests:
+            cpu: '4'
+            memory: 16Gi
+            ephemeral-storage: 50Gi
+          limits:
+            cpu: '4'
+            memory: 16Gi
+            ephemeral-storage: 50Gi
+      volumes:
+      - name: rclone-config
+        secret:
+          secretName: rclone-config
+      priorityClassName: opportunistic
