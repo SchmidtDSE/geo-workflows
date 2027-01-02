@@ -23,10 +23,11 @@ case $step in
 esac
 [ -n "${v[0]}" ] || { echo "$step needs a completion count" >&2; exit 2; }
 par=$(( v[0] < v[1] ? v[0] : v[1] ))
+maxf=$(( v[0] < v[7] ? v[0] : v[7] ))  # Kubernetes refuses more than completions
 overlap=0.9; [ "$limit" = 0 ] || overlap=0  # a test build of a few files shares few keys
 sed -e "s#__REPO_SRC__#$repo#g" -e "s/__RELEASE__/$release/g" -e "s/__SNAPSHOT__/$snapshot/g" \
     -e "s/__STEP__/$step/g" -e "s/__UNITS__/$units/g" -e "s/__LIMIT_FILES__/$limit/g" -e "s/__MIN_OVERLAP__/$overlap/g" \
     -e "s/__BUCKET_ROWS__/${BUCKET_ROWS:-25000000}/g" -e "s/__POD_ROWS__/${POD_ROWS:-50000000}/g" \
     -e "s/__COMPLETIONS__/${v[0]}/g" -e "s/__PARALLELISM__/$par/g" -e "s/__CPU__/${v[2]}/g" \
     -e "s/__MEMORY__/${v[3]}/g" -e "s/__MEM__/${v[4]}/g" -e "s/__DISK__/${v[5]}/g" \
-    -e "s/__DEADLINE__/${v[6]}/g" -e "s/__MAX_FAILED__/${v[7]}/g" "$here/build-job.yaml"
+    -e "s/__DEADLINE__/${v[6]}/g" -e "s/__MAX_FAILED__/$maxf/g" "$here/build-job.yaml"
